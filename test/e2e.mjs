@@ -2,6 +2,7 @@
 // X timeline for https://x.com/home, so no real X account or network is touched.
 // Usage: CHROMIUM=/usr/bin/chromium npm run e2e
 import { aiE2e } from "./ai-e2e.mjs";
+import { cloudFixture, cloudE2e } from "./cloud-e2e.mjs";
 import { chromium } from "playwright-core";
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -26,7 +27,12 @@ const api = {
 // changes; the real manifest keeps it optional.
 const extRoot = mkdtempSync(join(tmpdir(), "xh-ext-"));
 cpSync(root, extRoot, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git|dist|openspec)([\\/]|$)/.test(src.slice(root.length)) });
+const cloud = await cloudFixture();
+// Only the disposable test copy accepts a local origin; no production runtime override exists.
+const aiPath = join(extRoot, "src/lib/ai.js");
+writeFileSync(aiPath, readFileSync(aiPath, "utf8").replace("const CLOUD_ORIGIN = 'https://xhandy.app';", `const CLOUD_ORIGIN = ${JSON.stringify(cloud.origin)};`));
 const testManifest = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8"));
+testManifest.externally_connectable.matches = ["http://127.0.0.1/*"];
 testManifest.host_permissions = [...(testManifest.host_permissions || []), "http://127.0.0.1/*"];
 writeFileSync(join(extRoot, "manifest.json"), JSON.stringify(testManifest, null, 2));
 
@@ -3352,7 +3358,9 @@ try {
     await updateSettings({ review: true, lang: "en" });
   });
   await aiE2e(ctx, extId, step);
+  await cloudE2e(ctx, extId, step, cloud);
 } finally {
   await ctx.close();
+  await cloud.close();
 }
 process.exit(failed ? 1 : 0);

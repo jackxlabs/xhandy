@@ -17,7 +17,7 @@ test('input rejects oversized, missing and unrecognized fields', () => {
   assert.throws(() => ai.input({ ...sample, action: 'polish', text: '' }));
 });
 test('all provider adapters build authentication, endpoint and payload without keys in URL', () => {
-  for (const provider of Object.keys(ai.PRESETS)) {
+  for (const provider of Object.keys(ai.PRESETS).filter(p => p !== 'cloud')) {
     const c = provider === 'custom' ? conf(provider, { aiBase: 'https://example.test/v1', aiModel: 'test' }) : conf(provider);
     const r = ai.request(c, provider === 'ollama' ? '' : 'test-secret', ai.prompt(sample));
     assert.ok(!r.url.includes('test-secret')); assert.equal(r.init.redirect, 'error'); assert.equal(r.init.credentials, 'omit');
@@ -58,3 +58,11 @@ test('style examples use full unique matched recent replies, sorted by views and
   assert.deepEqual(ai.examples([{ text: emojiText, t: now - 1000, kind: 'reply', to: 'Alice' }], { e: { k: 'r', t: now - 2000, to: 'alice', x: emojiPrefix, v: 99 } }, now), [emojiText]);
 });
 test('counts CJK as two and Latin as one', () => { assert.equal(ai.count('你好 hi'), 7); });
+
+test('shared clipping preserves Unicode and reserves space for optional ellipsis', () => {
+  assert.equal(ai.clip('', 3, true), '');
+  assert.equal(ai.clip('🔥a', 3, true), '🔥a');
+  assert.equal(ai.clip('🔥🔥', 3, true), '🔥…');
+  assert.equal(ai.clip('🔥🔥', 3), '🔥');
+  assert.equal(ai.clip('ab🔥', 3, true), 'ab…');
+});

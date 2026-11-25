@@ -458,6 +458,7 @@
           <button type="button" class="opt-nav-item" data-section="dup" data-i18n="opt_nav_dup">Duplicate replies</button>
           <button type="button" class="opt-nav-item" data-section="keys" data-i18n="opt_nav_keys">Key accounts</button>
           <button type="button" class="opt-nav-item" data-section="notes" data-i18n="opt_nav_notes">Notes</button>
+          <button type="button" class="opt-nav-item" data-section="account" data-i18n="account_title">Account</button>
           <button type="button" class="opt-nav-item" data-section="ai" data-i18n="ai_title">AI</button>
           <button type="button" class="opt-nav-item" data-section="data" data-i18n="opt_nav_data">Data</button>
         </nav>
@@ -776,6 +777,17 @@
           </section>
 
           <!-- 7. Data -->
+          <section id="sec-account" class="opt-section" hidden>
+            <h2 data-i18n="account_title">Account</h2>
+            <p data-i18n="account_notice"></p>
+            <button type="button" id="accountLogin" data-i18n="account_login"></button>
+            <button type="button" id="accountRefresh" data-i18n="account_refresh" hidden></button>
+            <button type="button" id="accountLogout" data-i18n="account_logout" hidden></button>
+            <p id="accountStatus" role="status"></p>
+            <p><a id="accountUpgrade" target="_blank" rel="noopener" data-i18n="account_upgrade" hidden></a></p>
+            <p><a id="accountManage" target="_blank" rel="noopener" data-i18n="account_manage" hidden></a></p>
+            <p><a href="#ai" data-i18n="account_choose_ai"></a></p>
+          </section>
           <section id="sec-ai" class="opt-section" hidden>
             <h2 data-i18n="ai_title">AI assistance</h2>
             <p data-i18n="ai_notice"></p>
@@ -815,5 +827,6 @@
     <script src="../lib/ai.js"></script>
     <script src="options.js"></script>
     <script src="ai-options.js"></script>
+    <script src="account-options.js"></script>
   </body>
 </html>

@@ -5,12 +5,12 @@
   const XH = (globalThis.XH = globalThis.XH || {});
   const PREFIX = "xh:";
   const VERSION_KEY = "xh:v";
-  const VERSION = 5;
+  const VERSION = 6;
   const LEGACY_KEY = "xh"; // v1 kept everything under this one key
 
   const DEFAULTS = {
     settings: {
-      aiEnabled: false, aiProvider: "openrouter", aiBase: "https://openrouter.ai/api/v1",
+      aiEnabled: false, aiConfigured: false, aiProvider: "openrouter", aiBase: "https://openrouter.ai/api/v1",
       aiModel: "google/gemini-3.1-flash-lite", aiLanguage: "same", aiCustomLanguage: "",
       aiTone: "friendly", aiExamples: true,
       lang: "auto", // interface language: "auto" (follow browser), "en", "zh"
@@ -590,6 +590,7 @@
   // v2 -> v3: collapse tripled sent history entries.
   // v3 -> v4: move settings.targets into keys.
   // v4 -> v5: give mutuals stored before unfollow detection their mAt.
+  // v5 -> v6: preserve the hidden AI toolbar for users who already configured AI.
   // A run that failed is forgotten, so the next read or write tries again instead of failing until reload.
   let migrated = null;
   function migrate() {
@@ -658,6 +659,16 @@
           }
         }
         if (changed) out[keyOf("rel")] = rel;
+        await chrome.storage.local.set(out);
+      }
+      if (v < 6) {
+        const sr = await chrome.storage.local.get(keyOf("settings"));
+        const settings = isObj(sr[keyOf("settings")]) ? sr[keyOf("settings")] : {};
+        const out = { [VERSION_KEY]: 6 };
+        // Only inspect key presence: this migration also runs in content scripts.
+        if (settings.aiEnabled === true || await chrome.storage.local.getBytesInUse("xh:aiKey") > 0) {
+          out[keyOf("settings")] = { ...settings, aiConfigured: true };
+        }
         await chrome.storage.local.set(out);
       }
     })();
@@ -755,7 +766,7 @@
   }
 
   async function reset() {
-    await chrome.storage.local.remove([...PARTS.map(keyOf), VERSION_KEY, LEGACY_KEY, "xh:aiKey"]);
+    await chrome.storage.local.remove([...PARTS.map(keyOf), VERSION_KEY, LEGACY_KEY, "xh:aiKey", "xh:account"]);
   }
 
   // Accounts followed by the user that do not follow back.

@@ -1,7 +1,11 @@
 // Pure AI contracts, shared by the worker, options, content and Node tests.
 (function () {
   const XH = globalThis.XH = globalThis.XH || {};
+  const CLOUD_ORIGIN = 'https://xhandy.app';
+  const cloudOrigin = new URL(CLOUD_ORIGIN);
+  const CLOUD_PERMISSION = `${cloudOrigin.protocol}//${cloudOrigin.hostname}/*`;
   const PRESETS = {
+    cloud: { name: 'Xhandy Cloud', base: CLOUD_ORIGIN, model: '' },
     openrouter: { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: 'google/gemini-3.1-flash-lite' },
     gemini: { name: 'Google Gemini', base: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-3.1-flash-lite' },
     openai: { name: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4.1-mini' },
@@ -23,6 +27,7 @@
   }
   function config(s) {
     if (!s || !Object.hasOwn(PRESETS, s.aiProvider)) fail('config');
+    if (s.aiProvider === 'cloud') return { provider: 'cloud', base: CLOUD_ORIGIN, model: '', permission: CLOUD_PERMISSION };
     const base = bounded(s.aiBase, 500, true, 'config').replace(/\/+$/, '');
     if (base.includes('?') || base.includes('#')) fail('config');
     let url;
@@ -66,7 +71,6 @@
     const headers = { 'Content-Type': 'application/json' };
     const limit = test ? 32 : c.provider === 'gemini' ? 4096 : 2048;
     let url, body;
-    // A future cloud adapter belongs here; it must define its own authentication contract.
     if (c.provider === 'gemini') {
       headers['x-goog-api-key'] = key;
       url = `${c.base}/models/${encodeURIComponent(c.model)}:generateContent`;
@@ -103,9 +107,42 @@
     if (!Array.isArray(result) || result.length !== 3 || result.some(s => typeof s !== 'string' || !s.trim() || s.length > 2000)) fail('format');
     return result.map(s => s.trim());
   }
+  function clip(text, max, ellipsis = false) {
+    if (text.length <= max) return text;
+    let out = '';
+    for (const ch of text) { if (out.length + ch.length > max - (ellipsis ? 1 : 0)) break; out += ch; }
+    return out + (ellipsis ? '…' : '');
+  }
+  function cloudBody(raw, samples = []) {
+    const d = input(raw);
+    return { mode: d.action === 'reply' ? 'reply' : 'rewrite', postText: clip(d.parent, 2000, true),
+      author: { name: clip(d.name, 80), handle: clip(d.handle, 30) }, draft: clip(d.text, 2000),
+      ...(d.action === 'reply' ? {} : { action: d.action }), tone: d.tone, lang: d.language,
+      samples: samples.slice(0, 5).map(s => clip(s, 300)), n: 3 };
+  }
+  function usage(data) {
+    // Server shapes: POST x-draft returns { usage }, GET /usage returns { meters: [...] }.
+    const u = data?.usage || data?.meters?.find?.(m => m?.meter === 'ai_draft') || data;
+    if (!u || !Number.isSafeInteger(u.used) || u.used < 0 || !Number.isSafeInteger(u.limit) || u.limit < 0 ||
+        typeof u.resetsAt !== 'string' || !Number.isFinite(Date.parse(u.resetsAt))) return null;
+    return { used: u.used, limit: u.limit, resetsAt: new Date(u.resetsAt).toISOString() };
+  }
+  function cloudError(status, data) {
+    const codes = { AI_QUOTA_EXCEEDED: 'quota', AI_DAILY_LIMIT: 'daily', AI_BUDGET_EXCEEDED: 'cloud_unavailable',
+      AI_DISABLED: 'cloud_unavailable', AI_NOT_CONFIGURED: 'cloud_unavailable', AI_PROVIDER_FAILED: 'cloud_unavailable', RATE_LIMITED: 'rate' };
+    // Server errors are { error: { code } }; the flat form is kept for older fixtures.
+    const code = data?.error?.code ?? data?.code;
+    return status === 401 ? 'login' : Object.hasOwn(codes, code) ? codes[code] : 'cloud_unavailable';
+  }
+  function cloudCandidates(data) {
+    const c = data?.candidates;
+    if (!Array.isArray(c) || c.length < 1 || c.length > 3 || c.some(s => typeof s !== 'string' || !s.trim() || s.length > 2000)) fail('format');
+    return c.map(s => s.trim());
+  }
+  function cloudUrl(page, lang = 'en') { return `${CLOUD_ORIGIN}/${lang === 'zh' ? 'zh' : 'en'}/${page}`; }
   function count(text) {
     // shortcut: approximate X weights; full URL/emoji normalization needs twitter-text if exact limits become a product requirement.
     return [...text.normalize('NFC')].reduce((n, c) => { const p = c.codePointAt(0); return n + (p <= 0x10ff || (p >= 0x2000 && p <= 0x200d) || (p >= 0x2010 && p <= 0x201f) || (p >= 0x2032 && p <= 0x2037) ? 1 : 2); }, 0);
   }
-  XH.ai = { PRESETS, LANGUAGES, languageLabel, TONES, ACTIONS, config, input, examples, prompt, request, response, count };
+  XH.ai = { CLOUD_ORIGIN, CLOUD_PERMISSION, clip, cloudBody, cloudError, cloudCandidates, cloudUrl, usage, PRESETS, LANGUAGES, languageLabel, TONES, ACTIONS, config, input, examples, prompt, request, response, count };
 })();

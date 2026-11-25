@@ -18,6 +18,7 @@ class El {
   remove() { if (this.parentElement) { this.parentElement.children = this.parentElement.children.filter(c => c !== this); this.parentElement = null; } }
   contains(node) { for (let p = node; p; p = p.parentElement) if (p === this) return true; return false; }
   matches(sel) {
+    if (sel === 'button' || sel === 'a') return this.tag === sel;
     if (sel === ':popover-open') return this._open;
     if (sel === '[data-testid^="tweetTextarea_"]') return (this.attrs['data-testid'] || '').startsWith('tweetTextarea_');
     if (sel === '[data-testid^="tweetTextarea_"][contenteditable="true"]') return (this.attrs['data-testid'] || '').startsWith('tweetTextarea_') && this.attrs.contenteditable === 'true';
@@ -57,6 +58,7 @@ function createDoc() {
   doc.createElement = tag => new El(tag, doc);
   doc.getElementById = id => byId.get(id) || null;
   doc.register = (id, tag = 'input', type = '') => { const el = new El(tag, doc); el.type = type; byId.set(id, el); return el; };
+  doc.dispatchEvent = event => doc.dispatch(event.type, event);
   return doc;
 }
 
@@ -127,6 +129,24 @@ test('ai-options updates dropdowns on xh-lang-changed, clears key on provider sw
     ['setKey', 'https://api.openai.com/v1'],
     ['update', true],
   ]);
+  // Cloud configuration needs a session and must preserve the independent own-provider key.
+  doc.getElementById('aiProvider').value = 'cloud'; doc.getElementById('aiProvider').dispatch('change');
+  assert.equal(doc.getElementById('aiKey').disabled, true);
+  doc.getElementById('aiEnabled').checked = true; trace.length = 0;
+  doc.getElementById('aiSave').dispatch('click'); await new Promise(r => setImmediate(r));
+  assert.equal(doc.getElementById('aiStatus').textContent, ctx.XH.t('ai_error_login'));
+  assert.equal(storedKey.key, 'new-secret');
+  ctx.chrome.runtime.sendMessage = async () => ({ connected: true }); trace.length = 0;
+  doc.getElementById('aiSave').dispatch('click'); await new Promise(r => setImmediate(r));
+  assert.deepEqual(trace, [['perm', 'https://xhandy.app/*'], ['update', false], ['update', true]]);
+  assert.equal(storedKey.key, 'new-secret'); assert.equal(state.settings.aiConfigured, true);
+  state.settings.aiConfigured = false;
+  doc.getElementById('aiProvider').value = 'custom'; doc.getElementById('aiProvider').dispatch('change');
+  trace.length = 0;
+  doc.getElementById('aiSave').dispatch('click'); await new Promise(r => setImmediate(r));
+  assert.equal(state.settings.aiEnabled, false); assert.equal(state.settings.aiConfigured, true);
+  assert.deepEqual(trace, [['update', false]]);
+  assert.equal(storedKey.key, 'new-secret');
 });
 
 test('ai-composer mounts outside SEL.textarea, hides empty custom language, guards Alt+R/Esc, and cancels on close', async () => {
@@ -145,6 +165,7 @@ test('ai-composer mounts outside SEL.textarea, hides empty custom language, guar
   let resolveGenerate;
   const settings = { aiEnabled: true, aiLanguage: 'same', aiTone: 'friendly', aiCustomLanguage: '' };
   const ctx = vm.createContext({
+    URL,
     document: doc, location: { href: 'https://x.com/home', pathname: '/home' },
     window: { getSelection: () => ({ rangeCount: 0, removeAllRanges() {}, addRange() {} }) },
     chrome: {
@@ -230,6 +251,7 @@ test('ai-composer clips oversized original posts to <=10000 chars with ellipsis 
   const longParent = '🔥'.repeat(6000); // 12000 UTF-16 code units
   const settings = { aiEnabled: true, aiLanguage: 'same', aiTone: 'friendly', aiCustomLanguage: '' };
   const ctx = vm.createContext({
+    URL,
     document: doc, location: { href: 'https://x.com/home', pathname: '/home' },
     window: { getSelection: () => ({ rangeCount: 0, removeAllRanges() {}, addRange() {} }) },
     chrome: { runtime: { sendMessage: async msg => { sent.push(msg); return { candidates: ['A', 'B', 'C'] }; } } },
@@ -259,4 +281,160 @@ test('ai-composer clips oversized original posts to <=10000 chars with ellipsis 
   assert.ok(sent[0].input.parent.length <= 10000);
   assert.ok(sent[0].input.parent.endsWith('…'));
   assert.doesNotThrow(() => ctx.XH.ai.input(sent[0].input));
+});
+
+test('unconfigured composer offers both setup choices without generating, quota and login failures have actionable controls', async () => {
+  const doc = createDoc(), dialog = new El('div', doc, { role: 'dialog' });
+  const box = new El('div', doc, { 'data-testid': 'tweetTextarea_0', contenteditable: 'true' });
+  const tweet = new El('article', doc, { 'data-testid': 'tweet' });
+  dialog.append(tweet, box); doc.append(dialog);
+  const settings = { aiEnabled: false, aiConfigured: false, aiLanguage: 'English', aiTone: 'friendly' };
+  const messages = [];
+  let response = { error: 'quota', resetsAt: '2099-01-01T12:00:00Z' };
+  const ctx = vm.createContext({ URL, document: doc, location: { href: 'https://x.com/home', pathname: '/home' },
+    window: { getSelection: () => ({ rangeCount: 0 }) }, chrome: { runtime: { sendMessage: async msg => { messages.push(msg); return response; } } } });
+  loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js', 'src/lib/ai-composer.js']);
+  ctx.XH.setLang('en');
+  const composer = ctx.XH.createAiComposer({ selectors: { editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]', textarea: '[data-testid^="tweetTextarea_"]', dialog: '[role="dialog"]', tweet: 'article[data-testid="tweet"]' },
+    state: () => ({ settings }), context: () => ({ parent: 'topic' }), checkDup() {} });
+  composer.refresh();
+  const bar = dialog.children.find(c => c.className === 'xh-ai-bar'), panel = dialog.children.find(c => c.className === 'xh-ai-panel');
+  bar.children[0].dispatch('click');
+  assert.equal(messages.length, 0);
+  assert.equal(panel.children[2].children.length, 2);
+  panel.children[2].children[0].dispatch('click'); assert.equal(messages.at(-1).type, 'xh-account-options');
+  panel.children[2].children[1].dispatch('click'); assert.equal(messages.at(-1).type, 'xh-ai-options');
+  settings.aiEnabled = true; settings.aiConfigured = true; composer.refresh();
+  bar.children[0].dispatch('click'); await new Promise(r => setImmediate(r));
+  assert.match(panel.children[1].textContent, /2099/);
+  assert.equal(panel.children[2].children[0].href, 'https://xhandy.app/en/pricing');
+  assert.equal(box.innerText, '');
+  response = { error: 'login' };
+  bar.children[0].dispatch('click'); await new Promise(r => setImmediate(r));
+  assert.match(panel.children[1].textContent, /sign in/);
+  panel.children[2].children[0].dispatch('click'); assert.equal(messages.at(-1).type, 'xh-account-options');
+  response = { error: 'cloud_unavailable' };
+  bar.children[0].dispatch('click'); await new Promise(r => setImmediate(r));
+  assert.equal(panel.children[1].textContent, ctx.XH.t('ai_error_cloud_unavailable'));
+  panel.children[2].children[0].dispatch('click'); assert.equal(messages.at(-1).type, 'xh-ai-options');
+  for (const used of [1, 31]) {
+    response = { candidates: ['A', 'B', 'C'], usage: { used, limit: 30 } };
+    bar.children[0].dispatch('click'); await new Promise(r => setImmediate(r));
+    assert.equal(panel.children[3].textContent, ctx.XH.t('ai_remaining', { n: Math.max(0, 30 - used) }));
+    assert.equal(box.innerText, '');
+  }
+  response = { error: 'cloud_unavailable' };
+  bar.children[0].dispatch('click'); await new Promise(r => setImmediate(r));
+  assert.equal(panel.children[3].textContent, '');
+  settings.aiEnabled = false; composer.refresh();
+  assert.ok(!dialog.children.some(c => c.className === 'xh-ai-bar'));
+});
+
+test('account login requests permission before opening localized URL; denial opens no tab', async () => {
+  const doc = createDoc(), trace = [];
+  for (const id of ['accountLogin', 'accountLogout', 'accountRefresh', 'accountUpgrade', 'accountManage', 'accountStatus', 'sec-account']) doc.register(id);
+  doc.getElementById('sec-account').hidden = true;
+  let granted = false, reply = { error: 'login' }, changed;
+  const ctx = vm.createContext({ URL, document: doc, CustomEvent: class { constructor(type) { this.type = type; } },
+    chrome: { permissions: { request: async p => { trace.push(['permission', p.origins[0]]); return granted; } },
+      runtime: { id: 'fixture-id', sendMessage: async () => reply }, tabs: { create: async p => trace.push(['tab', p.url]) },
+      storage: { onChanged: { addListener: f => changed = f } } } });
+  loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js']); ctx.XH.setLang('zh');
+  loadScripts(ctx, ['src/options/account-options.js']); await new Promise(r => setImmediate(r));
+  doc.getElementById('accountLogin').dispatch('click'); await new Promise(r => setImmediate(r));
+  assert.deepEqual(trace, [['permission', 'https://xhandy.app/*']]);
+  assert.equal(doc.getElementById('accountStatus').textContent, ctx.XH.t('ai_error_permission'));
+  granted = true; trace.length = 0;
+  doc.getElementById('accountLogin').dispatch('click'); await new Promise(r => setImmediate(r));
+  assert.deepEqual(trace, [['permission', 'https://xhandy.app/*'], ['tab', 'https://xhandy.app/zh/login?client=extension&extension_id=fixture-id']]);
+  reply = { connected: true, email: 'fixture@example.test', tier: 'free', usage: { used: 3, limit: 30, resetsAt: '2099-01-01' } };
+  changed({ 'xh:account': {} }, 'local'); await new Promise(r => setImmediate(r));
+  assert.match(doc.getElementById('accountStatus').textContent, /3 \/ 30/);
+  assert.equal(doc.getElementById('accountUpgrade').hidden, false);
+  assert.equal(doc.getElementById('accountLogin').hidden, true);
+});
+
+function accountUi(sendMessage, origin) {
+  const doc = createDoc();
+  for (const id of ['accountLogin', 'accountLogout', 'accountRefresh', 'accountUpgrade', 'accountManage', 'accountStatus', 'sec-account']) doc.register(id);
+  let changed;
+  const permissions = [], tabs = [];
+  const ctx = vm.createContext({ URL, document: doc, CustomEvent: class { constructor(type) { this.type = type; } },
+    chrome: { runtime: { id: 'fixture', sendMessage },
+      permissions: { request: async p => { permissions.push(p.origins[0]); return true; } },
+      tabs: { create: async p => tabs.push(p.url) }, storage: { onChanged: { addListener: f => changed = f } } } });
+  loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js']);
+  let source = fs.readFileSync('src/lib/ai.js', 'utf8');
+  if (origin) source = source.replace("const CLOUD_ORIGIN = 'https://xhandy.app';", `const CLOUD_ORIGIN = ${JSON.stringify(origin)};`);
+  vm.runInContext(source, ctx); ctx.XH.setLang('en'); loadScripts(ctx, ['src/options/account-options.js']);
+  return { doc, ctx, permissions, tabs, changed: value => changed({ 'xh:account': value }, 'local') };
+}
+const settle = () => new Promise(r => setImmediate(r));
+
+test('logout notice survives storage events before and after reply and subsequent UI refreshes', async () => {
+  for (const warning of [null, 'revoke']) for (const timing of ['before', 'after']) {
+    let connected = true, resolveLogout;
+    const ui = accountUi(msg => msg.type === 'xh-account-logout' ? new Promise(r => resolveLogout = r)
+      : Promise.resolve(connected ? { connected: true } : { error: 'login' }));
+    await settle(); ui.doc.getElementById('accountLogout').dispatch('click'); connected = false;
+    if (timing === 'before') { ui.changed({ oldValue: { token: 'fixture' } }); await settle(); }
+    resolveLogout({ warning }); await settle();
+    if (timing === 'after') { ui.changed({ oldValue: { token: 'fixture' } }); await settle(); }
+    for (const event of ['xh-section-changed', 'xh-options-loaded', 'xh-lang-changed']) { ui.doc.dispatch(event); await settle(); }
+    assert.equal(ui.doc.getElementById('accountStatus').textContent, ui.ctx.XH.t(warning ? 'account_revoke_warning' : 'account_logged_out'));
+    assert.equal(ui.doc.getElementById('accountManage').hidden, !warning);
+    assert.equal(ui.doc.getElementById('accountManage').href, 'https://xhandy.app/en/account');
+    assert.equal(ui.doc.getElementById('accountLogin').hidden, false);
+    assert.equal(ui.doc.getElementById('accountLogout').hidden, true);
+    connected = true; ui.changed({ newValue: { token: 'new-fixture' } }); await settle();
+    assert.equal(ui.doc.getElementById('accountStatus').textContent, ui.ctx.XH.t('account_connected'));
+  }
+});
+
+test('connected account errors retain retry and logout controls and localized failure message', async () => {
+  for (const error of ['network', 'timeout', 'cloud_unavailable', 'rate', 'permission']) {
+    const messages = [], ui = accountUi(async msg => { messages.push(msg); return { connected: true, error }; });
+    await settle();
+    assert.equal(ui.doc.getElementById('accountStatus').textContent, ui.ctx.XH.t('ai_error_' + error));
+    for (const id of ['accountRefresh', 'accountLogout', 'accountManage']) assert.equal(ui.doc.getElementById(id).hidden, false);
+    assert.equal(ui.doc.getElementById('accountLogin').hidden, true);
+    ui.doc.getElementById('accountRefresh').dispatch('click'); await settle();
+    assert.equal(messages.at(-1).refresh, true);
+  }
+});
+
+test('local cloud login permission omits port but login URL preserves it', async () => {
+  const ui = accountUi(async () => ({ error: 'login' }), 'http://127.0.0.1:45678'); await settle();
+  ui.doc.getElementById('accountLogin').dispatch('click'); await settle();
+  assert.deepEqual(ui.permissions, ['http://127.0.0.1/*']);
+  assert.equal(ui.tabs[0], 'http://127.0.0.1:45678/en/login?client=extension&extension_id=fixture');
+});
+
+test('privacy summaries disclose optional account communication in both languages', () => {
+  const ctx = vm.createContext({}); loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js']);
+  for (const lang of ['en', 'zh']) {
+    ctx.XH.setLang(lang);
+    for (const key of ['opt_intro', 'pop_data']) assert.match(ctx.XH.t(key), /xhandy\.app/);
+  }
+});
+
+test('late pre-logout status cannot replace the notice; a newer login wins over pending logout', async () => {
+  let connected = true, deferStatus = false, resolveStatus, resolveLogout;
+  const ui = accountUi(msg => {
+    if (msg.type === 'xh-account-logout') return new Promise(r => resolveLogout = r);
+    if (deferStatus) { deferStatus = false; return new Promise(r => resolveStatus = r); }
+    return Promise.resolve(connected ? { connected: true } : { error: 'login' });
+  });
+  await settle(); deferStatus = true;
+  ui.doc.getElementById('accountRefresh').dispatch('click');
+  ui.doc.getElementById('accountLogout').dispatch('click'); connected = false;
+  resolveLogout({ warning: 'revoke' }); await settle();
+  resolveStatus({ connected: true, email: 'old@example.test', tier: 'free' }); await settle();
+  assert.equal(ui.doc.getElementById('accountStatus').textContent, ui.ctx.XH.t('account_revoke_warning'));
+  connected = true; ui.changed({ newValue: { token: 'second' } }); await settle();
+  ui.doc.getElementById('accountLogout').dispatch('click');
+  ui.changed({ newValue: { token: 'third' } }); await settle();
+  resolveLogout({ warning: 'revoke' }); await settle();
+  assert.equal(ui.doc.getElementById('accountStatus').textContent, ui.ctx.XH.t('account_connected'));
+  assert.equal(ui.doc.getElementById('accountLogout').hidden, false);
 });

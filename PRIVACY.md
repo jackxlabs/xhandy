@@ -6,15 +6,14 @@ Xhandy is a browser extension that shows hints while you use X (x.com). It works
 
 ## What Xhandy collects
 
-Nothing is collected by the developer. Xhandy has no server, no analytics, no crash reporting and no ads,
-and it makes no network requests by default. The optional AI feature is described below.
+Xhandy has no analytics, no crash reporting and no ads, and makes no network requests by default. Optional account login and cloud AI communicate with xhandy.app as described below.
 
 ## What Xhandy stores in your browser
 
 Everything below is kept in your browser's extension storage (`chrome.storage.local`) on your own device.
-It is not synced to other devices. Only the AI inputs described below leave the browser when you enable AI and request a draft.
+It is not synced to other devices. Account requests and optional AI inputs leave the browser only as described below.
 
-- **Settings** you choose on the Options page (feature switches, limits, thresholds, accounts to highlight, and the stats bar position).
+- **Settings** you choose on the Options page (feature switches, limits, thresholds, accounts to highlight, and the stats bar position), including whether you have configured AI, so disabled AI controls stay hidden after an upgrade.
 - **Daily counts**: likes, replies, posts, follows, unfollows, time spent on X, and a daily snapshot of your follower count (when X provides it), per day.
 - **Recent follow and unfollow times**: timestamps of up to 100 recent follows and 100 recent unfollows,
   dropped after 24 hours, used only to remind you when you follow or unfollow too fast within a short window.
@@ -44,22 +43,28 @@ It is not synced to other devices. Only the AI inputs described below leave the 
 
 ## Optional AI assistance
 
-AI is off by default. You choose a provider, model, output language and tone, add your own API key (not required for local Ollama), and explicitly grant access to that provider origin in Options. Only then, when you request a draft or rewrite, the background worker sends the original post text and author display name/handle, your composer text, and optional style examples directly from your browser to the selected provider. No request passes through Xhandy servers. The provider processes these inputs under its own privacy policy; choosing a local Ollama service keeps processing local.
+AI is off by default. You choose a provider, model, output language and tone, add your own API key (not required for local Ollama), and explicitly grant access to that provider origin in Options. Only then, when you request a draft or rewrite, the background worker sends the original post text and author display name/handle, your composer text, and optional style examples directly from your browser to the selected provider. With your own key, no request passes through Xhandy servers. The provider processes these inputs under its own privacy policy; choosing a local Ollama service keeps processing local.
 
 Style examples are up to five of your highest-viewed replies from the last 30 days, only when full sent text can be matched unambiguously to the stored performance record. You can disable examples. Connection testing uses only a small synthetic prompt, not your post history. Generated candidates are not persisted by Xhandy. Only clicking a candidate inserts text; sending on X is always manual.
 
 AI preferences are stored in `xh:settings`. Your key is stored only on this device as `xh:aiKey`, bound to its API base URL. It is not encrypted by Xhandy, included in exports, or overwritten by imports. Import always disables AI. Clearing all data removes the key too. Switching service providers requires configuring and applying their credentials.
 
+## Optional Xhandy account and cloud AI
+
+Signing in explicitly requests access to `https://xhandy.app/*`, then opens the website login page. The website delivers a dedicated extension session. The token, expiry and session ID (when supplied) stay only in this device's `chrome.storage.local` under `xh:account`; they are not encrypted by the extension, exported, or overwritten by import. Import disables AI. Clearing data also deletes this token. Signing out attempts to revoke the server session before deleting it locally; if the website did not supply a session ID or revocation fails, the extension tells you to revoke it on the website Account page. Clearing data alone does not revoke the server session.
+
+After login, opening or refreshing Account retrieves your email, tier and monthly usage from xhandy.app through the background worker. Login does not enable AI. Only after you select Xhandy Cloud, enable AI, and request a draft or rewrite does the worker send the original post and author, your composer text, selected language/tone and optional example replies to xhandy.app. Posts and drafts are limited to 2,000 characters each, with up to five examples of 300 characters each. The cloud service processes text using its AI provider; it does not retain these inputs or candidates, only usage counts. The extension does not persist candidates. Cloud connection testing reads usage without sending text or consuming a generation.
+
 ## Permissions
 
 - `storage` and `unlimitedStorage`: to keep the data above in your browser. `unlimitedStorage` only lifts
   Chrome's 10 MB limit so a long follow list fits.
-- Optional HTTPS host access (or loopback HTTP for local providers): requested only for the provider origin you select when enabling AI. Requests are sent only by the extension service worker, without cookies or following redirects. You can disable AI in Options or revoke site access in Chrome.
+- Optional HTTPS host access (or loopback HTTP for local providers): requested only for the provider origin you select when enabling AI, or xhandy.app when you click Sign in. Requests are sent only by the extension service worker, without cookies or following redirects. You can disable AI in Options or revoke site access in Chrome.
 - Content scripts on `x.com` and `twitter.com` only. Xhandy does not run on any other site.
 
 ## Your control
 
-- Export data (excluding API keys) to JSON, import it without replacing keys or enabling AI, or delete all data including the key from Options.
+- Export data (excluding API keys and account tokens) to JSON, import it without replacing credentials or enabling AI, or delete all local data including credentials from Options.
 - Removing the extension deletes all of its data from your browser.
 
 ## Changes

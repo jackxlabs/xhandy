@@ -1,0 +1,149 @@
+import { createServer } from 'node:http';
+import assert from 'node:assert/strict';
+
+export async function cloudFixture() {
+  const fixture = { requests: [], quota: false, unauthorized: false, meFailure: false, usageFailure: false, gatewayFailure: false };
+  const resetsAt = '2099-01-01T12:00:00.000Z';
+  const server = createServer((req, res) => {
+    if (!req.url.startsWith('/api/')) {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end('<!doctype html><html lang="en"><title>Fake Xhandy login</title><body>Fixture login</body></html>'); return;
+    }
+    let raw = '';
+    req.on('data', chunk => { raw += chunk; });
+    req.on('end', () => {
+      fixture.requests.push({ path: req.url, method: req.method, authorization: req.headers.authorization, body: raw ? JSON.parse(raw) : null });
+      if ((fixture.meFailure && req.url.endsWith('/me')) || (fixture.usageFailure && req.url.endsWith('/usage')) || (fixture.gatewayFailure && req.url.endsWith('/x-draft'))) {
+        res.writeHead(503, { 'Content-Type': 'text/html' }); res.end('<html>Unavailable</html>'); return;
+      }
+      let data, status = 200;
+      if (fixture.unauthorized || req.headers.authorization !== 'Bearer cloud-fixture-token') { data = { error: { code: 'API_UNAUTHENTICATED' } }; status = 401; }
+      else if (req.url === '/api/v1/me') data = { email: 'fixture@example.test' };
+      else if (req.url === '/api/v1/entitlements') data = { tier: 'free' };
+      else if (req.url === '/api/v1/usage') data = { meters: [{ meter: 'ai_draft', used: fixture.quota ? 30 : 1, limit: 30, dailyUsed: 0, dailyLimit: 15, resetsAt }] };
+      else if (req.method === 'DELETE' && req.url === '/api/v1/extension-sessions/fixture-session') { res.writeHead(204); res.end(); return; }
+      else if (req.url === '/api/v1/ai/x-draft') {
+        if (fixture.quota) { data = { error: { code: 'AI_QUOTA_EXCEEDED' } }; status = 429; }
+        else data = { candidates: ['Cloud draft one.', 'Cloud draft two.', 'Cloud draft three.'], usage: { used: 1, limit: 30, resetsAt } };
+      } else { data = { error: { code: 'NOT_FOUND' } }; status = 404; }
+      res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data));
+    });
+  });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  return Object.assign(fixture, { origin: `http://127.0.0.1:${server.address().port}`, resetsAt,
+    close: () => new Promise(resolve => server.close(resolve)) });
+}
+
+export async function cloudE2e(ctx, extId, step, fixture) {
+  const options = await ctx.newPage(), page = await ctx.newPage();
+  let login;
+  const editor = '[data-testid="tweetTextarea_0"][contenteditable="true"]';
+  try {
+    await options.goto(`chrome-extension://${extId}/src/options/options.html#account`);
+    const backup = await options.evaluate(() => chrome.storage.local.get(['xh:settings', 'xh:account', 'xh:aiKey']));
+    try {
+      await options.evaluate(async () => {
+        await chrome.storage.local.remove('xh:account');
+        const settings = (await chrome.storage.local.get('xh:settings'))['xh:settings'];
+        await chrome.storage.local.set({ 'xh:settings': { ...settings, lang: 'en', aiEnabled: false, aiConfigured: false } });
+      });
+      await page.goto('https://x.com/home');
+      await step('unconfigured AI offers cloud login and own-key setup without networking', async () => {
+        await page.click('.xh-ai-draft');
+        assert.match(await page.locator('.xh-ai-panel').innerText(), /Use free cloud AI/);
+        assert.match(await page.locator('.xh-ai-panel').innerText(), /Use my own key/);
+        assert.equal(fixture.requests.length, 0);
+        await page.keyboard.press('Escape');
+      });
+      await step('cloud login uses an actual external message and shows account, tier and usage', async () => {
+        const newTab = ctx.waitForEvent('page');
+        await options.click('#accountLogin'); login = await newTab;
+        await login.waitForLoadState();
+        assert.equal(new URL(login.url()).searchParams.get('extension_id'), extId);
+        assert.equal(new URL(login.url()).searchParams.get('client'), 'extension');
+        const result = await login.evaluate(({ id, expiresAt }) => new Promise(resolve => chrome.runtime.sendMessage(id,
+          { type: 'auth.session', token: 'cloud-fixture-token', expiresAt, id: 'fixture-session' }, resolve)), { id: extId, expiresAt: fixture.resetsAt });
+        assert.equal(result.success, true);
+        await options.waitForFunction(() => document.querySelector('#accountStatus').textContent.includes('fixture@example.test'));
+        assert.match(await options.locator('#accountStatus').innerText(), /free.*1 \/ 30/);
+        assert.equal(await options.locator('#accountUpgrade').isVisible(), true);
+        const enabled = await options.evaluate(async () => (await chrome.storage.local.get('xh:settings'))['xh:settings'].aiEnabled);
+        assert.equal(enabled, false, 'login alone never enables AI');
+        await options.click('[data-section="ai"]');
+        await options.waitForFunction(() => !document.querySelector('#aiProvider option[value="cloud"]').disabled);
+        await options.selectOption('#aiProvider', 'cloud');
+        assert.equal(await options.locator('#aiKey').isDisabled(), true);
+        await options.check('#aiEnabled'); await options.click('#aiSave');
+        await options.waitForFunction(() => document.querySelector('#aiStatus').textContent === 'AI settings saved.');
+      });
+      await step('cloud candidates preserve composer until selected and never click or send on X', async () => {
+        await page.evaluate(() => {
+          window.cloudClicks = 0; window.cloudSends = 0;
+          document.addEventListener('click', e => { if (!e.isTrusted) window.cloudClicks++; if (e.target.closest('[data-testid="tweetButton"]')) window.cloudSends++; }, true);
+        });
+        await page.fill(editor, ''); await page.click('#fresh [data-testid="reply"]');
+        await page.click('.xh-ai-draft'); await page.waitForSelector('.xh-ai-candidate');
+        assert.equal(await page.locator(editor).innerText(), '');
+        assert.match(await page.locator('.xh-ai-panel').innerText(), /29 cloud AI uses remaining/);
+        const request = fixture.requests.find(r => r.path.endsWith('/x-draft'));
+        assert.equal(request.body.mode, 'reply'); assert.equal(request.body.postText, 'fresh post');
+        assert.equal(request.body.author.handle, 'alice'); assert.equal(request.body.n, 3);
+        assert.equal(request.body.messages, undefined);
+        await page.locator('.xh-ai-candidate').first().click();
+        assert.equal(await page.locator(editor).innerText(), 'Cloud draft one.');
+        assert.deepEqual(await page.evaluate(() => [window.cloudClicks, window.cloudSends]), [0, 0]);
+      });
+      await step('cloud quota error shows reset date and upgrade link without changing draft', async () => {
+        fixture.quota = true;
+        await page.click('.xh-ai-rewrite');
+        await page.waitForFunction(() => document.querySelector('.xh-ai-panel').textContent.includes('quota is used up'));
+        assert.match(await page.locator('.xh-ai-panel').innerText(), /2099/);
+        assert.equal(await page.locator('.xh-ai-panel a').getAttribute('href'), fixture.origin + '/en/pricing');
+        assert.equal(await page.locator(editor).innerText(), 'Cloud draft one.');
+        assert.deepEqual(await page.evaluate(() => [window.cloudClicks, window.cloudSends]), [0, 0]);
+        await page.keyboard.press('Escape');
+      });
+      await step('cloud failures preserve account controls and quota actions; 204 logout clears the session', async () => {
+        fixture.meFailure = true;
+        await options.click('[data-section="account"]');
+        await options.waitForFunction(() => document.querySelector('#accountStatus').textContent.includes('temporarily unavailable'));
+        assert.equal(await options.locator('#accountRefresh').isVisible(), true);
+        assert.equal(await options.locator('#accountLogout').isVisible(), true);
+        fixture.meFailure = false; fixture.usageFailure = true;
+        await options.click('#accountRefresh');
+        await options.waitForFunction(() => document.querySelector('#accountStatus').textContent.includes('fixture@example.test'));
+        assert.match(await options.locator('#accountStatus').innerText(), /free/);
+        await page.click('.xh-ai-rewrite');
+        await page.waitForFunction(() => document.querySelector('.xh-ai-panel').textContent.includes('quota is used up'));
+        assert.equal(await page.locator('.xh-ai-panel a').getAttribute('href'), fixture.origin + '/en/pricing');
+        await page.keyboard.press('Escape');
+        fixture.gatewayFailure = true;
+        await page.click('.xh-ai-rewrite');
+        await page.waitForFunction(() => document.querySelector('.xh-ai-panel').textContent.includes('temporarily unavailable'));
+        assert.equal(await page.locator('.xh-ai-panel button', { hasText: 'Open settings' }).count(), 1);
+        await page.keyboard.press('Escape');
+        fixture.gatewayFailure = false; fixture.usageFailure = false;
+        await options.click('[data-section="account"]'); await options.click('#accountLogout');
+        await options.waitForFunction(async () => !(await chrome.storage.local.get('xh:account'))['xh:account']);
+        await options.waitForFunction(() => document.querySelector('#accountStatus').textContent === 'Signed out.');
+        await options.evaluate(() => document.dispatchEvent(new Event('xh-section-changed')));
+        assert.equal(await options.locator('#accountManage').isVisible(), false);
+        assert.ok(fixture.requests.some(r => r.method === 'DELETE' && r.path.endsWith('/fixture-session')));
+      });
+      await step('missing session ID leaves a persistent revocation warning and management link', async () => {
+        const result = await login.evaluate(({ id, expiresAt }) => new Promise(resolve => chrome.runtime.sendMessage(id,
+          { type: 'auth.session', token: 'cloud-fixture-token', expiresAt, id: null }, resolve)), { id: extId, expiresAt: fixture.resetsAt });
+        assert.equal(result.success, true);
+        await options.waitForFunction(() => !document.querySelector('#accountLogout').hidden);
+        await options.click('#accountLogout');
+        await options.waitForFunction(() => document.querySelector('#accountStatus').textContent.includes('revocation'));
+        await options.click('[data-section="ai"]'); await options.click('[data-section="account"]');
+        await options.waitForFunction(() => document.querySelector('#accountStatus').textContent.includes('revocation'));
+        assert.equal(await options.locator('#accountManage').isVisible(), true);
+        assert.equal(await options.locator('#accountManage').getAttribute('href'), fixture.origin + '/en/account');
+      });
+    } finally {
+      await options.evaluate(async backup => { await chrome.storage.local.remove(['xh:account', 'xh:aiKey']); await chrome.storage.local.set(backup); }, backup);
+    }
+  } finally { await login?.close(); await page.close(); await options.close(); }
+}

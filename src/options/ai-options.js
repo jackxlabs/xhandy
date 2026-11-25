@@ -9,13 +9,16 @@
     select.value = value;
   }
   function translate() {
-    options('aiProvider', Object.keys(ai.PRESETS), v => v === 'custom' ? XH.t('ai_lang_custom') : ai.PRESETS[v].name);
+    options('aiProvider', Object.keys(ai.PRESETS), v => v === 'cloud' ? XH.t('ai_cloud') : v === 'custom' ? XH.t('ai_lang_custom') : ai.PRESETS[v].name);
     options('aiLanguage', ai.LANGUAGES, ai.languageLabel);
     options('aiTone', ai.TONES, v => XH.t('ai_tone_' + v));
   }
   function dependencies() {
     $('aiBase').readOnly = $('aiProvider').value !== 'custom';
-    $('aiKey').disabled = $('aiProvider').value === 'ollama';
+    const cloud = $('aiProvider').value === 'cloud';
+    $('aiKey').disabled = cloud || $('aiProvider').value === 'ollama';
+    $('aiModel').disabled = cloud;
+    $('aiBase').disabled = cloud;
     $('aiCustomLanguage').disabled = $('aiLanguage').value !== 'custom';
   }
   async function load() {
@@ -26,7 +29,13 @@
     const saved = (await chrome.storage.local.get('xh:aiKey'))['xh:aiKey'];
     $('aiKey').value = saved?.base === currentBase ? saved.key : '';
     dependencies();
+    await cloudAvailability();
   }
+  async function cloudAvailability() {
+    const result = await chrome.runtime.sendMessage({ type: 'xh-account-status' }).catch(() => ({}));
+    for (const option of $('aiProvider').children) if (option.value === 'cloud') option.disabled = !result?.connected;
+  }
+  document.addEventListener('xh-account-changed', cloudAvailability);
   $('aiProvider').addEventListener('change', () => {
     const preset = ai.PRESETS[$('aiProvider').value];
     $('aiBase').value = preset.base; $('aiModel').value = preset.model;
@@ -42,20 +51,21 @@
     try {
       const patch = Object.fromEntries(fields.map(k => [k, $(k).type === 'checkbox' ? $(k).checked : $(k).value.trim()]));
       const c = ai.config(patch), key = $('aiKey').value.trim();
-      if (patch.aiEnabled && c.provider !== 'ollama' && !key) throw new Error('key');
+      if (patch.aiEnabled && !['ollama', 'cloud'].includes(c.provider) && !key) throw new Error('key');
       if (patch.aiLanguage === 'custom' && (!patch.aiCustomLanguage || patch.aiCustomLanguage.length > 80)) throw new Error('input');
       if (key.length > 4096 || /[\r\n]/.test(key)) throw new Error('key');
       // Must be called directly in this user gesture, before any storage await.
       if (patch.aiEnabled && !await chrome.permissions.request({ origins: [c.permission] })) throw new Error('permission');
+      if (patch.aiEnabled && c.provider === 'cloud' && !(await chrome.runtime.sendMessage({ type: 'xh-account-status' }))?.connected) throw new Error('login');
       await XH.store.update(['settings'], s => { s.settings.aiEnabled = false; });
-      await chrome.storage.local.set({ 'xh:aiKey': { base: c.base, key: c.provider === 'ollama' ? '' : key } });
-      patch.aiBase = c.base;
+      if (c.provider !== 'cloud') await chrome.storage.local.set({ 'xh:aiKey': { base: c.base, key: c.provider === 'ollama' ? '' : key } });
+      patch.aiBase = c.base; patch.aiConfigured = true;
       await XH.store.update(['settings'], s => Object.assign(s.settings, patch));
       currentBase = c.base; status(XH.t('ai_saved'));
     } catch (e) {
       // A malformed unsaved endpoint must never prevent turning the existing configuration off.
-      if (!$('aiEnabled').checked) await XH.store.update(['settings'], s => { s.settings.aiEnabled = false; });
-      status(XH.t('ai_error_' + (['key', 'permission', 'input', 'config'].includes(e.message) ? e.message : 'config'))); }
+      if (!$('aiEnabled').checked) await XH.store.update(['settings'], s => { s.settings.aiEnabled = false; s.settings.aiConfigured = true; });
+      status(XH.t('ai_error_' + (['key', 'permission', 'input', 'config', 'login'].includes(e.message) ? e.message : 'config'))); }
     finally { busy = false; $('aiSave').disabled = false; $('aiTest').disabled = false; }
   });
   $('aiTest').addEventListener('click', async () => {
@@ -68,6 +78,6 @@
   });
   // Existing options load/import/reset drives this event after language and store refresh.
   document.addEventListener('xh-options-loaded', load);
-  document.addEventListener('xh-lang-changed', translate);
+  document.addEventListener('xh-lang-changed', () => { translate(); cloudAvailability(); });
   load();
 })();

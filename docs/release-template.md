@@ -49,6 +49,8 @@
 
 Mac 上 `Alt` 是 `Option` 键。完整说明见 [README 的中文说明](https://github.com/jackxlabs/xhandy#中文说明)。
 
+不用自带密钥也可以用：设置 → 账号登录 xhandy.app，再到 AI 选择「Xhandy 云端」并开启。账号页可看用量和退出；令牌只存本机，不进导出，导入不覆盖，清空时删除。
+
 Xhandy 不会替你点击、发送或关注。AI 默认关闭；在设置 → AI 中配置服务商并授权后，回复框按 Alt+G 生成候选，点选才填入，发送由你操作。原帖、草稿及可选样例直接发给服务商，密钥只在本机且不进导出。
 
 ## 反馈
@@ -69,6 +71,8 @@ Xhandy 不会替你点击、发送或关注。AI 默认关闭；在设置 → AI
 **Update:** unzip the new version over the same folder and click reload on Xhandy. Don't move the folder: your data is tied to its path.
 
 **Use:** posts get badges for views per hour (🔥 when hot, old posts marked stale), your follow relationship with the author (hidden when neither follows the other), how often you've interacted (both ways, `you 3 · them 5`, or `1× · 2d ago`), the reply count and size ratio (`💬 23 · 12×`), and `✓ replied` on posts you already answered. Click `☆` to make the author a key account (`★`, click again to remove); `Alt+K` shows which key accounts have gone quiet. `Alt+B` opens an author's top posts search, `Alt+N` opens the note editor, `Alt+R` opens the review panel, `Shift+F` focuses the author's Follow button (you press Enter), `Alt+U` lists accounts that don't follow you back, `Alt+H` hides the stats bar. Full guide in the [README](https://github.com/jackxlabs/xhandy#readme).
+
+For AI without your own key, sign in under Options → Account, then choose Xhandy Cloud under AI and enable it. Account shows usage and sign-out. Tokens stay local, outside exports and imports, and are deleted on reset.
 
 Xhandy never clicks, sends or follows for you. AI is off by default: configure and grant provider access in Options → AI, then use Alt+G in a reply composer. Only selecting a candidate inserts text; you send manually. AI inputs go directly to your provider; keys stay local and are excluded from export.
 Feedback: DM [@JackHuang47](https://x.com/JackHuang47) on X.

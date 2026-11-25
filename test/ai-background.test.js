@@ -3,15 +3,15 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 function worker({ enabled = true, permission = true, provider = 'custom', base = 'https://provider.test/v1', model = 'test', aiExamples = false, credential, sent = [], mine = {}, fetcher } = {}) {
-  let listener, change, timer, requested = [];
+  let listener, external, change, timer, requested = [];
   const settings = { aiEnabled: enabled, aiProvider: provider, aiBase: base, aiModel: model, aiExamples };
   const data = { 'xh:settings': settings, 'xh:aiKey': credential === undefined ? { base: settings.aiBase, key: 'unit-secret' } : credential, 'xh:sent': sent, 'xh:mine': mine };
   const ctx = vm.createContext({ URL, AbortController, TextDecoder, TextEncoder, Uint8Array, setTimeout: f => { timer = f; return 1; }, clearTimeout() {},
     fetch: async (url, init) => { requested.push({ url, init }); return fetcher ? fetcher(url, init) : { ok: true, text: async () => JSON.stringify({ choices: [{ message: { content: '["A","B","C"]' } }] }) }; },
-    chrome: { runtime: { id: 'extension', getURL: p => 'chrome-extension://extension/' + p, onMessage: { addListener: fn => listener = fn }, openOptionsPage() {} },
+    chrome: { runtime: { id: 'extension', getURL: p => 'chrome-extension://extension/' + p, onMessage: { addListener: fn => listener = fn }, onMessageExternal: { addListener: fn => external = fn }, openOptionsPage() {} },
       permissions: { contains: async () => permission }, storage: { local: { get: async keys => Object.fromEntries(keys.map(k => [k, data[k]])) }, onChanged: { addListener: fn => change = fn } } },
   });
-  ctx.importScripts = () => vm.runInContext(fs.readFileSync('src/lib/ai.js', 'utf8'), ctx);
+  ctx.importScripts = (...paths) => paths.forEach(path => vm.runInContext(fs.readFileSync('src/' + path, 'utf8'), ctx));
   vm.runInContext(fs.readFileSync('src/background.js', 'utf8'), ctx);
   const sender = { id: 'extension', url: 'https://x.com/home', tab: { id: 1 }, frameId: 0 };
   const input = { action: 'reply', parent: 'A specific topic', language: 'English', tone: 'friendly' };

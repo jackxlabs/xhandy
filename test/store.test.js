@@ -17,6 +17,7 @@ function fakeChrome(initial = {}) {
     storage: {
       local: {
         async get(keys) { return pick(keys); },
+        async getBytesInUse(keys) { return Object.entries(pick(keys)).reduce((n, [k, v]) => n + Buffer.byteLength(k + JSON.stringify(v)), 0); },
         async set(obj) {
           writes.push(Object.keys(obj));
           const changes = {};
@@ -56,7 +57,7 @@ test("migrates the v1 single key into one key per part and removes it", async ()
   assert.deepStrictEqual(s.rel.alice, { f: true, fb: true, t: 1, mAt: 1 });
   assert.strictEqual(s.days["2026-10-15"].likes, 3);
   assert.ok(!("xh" in chrome.data), "legacy key removed");
-  assert.strictEqual(chrome.data["xh:v"], 5);
+  assert.strictEqual(chrome.data["xh:v"], 6);
   assert.deepStrictEqual(chrome.data["xh:rel"], { alice: { f: true, fb: true, t: 1, mAt: 1 } });
   assert.deepStrictEqual(chrome.data["xh:keys"], {});
 });
@@ -91,7 +92,7 @@ test("update writes only the parts it declares", async () => {
 });
 
 test("touching an undeclared part rejects and writes nothing", async () => {
-  const chrome = fakeChrome({ "xh:v": 5 });
+  const chrome = fakeChrome({ "xh:v": 6 });
   const store = loadStore(chrome);
   await assert.rejects(store.update(["days"], (s) => (s.rel.x = {})), /"rel" not in/);
   assert.strictEqual(chrome.writes.length, 0);
@@ -544,7 +545,7 @@ test("migrates v2 store with tripled entries to v3 with one copy each", async ()
   });
   const store = loadStore(chrome);
   const s = await store.get();
-  assert.strictEqual(chrome.data["xh:v"], 5);
+  assert.strictEqual(chrome.data["xh:v"], 6);
   assert.strictEqual(s.sent.length, 4, "entry count is unchanged");
   assert.deepStrictEqual(s.sent[0], { t: 100, text: "Great idea!", kind: "reply", to: "alice" });
   assert.deepStrictEqual(s.sent[1], { t: 200, text: "two copies\ntwo copies", kind: "reply", to: "bob" });
@@ -553,7 +554,7 @@ test("migrates v2 store with tripled entries to v3 with one copy each", async ()
   assert.deepStrictEqual(chrome.data["xh:sent"], s.sent);
 });
 
-test("a v1 store migrates through all steps (v1 -> v2 -> v3 -> v4 -> v5)", async () => {
+test("a v1 store migrates through all steps (v1 -> v2 -> v3 -> v4 -> v5 -> v6)", async () => {
   const chrome = fakeChrome({
     xh: {
       settings: { hud: false },
@@ -568,7 +569,7 @@ test("a v1 store migrates through all steps (v1 -> v2 -> v3 -> v4 -> v5)", async
   const store = loadStore(chrome);
   const s = await store.get();
   assert.ok(!("xh" in chrome.data), "legacy key removed");
-  assert.strictEqual(chrome.data["xh:v"], 5);
+  assert.strictEqual(chrome.data["xh:v"], 6);
   assert.deepStrictEqual(s.sent, [
     { t: 1, text: "tripled", kind: "reply", to: "alice" },
     { t: 2, text: "two\ntwo", kind: "post", to: null },
@@ -1126,7 +1127,7 @@ test("VERSION 4 migrate moves settings.targets into keys and deletes settings.ta
   const s = await store.get();
   const after = Date.now();
 
-  assert.strictEqual(chrome.data["xh:v"], 5);
+  assert.strictEqual(chrome.data["xh:v"], 6);
   assert.strictEqual(s.settings.targets, undefined);
   assert.strictEqual(chrome.data["xh:settings"].targets, undefined);
   assert.deepStrictEqual(s.keys, {
@@ -1482,7 +1483,7 @@ test("VERSION 5 migrate gives mutuals stored before unfollow detection a baselin
   } });
   const store = loadStore(chrome);
   const s = await store.get();
-  assert.strictEqual(chrome.data["xh:v"], 5);
+  assert.strictEqual(chrome.data["xh:v"], 6);
   assert.deepStrictEqual(s.rel.mutual, { f: true, fb: true, id: null, n: null, t: 70, mAt: 70 });
   assert.ok(!("mAt" in s.rel.following));
   assert.ok(!("mAt" in s.rel.follower));
@@ -1495,8 +1496,8 @@ test("VERSION 5 migrate leaves rel alone when there is no mutual to fix", async 
   const chrome = fakeChrome({ "xh:v": 4, "xh:rel": { bob: { f: true, fb: false, t: 1 } } });
   const store = loadStore(chrome);
   await store.get();
-  assert.strictEqual(chrome.data["xh:v"], 5);
-  assert.deepStrictEqual(chrome.writes, [["xh:v"]]);
+  assert.strictEqual(chrome.data["xh:v"], 6);
+  assert.deepStrictEqual(chrome.writes, [["xh:v"], ["xh:v"]]);
 });
 
 test("old settings and old export without hudRight/hudBottom load with 16/16, and non-numbers fall back to 16", async () => {
@@ -1808,7 +1809,7 @@ test("a migration that failed is tried again on the next read", async () => {
   await assert.rejects(store.get(), /storage unavailable/);
   const s = await store.get();
   assert.strictEqual(s.rel.bob.mAt, 7, "the v4 -> v5 step ran on the retry");
-  assert.strictEqual(chrome.data["xh:v"], 5);
+  assert.strictEqual(chrome.data["xh:v"], 6);
 });
 
 test("nextRel and relAfterFriendship handle fo and fg counts", () => {
@@ -1903,12 +1904,12 @@ test("cleanRelEntry and replaceAll round-trip fo and fg counts", async () => {
   assert.ok(!("fg" in s2.rel.legacy_user));
 });
 
-test("state without xh:mine loads as empty object with VERSION still 5", async () => {
+test("state without xh:mine loads as empty object with VERSION 6", async () => {
   const chrome = fakeChrome({ "xh:v": 5, "xh:settings": { hud: true } });
   const store = loadStore(chrome);
   const s = await store.get();
   assert.deepStrictEqual(s.mine, {});
-  assert.strictEqual(chrome.data["xh:v"], 5);
+  assert.strictEqual(chrome.data["xh:v"], 6);
   assert.strictEqual(s.settings.review, true);
 });
 
@@ -2027,7 +2028,7 @@ test("mine part caps at 2,000 entries dropping the oldest by t", async () => {
 });
 
 test("store.update with mine part touches only mine and rejects touching other parts", async () => {
-  const chrome = fakeChrome({ "xh:v": 5, "xh:rel": { alice: { f: true, fb: true, t: 1 } } });
+  const chrome = fakeChrome({ "xh:v": 6, "xh:rel": { alice: { f: true, fb: true, t: 1 } } });
   const store = loadStore(chrome);
 
   // Touching an undeclared part throws
@@ -2115,4 +2116,53 @@ test("AI defaults remain off for existing v5 data; export/import excludes key an
   assert.strictEqual((await store.get()).settings.aiEnabled, false);
   await store.reset();
   assert.ok(!("xh:aiKey" in chrome.data));
+});
+
+test('account tokens stay outside export/import and are removed on reset', async () => {
+  const account = { token: 'fixture-account-token', expiresAt: '2099-01-01T00:00:00.000Z', id: 'session-1' };
+  const chrome = fakeChrome({ 'xh:v': 5, 'xh:account': account });
+  const store = loadStore(chrome);
+  const exported = await store.get();
+  assert.ok(!JSON.stringify(exported).includes(account.token));
+  assert.ok(!store.PARTS.includes('account'));
+  await store.replaceAll({ ...exported, account: { token: 'attacker' }, 'xh:account': { token: 'attacker' }, settings: { aiEnabled: true, token: 'attacker' } });
+  assert.deepStrictEqual(chrome.data['xh:account'], account);
+  assert.strictEqual((await store.get()).settings.aiEnabled, false);
+  await store.reset();
+  assert.strictEqual(chrome.data['xh:account'], undefined);
+});
+
+test('VERSION 6 remembers previously configured AI without enabling it or changing credentials', async () => {
+  for (const [settings, key, expected] of [
+    [{ aiEnabled: false, hud: false }, { base: 'https://api.openai.com/v1', key: 'fixture' }, true],
+    [{ aiEnabled: false }, { base: 'http://localhost:11434/v1', key: '' }, true],
+    [{ aiEnabled: true }, undefined, true],
+    [{ aiEnabled: false }, undefined, false],
+    [{ aiEnabled: false, aiConfigured: true }, undefined, true],
+  ]) {
+    const chrome = fakeChrome({ 'xh:v': 5, 'xh:settings': settings, ...(key ? { 'xh:aiKey': key } : {}) });
+    const get = chrome.storage.local.get;
+    chrome.storage.local.get = async keys => {
+      assert.ok(![].concat(keys).includes('xh:aiKey'), 'migration must not read the secret');
+      return get(keys);
+    };
+    const store = loadStore(chrome), result = await store.get();
+    assert.strictEqual(result.settings.aiConfigured, expected);
+    assert.strictEqual(result.settings.aiEnabled, settings.aiEnabled);
+    assert.strictEqual(chrome.data['xh:v'], 6);
+    assert.deepStrictEqual(chrome.data['xh:aiKey'], key);
+    assert.ok(chrome.writes.every(keys => keys.every(k => ['xh:v', 'xh:settings'].includes(k))));
+    const writeCount = chrome.writes.length; await store.get(); assert.strictEqual(chrome.writes.length, writeCount);
+  }
+});
+
+test('VERSION 6 migration retries after write failure without losing prior AI preferences', async () => {
+  const key = { base: 'https://api.openai.com/v1', key: 'fixture' };
+  const chrome = fakeChrome({ 'xh:v': 5, 'xh:settings': { aiEnabled: false, hud: false }, 'xh:aiKey': key });
+  const set = chrome.storage.local.set; let fail = true;
+  chrome.storage.local.set = async value => { if (fail) { fail = false; throw new Error('write failure'); } return set(value); };
+  const store = loadStore(chrome); await assert.rejects(store.get(), /write failure/);
+  assert.strictEqual(chrome.data['xh:v'], 5);
+  const result = await store.get(); assert.strictEqual(result.settings.aiConfigured, true);
+  assert.strictEqual(result.settings.hud, false); assert.deepStrictEqual(chrome.data['xh:aiKey'], key);
 });

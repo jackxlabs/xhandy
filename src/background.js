@@ -1,6 +1,42 @@
-importScripts('lib/ai.js');
+importScripts('lib/ai.js', 'account.js');
 const ai = globalThis.XH.ai;
 const active = new Map();
+async function readJson(res, controller) {
+  const MAX_BYTES = 100000;
+  const lenHeader = res.headers?.get?.('content-length');
+  if (lenHeader != null && Number(lenHeader) > MAX_BYTES) {
+    controller.abort(); throw new Error('format');
+  }
+  let raw = '';
+  if (res.body && typeof res.body.getReader === 'function') {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const bytes = value instanceof Uint8Array ? value : new TextEncoder().encode(String(value));
+        total += bytes.byteLength;
+        if (total > MAX_BYTES) {
+          await reader.cancel().catch(() => {});
+          controller.abort();
+          throw new Error('format');
+        }
+        raw += decoder.decode(bytes, { stream: true });
+      }
+      raw += decoder.decode();
+    } finally { reader.releaseLock?.(); }
+  } else {
+    raw = await res.text();
+    if (new TextEncoder().encode(raw).byteLength > MAX_BYTES) { throw new Error('format'); }
+  }
+  if (controller.signal.aborted) throw new Error('timeout');
+  let data;
+  try { data = JSON.parse(raw); } catch { throw new Error('format'); }
+  return data;
+}
+
 function allowed(sender) {
   if (sender.id !== chrome.runtime.id) return false;
   if (sender.url === chrome.runtime.getURL('src/options/options.html') || sender.url?.startsWith(chrome.runtime.getURL('src/options/options.html') + '#')) return 'options';
@@ -13,11 +49,12 @@ async function generate(message, sender) {
   if (active.has(id)) throw new Error('busy');
   const controller = new AbortController();
   active.set(id, controller);
-  let timer, tooLarge = false;
+  let timer;
   try {
     const stored = await chrome.storage.local.get(['xh:settings', 'xh:aiKey']);
     const s = stored['xh:settings'] || {};
     if (s.aiEnabled !== true) throw new Error('disabled');
+    if (s.aiProvider === 'cloud') return await XH.account.generate(message, s, controller);
     const c = ai.config(s), credential = stored['xh:aiKey'];
     const key = c.provider === 'ollama' ? '' : credential?.base === c.base && typeof credential.key === 'string' ? credential.key : '';
     if (c.provider !== 'ollama' && !key) throw new Error('key');
@@ -34,59 +71,33 @@ async function generate(message, sender) {
     const res = await fetch(req.url, { ...req.init, signal: controller.signal });
     if (!res.ok) return { error: 'http', status: res.status };
     // Do not return provider errors: they can contain the request or credential.
-    const MAX_BYTES = 100000;
-    const lenHeader = res.headers?.get?.('content-length');
-    if (lenHeader != null && Number(lenHeader) > MAX_BYTES) {
-      tooLarge = true; controller.abort(); throw new Error('format');
-    }
-    let raw = '';
-    if (res.body && typeof res.body.getReader === 'function') {
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let total = 0;
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const bytes = value instanceof Uint8Array ? value : new TextEncoder().encode(String(value));
-          total += bytes.byteLength;
-          if (total > MAX_BYTES) {
-            tooLarge = true;
-            await reader.cancel().catch(() => {});
-            controller.abort();
-            throw new Error('format');
-          }
-          raw += decoder.decode(bytes, { stream: true });
-        }
-        raw += decoder.decode();
-      } finally { reader.releaseLock?.(); }
-    } else {
-      raw = await res.text();
-      if (new TextEncoder().encode(raw).byteLength > MAX_BYTES) { tooLarge = true; throw new Error('format'); }
-    }
-    if (controller.signal.aborted) throw new Error('timeout');
-    let data;
-    try { data = JSON.parse(raw); } catch { throw new Error('format'); }
+    const data = await readJson(res, controller);
     let candidates;
     try { candidates = ai.response(c.provider, data, test); } catch { throw new Error('format'); }
     if (key && candidates.some(text => text.includes(key))) throw new Error('format');
     return { candidates };
   } catch (err) {
     const safe = ['sender', 'busy', 'disabled', 'config', 'key', 'permission', 'input', 'format', 'timeout'];
-    return { error: tooLarge ? 'format' : controller.signal.aborted ? 'timeout' : safe.includes(err.message) ? err.message : 'network' };
+    return { error: err.message === 'format' ? 'format' : controller.signal.aborted ? 'timeout' : safe.includes(err.message) ? err.message : 'network' };
   } finally { clearTimeout(timer); active.delete(id); }
 }
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && (changes['xh:settings'] || changes['xh:aiKey'])) {
+  if (area === 'local' && (changes['xh:settings'] || changes['xh:aiKey'] || changes['xh:account'])) {
     const before = changes['xh:settings']?.oldValue || {}, after = changes['xh:settings']?.newValue || {};
-    if (changes['xh:aiKey'] || ['aiEnabled', 'aiBase', 'aiModel', 'aiProvider', 'aiExamples'].some(k => before[k] !== after[k])) {
+    if (changes['xh:account'] || changes['xh:aiKey'] || ['aiEnabled', 'aiBase', 'aiModel', 'aiProvider', 'aiExamples'].some(k => before[k] !== after[k])) {
       for (const c of active.values()) c.abort();
     }
   }
 });
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (!message || !['xh-ai-generate', 'xh-ai-test', 'xh-ai-options', 'xh-ai-cancel'].includes(message.type)) return;
+  if (!message || !['xh-ai-generate', 'xh-ai-test', 'xh-ai-options', 'xh-ai-cancel', 'xh-account-status', 'xh-account-logout', 'xh-account-options'].includes(message.type)) return;
   if (!allowed(sender)) { reply({ error: 'sender' }); return; }
+  if (message.type === 'xh-account-options') { chrome.tabs.create({ url: chrome.runtime.getURL('src/options/options.html#account') }); reply({}); return; }
+  if (message.type.startsWith('xh-account-')) {
+    if (allowed(sender) !== 'options') { reply({ error: 'sender' }); return; }
+    const task = message.type === 'xh-account-logout' ? XH.account.logout() : XH.account.status(message.refresh === true);
+    task.then(reply, () => reply({ error: 'network' })); return true;
+  }
   if (message.type === 'xh-ai-options') { chrome.runtime.openOptionsPage(); reply({}); return; }
   if (message.type === 'xh-ai-cancel') { active.get(sender.tab?.id ?? 'options')?.abort(); reply({}); return; }
   generate(message, sender).then(reply, () => reply({ error: 'busy' }));

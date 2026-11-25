@@ -7,6 +7,8 @@
       const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.className = cls;
       b.addEventListener('click', e => { if (e.isTrusted) { e.stopPropagation(); action(); } }); return b;
     }
+    function link(label, url) { const a = document.createElement('a'); a.textContent = label; a.href = url; a.target = '_blank'; a.rel = 'noopener'; return a; }
+    function showControls(s) { return s && (s.aiEnabled || !s.aiConfigured); }
     function select(values, chosen, label, translate) {
       const el = document.createElement('select'); el.setAttribute('aria-label', label);
       for (const value of values) { const o = document.createElement('option'); o.value = value; o.textContent = translate(value); el.append(o); }
@@ -39,21 +41,13 @@
       for (let p = box.parentElement; p; p = p.parentElement) if (p.matches?.(selectors.textarea)) outer = p;
       return outer.parentElement || box.parentElement;
     }
-    function clip(str, max) {
-      if (!str || str.length <= max) return str || '';
-      let out = '';
-      for (const ch of str) {
-        if (out.length + ch.length > max - 1) break;
-        out += ch;
-      }
-      return out + '…';
-    }
     function mount(box) {
       const bar = document.createElement('div'); bar.className = 'xh-ai-bar';
       const panel = document.createElement('div'); panel.className = 'xh-ai-panel'; panel.popover = 'auto';
       panel.setAttribute('aria-label', XH.t('ai_candidates'));
       const status = document.createElement('p'); status.setAttribute('role', 'status');
       const results = document.createElement('div'); results.className = 'xh-ai-results';
+      const remaining = document.createElement('p'); remaining.className = 'xh-ai-remaining';
       const entry = { box, bar, panel, generation: 0, range: null, busy: false, signature: '', replyContext: box.closest(selectors.dialog) && contextRoute === location.href && Date.now() - selectedAt < 5000 ? selectedContext : null, contextRoute };
       if (entry.replyContext) selectedContext = null;
       const capture = () => {
@@ -66,7 +60,7 @@
       box.addEventListener('input', syncRewrite);
       entry.cleanup = () => { box.removeEventListener('input', syncRewrite); box.removeEventListener('keyup', capture); box.removeEventListener('pointerup', capture); close(entry); bar.remove(); panel.remove(); };
       entry.closeButton = button(XH.t('ai_close'), () => { close(entry); box.focus(); });
-      panel.append(entry.closeButton, status, results);
+      panel.append(entry.closeButton, status, results, remaining);
       panel.addEventListener('toggle', e => { if (e.newState === 'closed') cancel(entry); });
       // Keep popovers inside X's dialog subtree when present, but outside SEL.textarea containers.
       mountHost(box).append(bar, panel);
@@ -78,8 +72,14 @@
         }
         capture(); activeEntry = entry;
         const initial = box.innerText, route = location.href, parent = parentFor(box);
-        results.replaceChildren();
+        results.replaceChildren(); remaining.textContent = "";
         if (!panel.matches(':popover-open')) panel.showPopover();
+        if (!state().settings.aiEnabled) {
+          status.textContent = XH.t('ai_setup');
+          results.append(button(XH.t('ai_cloud_login'), () => chrome.runtime.sendMessage({ type: 'xh-account-options' })),
+            button(XH.t('ai_own_key'), () => chrome.runtime.sendMessage({ type: 'xh-ai-options' })));
+          results.querySelector('button')?.focus(); return;
+        }
         status.textContent = XH.t('ai_loading');
         if (action === 'reply' && !parent?.parent) { status.textContent = XH.t('ai_no_parent'); return; }
         if (action !== 'reply' && !initial.trim()) { status.textContent = XH.t('ai_no_text'); return; }
@@ -94,17 +94,25 @@
         entry.busy = true;
         try {
           const response = await chrome.runtime.sendMessage({ type: 'xh-ai-generate', input: {
-            action, text: clip(initial, 10000), parent: clip(parent?.parent || '', 10000), name: clip(parent?.name || '', 200), handle: parent?.handle || '',
+            action, text: XH.ai.clip(initial, 10000, true), parent: XH.ai.clip(parent?.parent || '', 10000, true), name: XH.ai.clip(parent?.name || '', 200, true), handle: parent?.handle || '',
             language, tone: entry.tone.value,
           } });
           if (generation !== entry.generation || !box.isConnected || !state().settings.aiEnabled) return;
           if (response?.error || !response?.candidates) {
             const code = response?.error || 'network';
             status.textContent = XH.t('ai_error_' + code) + (response?.status ? ` (HTTP ${response.status})` : '');
-            if (['disabled', 'key', 'config', 'permission'].includes(code)) results.append(button(XH.t('ai_settings'), () => chrome.runtime.sendMessage({ type: 'xh-ai-options' })));
+            if (['key', 'config'].includes(code)) results.append(button(XH.t('ai_cloud_login'), () => chrome.runtime.sendMessage({ type: 'xh-account-options' })));
+            if (code === 'quota') {
+              const reset = response.resetsAt || response.usage?.resetsAt;
+              if (reset && Number.isFinite(Date.parse(reset))) status.textContent += ' ' + XH.t('ai_reset', { date: new Date(reset).toLocaleDateString(XH.lang === 'zh' ? 'zh-CN' : 'en-US') });
+              results.append(link(XH.t('account_upgrade'), XH.ai.cloudUrl('pricing', XH.lang)));
+            }
+            if (code === 'login') results.append(button(XH.t('ai_cloud_login'), () => chrome.runtime.sendMessage({ type: 'xh-account-options' })));
+            if (['disabled', 'key', 'config', 'permission', 'cloud_unavailable'].includes(code)) results.append(button(XH.t('ai_settings'), () => chrome.runtime.sendMessage({ type: 'xh-ai-options' })));
             return;
           }
           status.textContent = XH.t('ai_choose');
+          if (response.usage) remaining.textContent = XH.t('ai_remaining', { n: Math.max(0, response.usage.limit - response.usage.used) });
           for (const text of response.candidates) {
             const candidate = button(`${text}\n${XH.t('ai_count', { n: XH.ai.count(text) })}`, () => {
               if (!box.isConnected || box.innerText !== initial || location.href !== route || JSON.stringify(parentFor(box)) !== JSON.stringify(parent) || !state().settings.aiEnabled) {
@@ -132,11 +140,11 @@
     }
     function refresh() {
       const s = state()?.settings;
-      for (const [box, entry] of entries) if (!box.isConnected || !s?.aiEnabled) { entry.cleanup(); entries.delete(box); }
-      if (!s?.aiEnabled) return;
+      for (const [box, entry] of entries) if (!box.isConnected || !showControls(s)) { entry.cleanup(); entries.delete(box); }
+      if (!showControls(s)) return;
       for (const box of document.querySelectorAll(selectors.editor)) {
         const entry = entries.get(box) || mount(box);
-        const signature = JSON.stringify([XH.lang, s.aiLanguage, s.aiTone, s.aiCustomLanguage]);
+        const signature = JSON.stringify([XH.lang, s.aiLanguage, s.aiTone, s.aiCustomLanguage, s.aiEnabled, s.aiConfigured]);
         if (entry.signature === signature) continue;
         entry.signature = signature;
         close(entry); entry.bar.replaceChildren();
@@ -169,7 +177,7 @@
         }
       }
       if (e.key === 'Escape' && activeEntry?.panel.matches(':popover-open')) { e.stopImmediatePropagation(); close(activeEntry); activeEntry.box.focus(); }
-      if (!e.altKey || e.code !== 'KeyG' || !state()?.settings.aiEnabled) return;
+      if (!e.altKey || e.code !== 'KeyG' || !showControls(state()?.settings)) return;
       refresh();
       const focused = [...entries.values()].find(entry => entry.box.contains(document.activeElement) || entry.bar.contains(document.activeElement));
       const visible = [...entries.values()].filter(entry => entry.box.getClientRects().length);

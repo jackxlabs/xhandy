@@ -41,7 +41,7 @@
   ];
 
   const SECTION_KEY = "xh:opt_section";
-  const VALID_SECTIONS = ["general", "badges", "rel", "dup", "keys", "notes", "ai", "data"];
+  const VALID_SECTIONS = ["general", "badges", "rel", "dup", "keys", "notes", "account", "ai", "data"];
 
   let lastRelMeta = null;
   let lastRelCount = 0;
@@ -90,6 +90,7 @@
     });
 
     storeSection(secName);
+    document.dispatchEvent(new CustomEvent("xh-section-changed", { detail: secName }));
   }
 
   function checkHash() {
