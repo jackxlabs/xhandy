@@ -18,12 +18,14 @@ Upload `dist/xhandy-<version>-store.zip`. The short description comes from `_loc
 
 ### Detailed description (English)
 
+Written for 0.8.0 (AI with your own key). When 0.9.0 is live, add to the AI line: "or sign in and use Xhandy Cloud: 30 free requests a month, no key needed", and in YOUR DATA: "Signing in connects to xhandy.app for your account and usage." Same for the Chinese text: 「或者登录后用 Xhandy 云端：每月免费 30 次，不用密钥」「登录时会连接 xhandy.app 读取账号和用量」.
+
 ```
-Xhandy is a local-first X (Twitter) follower management Chrome extension designed for zero-ban safety. It inspects only the rendered DOM in your active browser session while you browse by hand—no passwords, no API keys, and zero background API requests.
+Xhandy is a growth helper for people who use X (Twitter) by hand. It shows quiet hints next to posts and accounts, and its optional AI drafts replies for you to pick. You always press send yourself.
 
 Xhandy shows quiet hints while you use X by hand, so you can see which posts are worth a reply and who you already know.
 
-Xhandy never acts for you. It does not click, type, send, like, follow or schedule anything. It reads the X pages you open and your own actions on them, and shows hints.
+Xhandy never acts for you. It does not click, send, like, follow or schedule anything. It reads the X pages you open and your own actions on them, and shows hints. The one thing it ever types is an AI draft you picked, into the reply box, and you still press send.
 
 NEXT TO EVERY POST
 • Post heat: views per hour, orange and red when a post is taking off, grey when it is old
@@ -34,6 +36,7 @@ NEXT TO EVERY POST
 • A mark on posts you already replied to
 
 WHILE YOU WRITE
+• AI drafts (optional, off by default): press Alt+G in a reply box for three drafts in the tone and language you choose, or polish, shorten or translate what you wrote. Use your own API key (OpenRouter, Google Gemini, OpenAI, Anthropic, DeepSeek, a local Ollama or any OpenAI-compatible service), with no limit
 • A warning when a reply is very similar to one you sent recently
 
 KEEPING TRACK
@@ -48,7 +51,9 @@ SHORTCUTS
 • Follow assistant (Shift+F): moves focus to the author's own Follow button. You press Enter
 
 YOUR DATA
-Everything stays in your browser. Xhandy has no server, no analytics and no remote code, and it makes no network requests of its own. It reads the data X already sends to your browser. You can export or delete everything from the settings page, and every feature has its own switch.
+Your data stays in your browser. Xhandy has no analytics and no remote code. With AI off it makes no network requests of its own; it reads the data X already sends to your browser. When you turn AI on and ask for a draft, the post and your draft go to the AI provider you chose, and only to it. You can export or delete everything from the settings page, and every feature has its own switch.
+
+Whether X limits an account is up to X; Xhandy cannot promise it won't. What Xhandy does: it never acts for you, sends nothing to X in the background, and reminds you when you follow too fast or repeat a reply.
 
 Xhandy is open source (MIT): https://github.com/jackxlabs/xhandy
 
@@ -58,11 +63,11 @@ Xhandy is an independent project. It is not affiliated with, endorsed by or spon
 ### Detailed description (中文)
 
 ```
-Xhandy 是本地优先的 X (Twitter) 粉丝关系管理 Chrome 扩展，专为零封号风险设计。它仅在你在浏览器中手动浏览时读取页面已渲染的 DOM，无需账号密码，无需 API 密钥，绝不发起自动化后台 API 请求。
+Xhandy 是给手动玩 X（推特）的人用的增长助手：在帖子和账号旁边给出顺手的提示，可选的 AI 帮你写回复草稿，你挑一条，发送永远由你自己按。
 
 Xhandy 在你手动刷 X 时给出顺手的提示：哪条帖子值得回，哪个作者你已经认识，一眼就能看到。
 
-Xhandy 从不替你操作：不点击、不输入、不发送、不点赞、不关注，也不定时发布。它只读取你打开的 X 页面和你自己的操作，然后显示提示。
+Xhandy 从不替你操作：不点击、不发送、不点赞、不关注，也不定时发布。它只读取你打开的 X 页面和你自己的操作，然后显示提示。唯一会填进输入框的，是你自己点选的 AI 草稿，发送仍然由你按。
 
 每条帖子旁边
 • 帖子热度：每小时浏览量，正在起量时标橙、标红，旧帖变灰
@@ -73,6 +78,7 @@ Xhandy 从不替你操作：不点击、不输入、不发送、不点赞、不�
 • 已回复标记：标出你回复过的帖子
 
 写回复时
+• AI 草稿（可选，默认关闭）：在回复框按 Alt+G，按你选的语气和语言给出三条草稿；也可以润色、缩短或翻译你写好的内容。用你自己的密钥（OpenRouter、Google Gemini、OpenAI、Anthropic、DeepSeek、本地 Ollama 或任何兼容 OpenAI 接口的服务），不限次数
 • 回复和你最近发过的很像时提醒你
 
 帮你记着
@@ -87,7 +93,9 @@ Xhandy 从不替你操作：不点击、不输入、不发送、不点赞、不�
 • 关注助手（Shift+F）：把焦点移到作者本人的「关注」按钮上，按 Enter 的是你
 
 你的数据
-所有数据只存在你的浏览器里。Xhandy 没有服务器，不做统计，不加载远程代码，自己也不发任何网络请求，只读取 X 本来就发给浏览器的数据。设置页可以导出或删除全部数据，每个功能都有单独的开关。
+数据存在你自己的浏览器里。Xhandy 不做统计，不加载远程代码。AI 关闭时它自己不发任何网络请求，只读取 X 本来就发给浏览器的数据；你打开 AI 并请求草稿时，帖子和草稿只发给你自己选的 AI 服务商。设置页可以导出或删除全部数据，每个功能都有单独的开关。
+
+账号会不会被限流最终由 X 决定，Xhandy 不能给你保证。Xhandy 做的是：从不替你操作，不在后台向 X 发请求，关注太快或重复回复时提醒你。
 
 Xhandy 开源（MIT）：https://github.com/jackxlabs/xhandy
 
@@ -155,12 +163,10 @@ No test account: works with any X account, nothing of its own. Sign in to x.com,
 
 ## Screenshots
 
-1280×800, up to 5, square corners, no padding. Taken on real X, then blurred and cropped:
+1280×800, up to 5. The 0.11.0 set is in `docs/store/0.11.0/` (English `0N-*.png`, Chinese `0N-*-zh.png`; sources are the `.html` files, `node docs/store/0.11.0/render.mjs` re-renders them and checks for overflow). People, handles and posts in them are invented. They show Xhandy Cloud (0.9.0) and post tools (0.11.0), so upload them only once 0.11.0 is live; until then keep the current screenshots.
 
-1. Timeline with heat, relationship and interaction chips, including a hot post.
-2. Not following you back panel (`Alt+U`) with the stats bar visible.
-3. Key accounts panel (`Alt+K`), and a starred account's post with its blue edge.
-4. Note editor (`Alt+N`) on a profile, with a status chip.
-5. Toolbar popup with the 7-day chart, or the duplicate-reply warning.
-
-Other people's avatars, names and handles are blurred unless they agreed to appear.
+1. AI drafts in the reply box, you press send
+2. Post marks on the timeline (heat, follow status, interactions, folded promoted post)
+3. Post tools: clean link and post-to-image card
+4. Not following you back panel (Alt+U) with the stats bar
+5. Privacy and safety
