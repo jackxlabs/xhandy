@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
+import { evalUntil } from './poll.mjs';
 
 export async function cloudFixture() {
   const fixture = { requests: [], quota: false, unauthorized: false, meFailure: false, usageFailure: false, gatewayFailure: false };
@@ -124,7 +125,7 @@ export async function cloudE2e(ctx, extId, step, fixture) {
         await page.keyboard.press('Escape');
         fixture.gatewayFailure = false; fixture.usageFailure = false;
         await options.click('[data-section="account"]'); await options.click('#accountLogout');
-        await options.waitForFunction(async () => !(await chrome.storage.local.get('xh:account'))['xh:account']);
+        await evalUntil(options, async () => !(await chrome.storage.local.get('xh:account'))['xh:account']);
         await options.waitForFunction(() => document.querySelector('#accountStatus').textContent === 'Signed out.');
         await options.evaluate(() => document.dispatchEvent(new Event('xh-section-changed')));
         assert.equal(await options.locator('#accountManage').isVisible(), false);

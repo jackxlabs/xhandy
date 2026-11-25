@@ -4,6 +4,7 @@
 import { aiE2e } from "./ai-e2e.mjs";
 import { cloudFixture, cloudE2e } from "./cloud-e2e.mjs";
 import { chromium } from "playwright-core";
+import { evalUntil } from "./poll.mjs";
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -1951,10 +1952,10 @@ try {
       await p.selectOption("#lang", "zh");
 
       // Verify that lang was saved immediately to storage via storedPart
-      await p.waitForFunction(async () => {
+      await evalUntil(p, async () => {
         const s = (await chrome.storage.local.get("xh:settings"))["xh:settings"];
         return s && s.lang === "zh";
-      }, null, { timeout: 3000 });
+      });
 
       const savedSettings = await storedPart("settings");
       assert.strictEqual(savedSettings.lang, "zh");
@@ -2120,10 +2121,10 @@ try {
       await p.click('.key-row[data-handle="alice"] button.remove');
 
       // Verify alice is removed from storage at once
-      await p.waitForFunction(async () => {
+      await evalUntil(p, async () => {
         const k = (await chrome.storage.local.get("xh:keys"))["xh:keys"] || {};
         return !k.alice;
-      }, null, { timeout: 3000 });
+      });
 
       const keys = await storedPart("keys");
       assert.strictEqual(keys.alice, undefined);
@@ -2158,10 +2159,10 @@ try {
 
       p.once("dialog", (d) => { asked++; d.accept(); });
       await p.setInputFiles("#import", file);
-      await p.waitForFunction(async () => {
+      await evalUntil(p, async () => {
         const k = (await chrome.storage.local.get("xh:keys"))["xh:keys"] || {};
         return k.carol && !k.alice;
-      }, null, { timeout: 3000 });
+      });
       assert.strictEqual(asked, 2);
     } finally {
       await setStoredPart("keys", {});
