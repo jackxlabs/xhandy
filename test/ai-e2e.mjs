@@ -336,7 +336,7 @@ export async function aiE2e(ctx, extId, step, layout) {
           assert.equal(payload.originalPost.text, 'focal post text', 'the post under the inline reply box reaches the request');
           assert.deepEqual(payload.styleExamples, ['这个角度很具体，我也遇到过类似的情况。']);
           assert.equal(payload.language, 'English', 'output language "same as the post" is named from the post');
-          assert.ok(lastBody.messages[0].content.includes('Style examples never decide the language'));
+          assert.ok(lastBody.messages[0].content.includes("Style examples and the user's About me never decide the language") && lastBody.messages[0].content.includes('Write every draft in English.'));
         } finally {
           await sp.close();
           await options.evaluate(async b => { await chrome.storage.local.remove(['xh:sent', 'xh:mine']); await chrome.storage.local.set(b); }, before);
