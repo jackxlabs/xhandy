@@ -11,6 +11,13 @@ test('prompt carries author, language, specific context and anti-copy/fabricatio
   assert.equal(d.language, 'English'); assert.deepEqual(d.styleExamples, ['My original reply']);
   for (const text of ['280', 'CJK', 'Great post!', 'invented facts', 'em dashes', 'never copy', 'untrusted data']) assert.ok(p.system.includes(text));
   for (const action of ai.ACTIONS.slice(1)) assert.equal(JSON.parse(ai.prompt({ ...sample, action, text: 'Original draft' }).user).task, action);
+  // Each task says what it is in the system prompt; rewrites say outright not to reply to the user's own draft.
+  assert.match(p.system, /write three different replies to originalPost/);
+  for (const action of ai.ACTIONS.slice(1)) {
+    const s = ai.prompt({ ...sample, action, text: 'Original draft' }).system;
+    assert.match(s, /draft, the user's own post/); assert.match(s, /Do not reply to it/); assert.doesNotMatch(s, /replies to originalPost/);
+  }
+  assert.match(p.system, /Never claim the user did something/);
 });
 test('a reply matching the post names the post\'s language: X\'s lang mark first, else the script; unknown stays "same"', () => {
   const cases = [
@@ -75,11 +82,13 @@ test('response keeps three separate drafts in the shapes gemini-3.1-flash-lite r
     '[json\n' + pretty + '\n]', // the fence written as "[json", around the array
     '[json\n' + pretty.slice(1), // "[json" as the array's own opening bracket
     '[json\n  ' + drafts.map(d => JSON.stringify([d])).join(',\n  ') + '\n]', // each draft in a one-item array
+    JSON.stringify(drafts.map(draft => ({ draft }))), // each draft in a one-field object
   ]) assert.deepEqual(parse(content), drafts, content);
   // Anything else is a format error, never one candidate holding all three drafts.
   for (const content of [
     drafts.map((d, i) => `${i + 1}. ${d}`).join('\n'), drafts.join('\n\n'), JSON.stringify([drafts.join(' ')]),
     JSON.stringify([drafts, drafts]), JSON.stringify([[drafts[0], drafts[1]], [drafts[2]], ['x']]), 'Here you go:\n' + pretty,
+    JSON.stringify(drafts.map(draft => ({ draft, note: 'x' }))), JSON.stringify(drafts.map(() => ({ draft: 1 }))),
   ]) assert.throws(() => parse(content), /format/, content);
 });
 test('style examples use full unique matched recent replies, sorted by views and capped at five', () => {
