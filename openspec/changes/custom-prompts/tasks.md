@@ -15,9 +15,9 @@
 
 ## 4. Xhandy Cloud
 - [x] 4.1 `cloudBody` sends `prefs` only when set. Unit test.
-- [ ] 4.2 xhandy-web: optional strict `prefs` in `draftInputSchema`, same layers in `draftPrompt`, retry once on unreadable output, privacy page sentence. vitest; `pnpm check`.
+- [x] 4.2 xhandy-web (feat/custom-prompts, merged into launch/milestone-a 2026-11-26): optional strict `prefs` in `draftInputSchema`, same layers in `draftPrompt`, retry once on unreadable output, privacy page sentence. vitest; `pnpm check`.
 
 ## 5. Docs and check
 - [x] 5.1 README (feature list, Chinese section, Privacy), PRIVACY.md.
-- [ ] 5.2 Run `scripts/prompt-eval.mjs` on the 30 real posts with a sample About me and the default Avoid list; side-by-side report against the task-fix run; meets the pass mark in design.md (blind read by Jack is the named manual check).
+- [ ] 5.2 (eval run 2026-11-26: 0 format failures, 0 wrong language, generic openers 2/90; blind read by Jack pending) Run `scripts/prompt-eval.mjs` on the 30 real posts with a sample About me and the default Avoid list; side-by-side report against the task-fix run; meets the pass mark in design.md (blind read by Jack is the named manual check).
 - [x] 5.3 `npm test`, `CHROMIUM=/usr/bin/chromium npm run e2e`, cross-review.
