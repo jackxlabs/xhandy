@@ -1,0 +1,88 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>fake status page with a Draft.js reply box</title>
+    <!-- Test only: a real Draft.js editor (React), the kind X's composer is, so the e2e sees whether X's editor state
+         takes an inserted AI draft. Scripts come from node_modules (devDependencies), routed in test/e2e.mjs; none of
+         this ships in the extension package (scripts/pack.sh packs only the extension files). -->
+    <link rel="stylesheet" href="/e2e-vendor/Draft.css" />
+    <style>
+      body { margin: 0; font: 15px/1.4 -apple-system, "Segoe UI", system-ui, "Noto Sans CJK SC", sans-serif; background: #fff; color: #0f1419; }
+      main { width: 600px; margin: 0 auto; border-left: 1px solid #eff3f4; border-right: 1px solid #eff3f4; min-height: 100vh; }
+      article, [data-e2e-post] { display: grid; grid-template-columns: 40px 1fr; column-gap: 12px; padding: 12px 16px; border-bottom: 1px solid #eff3f4; }
+      :is(article, [data-e2e-post]) > *:not(:is([data-testid="Tweet-User-Avatar"], [data-e2e="Tweet-User-Avatar"])) { grid-column: 2; }
+      :is([data-testid="Tweet-User-Avatar"], [data-e2e="Tweet-User-Avatar"]) { grid-row: 1 / span 4; }
+      .av { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #1d9bf0; color: #fff; text-decoration: none; font-weight: 700; }
+      .cmp { box-sizing: border-box; padding: 12px 16px; border-bottom: 1px solid #eff3f4; }
+      .cmp-row { display: flex; align-items: flex-start; column-gap: 12px; }
+      .cmp-av { flex: none; }
+      .cmp-edit { flex: 1 1 auto; min-width: 0; padding-top: 8px; }
+      .cmp-tools { display: flex; align-items: center; justify-content: space-between; margin-left: 52px; padding-top: 8px; }
+      .cmp-icons [role="tablist"] { display: flex; }
+      .cmp-icons button { width: 34px; height: 34px; margin: 0; border: 0; border-radius: 50%; background: none; color: #1d9bf0; font-size: 13px; }
+      .cmp-icons [role="presentation"] { position: relative; }
+      .cmp-icons input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+      .cmp-send button { margin: 0; padding: 8px 16px; border: 0; border-radius: 999px; background: #0f1419; color: #fff; font-weight: 700; }
+      .cmp-send button:disabled { opacity: .5; }
+      .public-DraftEditorPlaceholder-root { color: #536471; }
+    </style>
+  </head>
+  <body>
+    <script>
+      window.E2E = {
+        post: "article, [data-e2e-post]",
+        q: (id) => `:is([data-testid="${id}"], [data-e2e="${id}"])`,
+        id: (el) => el && (el.getAttribute("data-testid") || el.getAttribute("data-e2e")),
+        set: (el, id) => el.setAttribute(el.hasAttribute("data-testid") ? "data-testid" : "data-e2e", id),
+      };
+    </script>
+    <nav><a data-testid="AppTabBar_Profile_Link" href="/me_test"></a></nav>
+    <main>
+      <article data-testid="tweet" id="focal" tabindex="0">
+        <div data-testid="Tweet-User-Avatar"><div data-testid="UserAvatar-Container-alice"><a href="/alice" class="av">A</a></div></div>
+        <div data-testid="User-Name">
+          <a href="/alice">Alice</a>
+          <a href="/alice/status/444"><time id="t-focal"></time></a>
+        </div>
+        <div data-testid="tweetText" lang="en" dir="auto">draft focal post</div>
+        <button data-testid="reply">reply</button>
+        <button data-testid="like">like</button>
+      </article>
+      <div id="inline-reply" class="cmp"></div>
+    </main>
+    <script src="/e2e-vendor/immutable.js"></script>
+    <script src="/e2e-vendor/react.js"></script>
+    <script src="/e2e-vendor/react-dom.js"></script>
+    <script src="/e2e-vendor/draft.js"></script>
+    <script>
+      document.getElementById("t-focal").setAttribute("datetime", new Date(Date.now() - 2 * 3600e3).toISOString());
+      const h = React.createElement;
+      const { Editor, EditorState } = Draft;
+      // What the e2e reads: Draft's own state, not the DOM, since X sends what its editor state holds.
+      window.E2E_DRAFT = { state: null, renders: 0 };
+      function Composer() {
+        const [editorState, setEditorState] = React.useState(() => EditorState.createEmpty());
+        window.E2E_DRAFT.state = editorState;
+        window.E2E_DRAFT.renders++;
+        const hasText = editorState.getCurrentContent().hasText();
+        return h(React.Fragment, null,
+          h("div", { className: "cmp-row" },
+            h("div", { className: "cmp-av" }, h("span", { className: "av" }, "M")),
+            h("div", { "data-testid": "tweetTextarea_0_label", className: "cmp-edit" },
+              h("div", { "data-testid": "tweetTextarea_0RichTextInputContainer" },
+                h(Editor, { editorState, onChange: setEditorState, placeholder: "Post your reply", webDriverTestID: "tweetTextarea_0", spellCheck: true })))),
+          h("div", { "data-testid": "toolBar", className: "cmp-tools" },
+            h("nav", { role: "navigation", className: "cmp-icons" },
+              h("div", { role: "tablist" },
+                h("div", { role: "presentation" }, h("button", { type: "button", "aria-label": "Add photos or video" }, "IMG"),
+                  h("input", { "data-testid": "fileInput", type: "file", tabIndex: -1 })),
+                h("div", { role: "presentation" }, h("button", { type: "button", "aria-label": "Add emoji" }, ":)")))),
+            h("div", { className: "cmp-send" },
+              // Like X: Reply stays disabled until the editor state has text.
+              h("button", { type: "button", "data-testid": "tweetButtonInline", disabled: !hasText, "aria-disabled": String(!hasText) }, "Reply"))));
+      }
+      ReactDOM.createRoot(document.getElementById("inline-reply")).render(h(Composer));
+    </script>
+  </body>
+</html>

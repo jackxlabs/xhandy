@@ -60,6 +60,12 @@ const fixture = layout(readFileSync(join(root, "test/fixtures/timeline.html"), "
 const profile = readFileSync(join(root, "test/fixtures/profile.html"), "utf8");
 const following = readFileSync(join(root, "test/fixtures/following.html"), "utf8");
 const status = layout(readFileSync(join(root, "test/fixtures/status.html"), "utf8"));
+// A status page whose reply box is a real Draft.js editor, like X's (test only: the libraries are devDependencies).
+const draftStatus = layout(readFileSync(join(root, "test/fixtures/draft-status.html"), "utf8"));
+const draftVendor = {
+  "immutable.js": "immutable/dist/immutable.min.js", "react.js": "react/umd/react.production.min.js",
+  "react-dom.js": "react-dom/umd/react-dom.production.min.js", "draft.js": "draft-js/dist/Draft.min.js", "Draft.css": "draft-js/dist/Draft.css",
+};
 const api = {
   HomeTimeline: readFileSync(join(root, "test/fixtures/home-timeline.json"), "utf8"),
   UserTweets: readFileSync(join(root, "test/fixtures/user-tweets.json"), "utf8"),
@@ -211,6 +217,11 @@ try {
     if (new URL(r.request().url()).pathname === "/eve") return r.fulfill({ status: 200, contentType: "text/html", body: profile });
     if (new URL(r.request().url()).pathname === "/ann") return r.fulfill({ status: 200, contentType: "text/html", body: profile.replace(/@eve/g, "@ann").replace(/Eve/g, "Ann") });
     if (new URL(r.request().url()).pathname === "/alice/status/111") return r.fulfill({ status: 200, contentType: "text/html", body: status });
+    if (new URL(r.request().url()).pathname === "/alice/status/444") return r.fulfill({ status: 200, contentType: "text/html", body: draftStatus });
+    const vendor = new URL(r.request().url()).pathname.match(/^\/e2e-vendor\/([\w.-]+)$/);
+    if (vendor && Object.hasOwn(draftVendor, vendor[1])) {
+      return r.fulfill({ status: 200, contentType: vendor[1].endsWith(".css") ? "text/css" : "text/javascript", body: readFileSync(join(root, "node_modules", draftVendor[vendor[1]])) });
+    }
     return r.fulfill({ status: 200, contentType: "text/html", body: fixture });
   });
   const page = await ctx.newPage();

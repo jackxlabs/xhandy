@@ -1026,9 +1026,10 @@
       if (!article) return null;
       const info = tweetInfo(article);
       if (!info) return null;
+      const own = ownText(article);
       return { id: info.id, handle: info.handle,
         name: article.querySelector(SEL.userName)?.innerText?.split("\n")[0]?.slice(0, 200) || info.handle,
-        parent: ownText(article)?.innerText || "" };
+        parent: own?.innerText || "", lang: own?.getAttribute("lang") || "" };
     },
   });
 

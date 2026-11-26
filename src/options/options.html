@@ -791,7 +791,13 @@
           <section id="sec-ai" class="opt-section" hidden>
             <h2 data-i18n="ai_title">AI assistance</h2>
             <p data-i18n="ai_notice"></p>
-            <p><label for="aiEnabled" data-i18n="ai_enabled"></label> <input id="aiEnabled" type="checkbox"></p>
+            <label class="switch-row">
+              <div class="switch-label">
+                <span class="switch-title" data-i18n="ai_enabled"></span>
+                <span class="switch-desc" data-i18n="ai_enabled_hint"></span>
+              </div>
+              <input id="aiEnabled" type="checkbox" role="switch" />
+            </label>
             <p><label for="aiProvider" data-i18n="ai_provider"></label> <select id="aiProvider"></select></p>
             <p><label for="aiBase" data-i18n="ai_base"></label> <input id="aiBase" type="url"></p>
             <p><label for="aiModel" data-i18n="ai_model"></label> <input id="aiModel" type="text"></p>

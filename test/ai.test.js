@@ -12,6 +12,25 @@ test('prompt carries author, language, specific context and anti-copy/fabricatio
   for (const text of ['280', 'CJK', 'Great post!', 'invented facts', 'em dashes', 'never copy', 'untrusted data']) assert.ok(p.system.includes(text));
   for (const action of ai.ACTIONS.slice(1)) assert.equal(JSON.parse(ai.prompt({ ...sample, action, text: 'Original draft' }).user).task, action);
 });
+test('a reply matching the post names the post\'s language: X\'s lang mark first, else the script; unknown stays "same"', () => {
+  const cases = [
+    ['en', 'Hard to believe this finally happened', 'English'],
+    ['zh', '今天终于发布了', 'Chinese'], ['zh-Hans', '今天终于发布了', 'Simplified Chinese'], ['ja', 'ついに出ました', 'Japanese'],
+    ['en', '中文写的帖子', 'English'], // X's mark wins over the script
+    ['', 'Hard to believe this finally happened', ''], // Latin script without a mark: left to the model
+    ['', '今天终于发布了', 'Chinese'], ['', 'ついに新しいバージョンが出ました', 'Japanese'], ['', '드디어 나왔다', 'Korean'],
+    ['', '今天发布了 Xhandy v2，欢迎试用', 'Chinese'], ['', 'Shipping Xhandy today, 今天', ''], // mixed: the main script decides
+    ['zxx', '今天终于发布了', 'Chinese'], ['und', 'Hard to believe', ''], ['qme', '', ''], ['xx', '', ''], ['not a code!', '', ''], [undefined, undefined, ''],
+  ];
+  for (const [code, text, want] of cases) assert.equal(ai.postLanguage(code, text), want, `${code} / ${text}`);
+  // The prompt then says the language outright; "same" says which text it means; examples never pick the language.
+  const english = ai.prompt({ ...sample, language: ai.postLanguage('en', sample.parent) }, ['我以前的中文回复']);
+  assert.equal(JSON.parse(english.user).language, 'English');
+  assert.ok(english.system.includes('Style examples never decide the language'));
+  assert.equal(JSON.parse(ai.prompt({ ...sample, language: 'same' }).user).language, 'Same language as originalPost.text');
+  assert.equal(JSON.parse(ai.prompt({ ...sample, action: 'polish', text: '我的草稿', language: 'same' }).user).language, 'Same language as draft');
+  assert.equal(ai.cloudBody({ ...sample, language: 'English' }).lang, 'English');
+});
 test('input rejects oversized, missing and unrecognized fields', () => {
   for (const patch of [{ action: 'send' }, { parent: '' }, { tone: 'evil' }, { language: '' }, { text: 'a'.repeat(10001) }]) assert.throws(() => ai.input({ ...sample, ...patch }));
   assert.throws(() => ai.input({ ...sample, action: 'polish', text: '' }));
@@ -45,6 +64,23 @@ test('response adapters parse exactly three candidates and reject invalid provid
   assert.deepEqual(ai.response('gemini', { candidates: [{ content: { parts: [{ text: 'thinking', thought: true }] } }] }, true), []);
   for (const content of ['oops', '{}', '[]', '["one", "two"]', '["one", "two", ""]', JSON.stringify(['a'.repeat(2001), 'b', 'c'])]) assert.throws(() => ai.response('openai', { choices: [{ message: { content } }] }), /format/);
   assert.throws(() => ai.response('gemini', {}), /format/);
+});
+test('response keeps three separate drafts in the shapes gemini-3.1-flash-lite returns, and never joins or splits them', () => {
+  // Shapes recorded from gemini-3.1-flash-lite through an OpenAI-compatible proxy (2026-11-26), with invented text.
+  const drafts = ['第一条草稿，问一个具体问题？', '第二条草稿，补充一点经验。', 'Third draft, in English.'];
+  const parse = content => ai.response('openai', { choices: [{ message: { content } }] });
+  const pretty = JSON.stringify(drafts, null, 2);
+  for (const content of [
+    pretty, JSON.stringify(drafts), '```json\n' + pretty + '\n```', '```\n' + pretty + '\n```',
+    '[json\n' + pretty + '\n]', // the fence written as "[json", around the array
+    '[json\n' + pretty.slice(1), // "[json" as the array's own opening bracket
+    '[json\n  ' + drafts.map(d => JSON.stringify([d])).join(',\n  ') + '\n]', // each draft in a one-item array
+  ]) assert.deepEqual(parse(content), drafts, content);
+  // Anything else is a format error, never one candidate holding all three drafts.
+  for (const content of [
+    drafts.map((d, i) => `${i + 1}. ${d}`).join('\n'), drafts.join('\n\n'), JSON.stringify([drafts.join(' ')]),
+    JSON.stringify([drafts, drafts]), JSON.stringify([[drafts[0], drafts[1]], [drafts[2]], ['x']]), 'Here you go:\n' + pretty,
+  ]) assert.throws(() => parse(content), /format/, content);
 });
 test('style examples use full unique matched recent replies, sorted by views and capped at five', () => {
   const now = Date.now(); const sent = [], mine = {};

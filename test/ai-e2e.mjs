@@ -52,6 +52,24 @@ export async function aiE2e(ctx, extId, step, layout) {
     try {
       await page.goto('https://x.com/home');
       await page.waitForSelector('.xh-badge');
+      await step('options: "Turn on AI" is a switch like the AI button one, "off by default" under it, and it waits for Apply', async () => {
+        const look = id => options.evaluate(id => {
+          const el = document.getElementById(id), row = el.closest('.switch-row'), cs = getComputedStyle(el);
+          return { role: el.getAttribute('role'), row: !!row, width: cs.width, height: cs.height, radius: cs.borderRadius, appearance: cs.appearance,
+            title: row?.querySelector('.switch-title')?.textContent, desc: row?.querySelector('.switch-desc')?.textContent };
+        }, id);
+        const [on, button] = [await look('aiEnabled'), await look('aiButton')];
+        assert.deepEqual({ ...on, title: 0, desc: 0 }, { ...button, title: 0, desc: 0 }, 'same switch look');
+        assert.equal(on.title, 'Turn on AI');
+        assert.ok(on.desc.startsWith('Off by default.') && on.desc.includes('Apply AI settings / grant access'), on.desc);
+        assert.equal(await options.isChecked('#aiEnabled'), false, 'off by default');
+        // Clicking the title flips the switch (it is the switch's label) but nothing is saved before Apply.
+        await options.click('#sec-ai .switch-row:has(#aiEnabled) .switch-title');
+        assert.equal(await options.isChecked('#aiEnabled'), true);
+        assert.equal((await options.evaluate(async () => (await chrome.storage.local.get('xh:settings'))['xh:settings']?.aiEnabled)) === true, false, 'not saved without Apply');
+        await options.reload(); await options.waitForSelector('#aiEnabled');
+        assert.equal(await options.isChecked('#aiEnabled'), false);
+      });
       await step('AI setup is opt-in and requests only its local provider origin', async () => {
         await options.selectOption('#aiProvider', 'custom');
         await options.fill('#aiBase', `http://127.0.0.1:${server.address().port}/v1`);
@@ -153,6 +171,108 @@ export async function aiE2e(ctx, extId, step, layout) {
             await shot('collapsed-dark');
           }
         } finally { await sp.close(); }
+      });
+      // X's composer is a Draft.js editor: what X sends is Draft's state, read here from the fixture's React state.
+      await step('AI drafts reach the editor state of a real Draft.js reply box: exactly the picked draft, once; Reply turns on; typing goes on', async () => {
+        const dp = await ctx.newPage();
+        const errors = []; dp.on('pageerror', e => errors.push(e.message));
+        const box = '#inline-reply [data-testid="tweetTextarea_0"]';
+        const draft = () => dp.evaluate(() => ({ text: E2E_DRAFT.state.getCurrentContent().getPlainText(), shown: document.querySelector('[data-testid="tweetTextarea_0"]')?.innerText,
+          placeholder: !!document.querySelector('.public-DraftEditorPlaceholder-root'), reply: document.querySelector('[data-testid="tweetButtonInline"]')?.disabled === false,
+          focused: !!document.activeElement?.closest('[data-testid="tweetTextarea_0"]'), open: !!document.querySelector('.xh-ai-panel:popover-open') }));
+        // What a person sees and what X would send agree, the placeholder is gone, Reply is on, the panel closed and the
+        // caret is back in the editor.
+        const holds = async (text, why) => {
+          await dp.waitForFunction(t => E2E_DRAFT.state.getCurrentContent().getPlainText() === t && !document.querySelector('.xh-ai-panel:popover-open'), text, { timeout: 3000 }).catch(() => {});
+          assert.deepEqual(await draft(), { text, shown: text, placeholder: false, reply: true, focused: true, open: false }, why);
+        };
+        // Each case starts from a freshly loaded box (deleting text natively in Draft.js leaves stray nodes behind),
+        // after checking the page before it saw no click or send from the extension.
+        let loaded = false;
+        const fresh = async () => {
+          if (loaded) assert.deepEqual(await dp.evaluate(() => [window.aiUntrustedClicks, window.aiSends]), [0, 0], 'never clicks or sends');
+          await dp.goto('https://x.com/alice/status/444');
+          await dp.waitForSelector('#inline-reply .xh-ai-draft');
+          await dp.evaluate(() => {
+            window.aiUntrustedClicks = 0; window.aiSends = 0;
+            document.addEventListener('click', e => { if (!e.isTrusted) window.aiUntrustedClicks++; if (e.target.closest('[data-testid="tweetButtonInline"]')) window.aiSends++; }, true);
+          });
+          loaded = true;
+        };
+        const clear = async () => { await fresh(); await dp.click(box); };
+        const pickAndPaste = async (n, before = '') => {
+          await dp.locator('.xh-ai-candidate').nth(n).click();
+          await dp.waitForFunction(() => /Draft copied/.test(document.querySelector('.xh-ai-panel [role="status"]')?.textContent));
+          assert.equal((await draft()).text, before, 'the editor is unchanged until the user pastes');
+          await dp.keyboard.press('Control+v');
+        };
+        try {
+          await fresh();
+          assert.deepEqual(await draft(), { text: '', shown: '\n', placeholder: true, reply: false, focused: false, open: false });
+          // Empty box: the user's own paste puts the second draft in.
+          await dp.click('#inline-reply .xh-ai-draft'); await dp.waitForSelector('.xh-ai-candidate');
+          assert.equal(await dp.locator('.xh-ai-candidate').count(), 3);
+          assert.equal(JSON.parse(lastBody.messages[1].content).originalPost.text, 'draft focal post', 'the post reaches the request');
+          await pickAndPaste(1);
+          await holds(candidates[1], 'one pick, one copy of the picked draft');
+          await dp.keyboard.type(' Yes.');
+          assert.equal((await draft()).text, candidates[1] + ' Yes.', 'typing right after goes on in X\'s state');
+          // A one-line rewrite is replaced in place, once.
+          await clear(); await dp.keyboard.type('My own draft here');
+          await dp.click('#inline-reply .xh-ai-draft'); await dp.click('.xh-ai-rewrite[data-action="polish"]'); await dp.waitForSelector('.xh-ai-candidate');
+          await dp.locator('.xh-ai-candidate').first().click();
+          await holds(candidates[0], 'a one-line rewrite replaces the text once');
+          await dp.keyboard.type('!');
+          assert.equal((await draft()).text, candidates[0] + '!');
+          // A reply draft added after text of the user's own goes in at the caret.
+          await clear(); await dp.keyboard.type('Agreed. ');
+          await dp.click('#inline-reply .xh-ai-draft'); await dp.click('.xh-ai-regenerate'); await dp.waitForSelector('.xh-ai-candidate');
+          await dp.locator('.xh-ai-candidate').nth(2).click();
+          await holds('Agreed. ' + candidates[2], 'added at the caret after the user\'s text');
+          // A rewrite of several lines is pasted by the user over the selected text: once, nothing left over.
+          await clear(); await dp.keyboard.type('line one'); await dp.keyboard.press('Enter'); await dp.keyboard.type('line two');
+          await dp.click('#inline-reply .xh-ai-draft'); await dp.click('.xh-ai-rewrite[data-action="shorten"]'); await dp.waitForSelector('.xh-ai-candidate');
+          await pickAndPaste(2, 'line one\nline two');
+          await holds(candidates[2], 'a rewrite across lines replaces all of them once');
+          // A draft of two lines into a one-line text is pasted too: a native line break splits the line under Draft.
+          const kept = candidates[1]; candidates[1] = 'First line\nSecond line';
+          try {
+            await clear(); await dp.keyboard.type('hello');
+            await dp.click('#inline-reply .xh-ai-draft'); await dp.click('.xh-ai-rewrite[data-action="polish"]'); await dp.waitForSelector('.xh-ai-candidate');
+            await pickAndPaste(1, 'hello');
+            await holds('First line\nSecond line', 'a two-line draft keeps both lines in X\'s state');
+          } finally { candidates[1] = kept; }
+          // Alt+G from the empty box; Esc first closes the panel and gives the caret back.
+          await clear(); await dp.keyboard.press('Alt+KeyG'); await dp.waitForSelector('.xh-ai-candidate');
+          await dp.keyboard.press('Escape');
+          assert.deepEqual(await draft(), { text: '', shown: '\n', placeholder: true, reply: false, focused: true, open: false }, 'Esc closes and returns focus');
+          await dp.keyboard.press('Alt+KeyG'); await dp.waitForSelector('.xh-ai-candidate');
+          await pickAndPaste(0);
+          await holds(candidates[0], 'Alt+G then a pick');
+          assert.deepEqual(errors, [], 'X\'s editor (React) never throws');
+          assert.deepEqual(await dp.evaluate(() => [window.aiUntrustedClicks, window.aiSends]), [0, 0], 'never clicks or sends');
+        } finally { await dp.close(); }
+      });
+      await step('AI reply to an English post asks for English by name, even when the style examples are Chinese', async () => {
+        const before = await options.evaluate(() => chrome.storage.local.get(['xh:sent', 'xh:mine']));
+        const sp = await ctx.newPage();
+        try {
+          await options.evaluate(async () => {
+            const t = Date.now() - 60000, text = '这个角度很具体，我也遇到过类似的情况。';
+            await chrome.storage.local.set({ 'xh:sent': [{ text, t, kind: 'reply', to: 'bob' }], 'xh:mine': { 990001: { k: 'r', t, v: 500, x: text, to: 'bob' } } });
+          });
+          await sp.goto('https://x.com/alice/status/111');
+          await sp.waitForSelector('#inline-reply .xh-ai-draft');
+          await sp.click('#inline-reply .xh-ai-draft'); await sp.waitForSelector('.xh-ai-candidate');
+          const payload = JSON.parse(lastBody.messages[1].content);
+          assert.equal(payload.originalPost.text, 'focal post text', 'the post under the inline reply box reaches the request');
+          assert.deepEqual(payload.styleExamples, ['这个角度很具体，我也遇到过类似的情况。']);
+          assert.equal(payload.language, 'English', 'output language "same as the post" is named from the post');
+          assert.ok(lastBody.messages[0].content.includes('Style examples never decide the language'));
+        } finally {
+          await sp.close();
+          await options.evaluate(async b => { await chrome.storage.local.remove(['xh:sent', 'xh:mine']); await chrome.storage.local.set(b); }, before);
+        }
       });
       await step('AI tone and language picked in the panel reach the request; rewrite buttons show only with text', async () => {
         await page.fill(editor, ''); await replyTo('fresh');

@@ -37,7 +37,7 @@
       return null;
     }
     function cancel(entry) {
-      entry.generation++;
+      entry.generation++; entry.pasteWait = false;
       if (entry.busy) Promise.resolve(chrome.runtime.sendMessage({ type: 'xh-ai-cancel' })).catch(() => {});
     }
     function close(entry) {
@@ -49,6 +49,35 @@
       for (let p = box.parentElement; p; p = p.parentElement) if (p.matches?.(selectors.textarea)) outer = p;
       return outer;
     }
+    // X's composer is a Draft.js editor: its text sits in leaf spans marked data-text="true", an empty line is a
+    // <br data-text="true">, and the content div holds data-contents="true".
+    const LEAF = '[data-text="true"]';
+    function isDraft(box) { return !!box.querySelector('[data-contents="true"]'); }
+    function leafOf(node) { const el = node?.nodeType === 1 ? node : node?.parentElement; return el?.closest?.(LEAF) || null; }
+    // Where a picked draft goes: the whole text for a rewrite, else the caret the user left, else the end. In a Draft
+    // editor the range is put inside a text leaf where it can be, the only place Draft follows a native edit.
+    function target(box, action, saved) {
+      const range = document.createRange();
+      if (action === 'reply' && saved && box.contains(saved.commonAncestorContainer)) return saved;
+      const leaves = isDraft(box) ? [...box.querySelectorAll(LEAF)] : [];
+      const last = leaves[leaves.length - 1];
+      if (action !== 'reply' && leaves.length === 1 && last.tagName === 'SPAN') range.selectNodeContents(last);
+      else if (action === 'reply' && last?.tagName === 'SPAN' && last.closest('[data-block="true"]') === [...box.querySelectorAll('[data-block="true"]')].pop()) {
+        range.selectNodeContents(last); range.collapse(false);
+      } else { range.selectNodeContents(box); if (action === 'reply') range.collapse(false); }
+      return range;
+    }
+    // Draft.js follows a native edit only inside one existing text leaf and on one line. Typing into an empty line
+    // replaces its <br>, an edit across lines removes nodes React still owns, and inserted line breaks split the line
+    // under Draft: X's state then stays empty or stale while the box shows the text (placeholder still drawn, Reply
+    // disabled), and React can throw.
+    function nativeSafe(box, range, text) {
+      if (!isDraft(box)) return true;
+      if (/[\r\n]/.test(text)) return false;
+      const leaf = leafOf(range.startContainer);
+      return !!leaf && leaf.tagName === 'SPAN' && leaf === leafOf(range.endContainer);
+    }
+    function pasteKeys() { return /Mac|iPhone|iPad/.test(navigator.userAgentData?.platform || navigator.platform || '') ? '⌘V' : 'Ctrl+V'; }
     function mountHost(box) { const outer = outerOf(box); return outer.parentElement || box.parentElement; }
     function sideBySide(el) {
       const cs = getComputedStyle(el);
@@ -132,7 +161,14 @@
         rewrites.hidden = !on || !box.innerText.trim();
       };
       box.addEventListener('input', entry.sync);
-      entry.cleanup = () => { box.removeEventListener('input', entry.sync); box.removeEventListener('keyup', capture); box.removeEventListener('pointerup', capture); close(entry); chip.remove(); row.remove(); panel.remove(); };
+      // After a draft was copied for the user to paste: their paste closes the panel once the editor has taken it.
+      const pasted = e => {
+        if (!e.isTrusted || !entry.pasteWait) return;
+        entry.pasteWait = false;
+        setTimeout(() => { close(entry); entry.sync(); checkDup(box.innerText); }, 0);
+      };
+      box.addEventListener('paste', pasted);
+      entry.cleanup = () => { box.removeEventListener('input', entry.sync); box.removeEventListener('paste', pasted); box.removeEventListener('keyup', capture); box.removeEventListener('pointerup', capture); close(entry); chip.remove(); row.remove(); panel.remove(); };
       entry.closeButton = button('', () => { close(entry); box.focus(); }, 'xh-ai-close');
       entry.regenerate = button('', () => entry.run(entry.last), 'xh-ai-regenerate');
       foot.append(entry.regenerate, remaining);
@@ -156,7 +192,7 @@
           status.textContent = XH.t('ai_error_busy');
           return;
         }
-        capture(); activeEntry = entry; entry.last = action; entry.regenerate.textContent = XH.t('ai_regenerate');
+        capture(); activeEntry = entry; entry.last = action; entry.pasteWait = false; entry.regenerate.textContent = XH.t('ai_regenerate');
         const initial = box.innerText, route = location.href, parent = parentFor(box);
         results.replaceChildren(); remaining.textContent = "";
         show(); entry.sync();
@@ -169,7 +205,10 @@
         status.textContent = XH.t('ai_loading');
         if (action === 'reply' && !parent?.parent) { status.textContent = XH.t('ai_no_parent'); return; }
         if (action !== 'reply' && !initial.trim()) { status.textContent = XH.t('ai_no_text'); return; }
-        const language = entry.language.value === 'custom' ? (state().settings.aiCustomLanguage || '').trim() : entry.language.value;
+        let language = entry.language.value === 'custom' ? (state().settings.aiCustomLanguage || '').trim() : entry.language.value;
+        // "Same as the post" is resolved here and named in the request, so the user's style examples can't pull the reply
+        // into their language.
+        if (action === 'reply' && language === 'same') language = XH.ai.postLanguage(parent?.lang, parent?.parent) || 'same';
         if (!language) {
           status.textContent = XH.t('ai_error_input');
           results.append(button(XH.t('ai_settings'), () => chrome.runtime.sendMessage({ type: 'xh-ai-options' })));
@@ -205,15 +244,19 @@
                 status.textContent = XH.t('ai_stale'); results.replaceChildren(); return;
               }
               box.focus();
-              const selection = window.getSelection();
-              selection.removeAllRanges();
-              const range = document.createRange();
-              if (action !== 'reply') { range.selectNodeContents(box); selection.addRange(range); }
-              else if (entry.range && box.contains(entry.range.commonAncestorContainer)) selection.addRange(entry.range);
-              else { range.selectNodeContents(box); range.collapse(false); selection.addRange(range); }
-              // X's editor must observe a native edit; never assign its DOM or fake an input event.
-              if (!document.execCommand('insertText', false, text)) { status.textContent = XH.t('ai_insert_failed'); return; }
-              checkDup(box.innerText); close(entry);
+              const selection = window.getSelection(), range = target(box, action, entry.range);
+              selection.removeAllRanges(); selection.addRange(range);
+              // X's editor must observe a native edit; never assign its DOM or fake an input or paste event.
+              if (nativeSafe(box, range, text)) {
+                if (!document.execCommand('insertText', false, text)) { status.textContent = XH.t('ai_insert_failed'); return; }
+                checkDup(box.innerText); close(entry); return;
+              }
+              // Draft.js cannot follow this native edit (see nativeSafe), so the user pastes: Draft takes a real paste
+              // into its own state. The text to replace stays selected.
+              navigator.clipboard.writeText(text).then(() => {
+                if (!panel.matches(':popover-open')) return;
+                entry.pasteWait = true; status.textContent = XH.t('ai_paste', { keys: pasteKeys() });
+              }, () => { status.textContent = XH.t('ai_insert_failed'); });
             }, 'xh-ai-candidate');
             results.append(candidate);
           }
