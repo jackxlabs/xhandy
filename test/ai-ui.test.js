@@ -10,13 +10,20 @@ class El {
     this.isConnected = true; this.hidden = false; this.disabled = false; this.readOnly = false;
     this.type = ''; this.value = ''; this.checked = false; this.textContent = ''; this.innerText = '';
     this._open = false; this._listeners = new Map();
+    this.style = {}; this.dataset = {}; this.title = '';
+    const cls = new Set(); this.classList = { add: c => cls.add(c), remove: c => cls.delete(c), contains: c => cls.has(c) };
   }
+  after(node) { const p = this.parentElement; if (node.parentElement) node.remove(); node.parentElement = p; p.children.splice(p.children.indexOf(this) + 1, 0, node); }
+  get previousElementSibling() { const c = this.parentElement?.children || []; return c[c.indexOf(this) - 1] || null; }
+  getBoundingClientRect() { return { left: 0, right: 0, top: 0, bottom: 0 }; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return this.attrs[k] ?? null; }
   append(...nodes) { for (const n of nodes) { if (n.parentElement) n.remove(); n.parentElement = this; this.children.push(n); } }
   replaceChildren(...nodes) { for (const c of this.children) c.parentElement = null; this.children = []; this.append(...nodes); }
   remove() { if (this.parentElement) { this.parentElement.children = this.parentElement.children.filter(c => c !== this); this.parentElement = null; } }
   contains(node) { for (let p = node; p; p = p.parentElement) if (p === this) return true; return false; }
+  get isConnected() { for (let p = this; p; p = p.parentElement) if (p.tag === '#document') return true; return false; }
+  set isConnected(_) {}
   matches(sel) {
     if (sel === 'button' || sel === 'a') return this.tag === sel;
     if (sel === ':popover-open') return this._open;
@@ -153,7 +160,15 @@ test('ai-options updates dropdowns on xh-lang-changed, clears key on provider sw
   assert.equal(storedKey.key, 'new-secret');
 });
 
-test('ai-composer mounts outside SEL.textarea, hides empty custom language, guards Alt+R/Esc, and cancels on close', async () => {
+// The first element under root (inclusive) with this class, or null.
+function find(root, cls) {
+  if ((root.className || '').split(' ').includes(cls)) return root;
+  for (const c of root.children) { const hit = find(c, cls); if (hit) return hit; }
+  return null;
+}
+const layoutStub = { getComputedStyle: () => ({ display: 'block', flexDirection: 'row', gridTemplateColumns: 'none', direction: 'ltr' }) };
+
+test('ai-composer mounts one button outside SEL.textarea, keeps tone, language and rewrites in the panel, guards Alt+R/Esc, and cancels on close', async () => {
   const doc = createDoc();
   const tweet = new El('article', doc, { 'data-testid': 'tweet' });
   const replyBtn = new El('button', doc, { 'data-testid': 'reply' });
@@ -167,9 +182,9 @@ test('ai-composer mounts outside SEL.textarea, hides empty custom language, guar
 
   const sentMessages = [];
   let resolveGenerate;
-  const settings = { aiEnabled: true, aiLanguage: 'same', aiTone: 'friendly', aiCustomLanguage: '' };
+  const settings = { aiEnabled: true, aiLanguage: 'same', aiTone: 'friendly', aiCustomLanguage: '', aiButton: true };
   const ctx = vm.createContext({
-    URL,
+    URL, ...layoutStub,
     document: doc, location: { href: 'https://x.com/home', pathname: '/home' },
     window: { getSelection: () => ({ rangeCount: 0, removeAllRanges() {}, addRange() {} }) },
     chrome: {
@@ -199,45 +214,130 @@ test('ai-composer mounts outside SEL.textarea, hides empty custom language, guar
   });
   composer.refresh();
 
-  // 1) Bar and panel mount outside all SEL.textarea wrappers, directly in dialog.
-  const bar = dialog.children.find(c => c.className === 'xh-ai-bar');
-  const panel = dialog.children.find(c => c.className === 'xh-ai-panel');
-  assert.ok(bar && panel, 'bar and panel mounted in dialog');
-  assert.equal(bar.closest(SEL.textarea), null);
-  assert.equal(panel.closest(SEL.textarea), null);
+  // 1) One button, in a row of its own after the editor's wrappers (outside every SEL.textarea), and no panel until opened.
+  const chip = find(doc, 'xh-ai-draft'), row = find(doc, 'xh-ai-row');
+  assert.ok(chip && row, 'button mounted');
+  assert.equal(chip.parentElement, row); assert.equal(row.parentElement, dialog); assert.equal(row.previousElementSibling, labelWrap);
+  assert.equal(chip.closest(SEL.textarea), null);
+  assert.equal(chip.textContent, 'AI draft'); assert.equal(chip.getAttribute('aria-label'), 'AI draft (Alt+G)');
+  assert.equal(find(doc, 'xh-ai-panel'), null, 'the panel is only in the page while open');
+  assert.equal(doc.children.filter(c => c !== tweet && c !== dialog).length, 0);
 
-  // 2) Custom language option is omitted when aiCustomLanguage is empty, shown when set.
-  const langSelect = bar.children[2];
-  assert.ok(!langSelect.children.some(o => o.value === 'custom'));
-  settings.aiCustomLanguage = 'Spanish';
-  composer.refresh();
-  assert.ok(bar.children[2].children.some(o => o.value === 'custom'));
-
-  // 3) Non-Element target does not throw, and Alt+R does not wipe replyContext.
+  // 2) Non-Element target does not throw, and Alt+R does not wipe replyContext.
   assert.doesNotThrow(() => doc.dispatch('keydown', { key: 'r', target: {} }));
   doc.dispatch('click', { target: replyBtn });
   doc.dispatch('keydown', { key: 'r', altKey: true, target: dialog });
 
-  // 4) Draft request succeeds with preserved context; busy retry shows status; Esc stops other listeners and cancels.
+  // 3) The button opens the panel (outside SEL.textarea) and drafts with preserved context; tone and language are in its header.
   let secondEscFired = false;
   doc.addEventListener('keydown', e => { if (e.key === 'Escape') secondEscFired = true; });
-  bar.children[0].dispatch('click');
+  chip.dispatch('click');
+  const panel = find(doc, 'xh-ai-panel');
+  assert.ok(panel && panel._open, 'panel open'); assert.equal(panel.closest(SEL.textarea), null);
+  assert.equal(chip.getAttribute('aria-expanded'), 'true');
   assert.equal(sentMessages[0].type, 'xh-ai-generate');
   assert.equal(sentMessages[0].input.parent, 'Original post');
+  assert.equal(sentMessages[0].input.tone, 'friendly');
+  const [tone, language] = find(panel, 'xh-ai-selects').children;
+  assert.equal(tone.getAttribute('aria-label'), 'Tone'); assert.equal(language.getAttribute('aria-label'), 'Output language');
+  assert.ok(!language.children.some(o => o.value === 'custom'), 'no custom language without one set');
+  assert.equal(find(panel, 'xh-ai-rewrites').hidden, true, 'no rewrites for an empty box');
+  assert.equal(find(panel, 'xh-ai-close').textContent, 'Close');
 
   // While in-flight, another Alt+G opens panel with busy status instead of silent no-op.
   panel._open = false;
   doc.dispatch('keydown', { altKey: true, code: 'KeyG', target: box });
   assert.equal(panel._open, true);
-  assert.equal(panel.children[1].textContent, ctx.XH.t('ai_error_busy'));
+  assert.equal(panel.children[2].textContent, ctx.XH.t('ai_error_busy'));
 
-  // Pressing Escape closes popover, blocks later Escape listeners, and sends xh-ai-cancel.
+  // Pressing Escape closes popover, blocks later Escape listeners, sends xh-ai-cancel and takes the panel out of the page.
   doc.dispatch('keydown', { key: 'Escape', target: box });
   assert.equal(panel._open, false);
   assert.equal(secondEscFired, false);
   assert.equal(sentMessages.at(-1).type, 'xh-ai-cancel');
+  assert.equal(panel.parentElement, null);
+  assert.equal(chip.getAttribute('aria-expanded'), 'false');
   resolveGenerate({ error: 'timeout' });
   await new Promise(r => setImmediate(r));
+
+  // 4) A custom language shows once set; text in the box shows the rewrite buttons, which send their action.
+  settings.aiCustomLanguage = 'Spanish';
+  composer.refresh();
+  box.innerText = 'My draft'; box.dispatch('input');
+  const asked = sentMessages.length;
+  chip.dispatch('click');
+  assert.equal(sentMessages.length, asked, 'with text in the box the button only opens the panel');
+  assert.equal(panel._open, true); assert.equal(panel.children[2].textContent, ctx.XH.t('ai_pick'));
+  assert.equal(find(panel, 'xh-ai-regenerate').textContent, 'Draft a reply');
+  assert.ok(find(panel, 'xh-ai-selects').children[1].children.some(o => o.value === 'custom'));
+  const rewrites = find(panel, 'xh-ai-rewrites');
+  assert.equal(rewrites.hidden, false);
+  assert.equal(doc.activeElement, rewrites.children[0]);
+  assert.deepEqual(rewrites.children.map(b => b.dataset.action), ['polish', 'shorten', 'translate', 'casual']);
+  // A tone picked in the panel is used for the next request and stays when the panel is rebuilt.
+  const pickedTone = find(panel, 'xh-ai-selects').children[0];
+  pickedTone.value = 'humorous'; pickedTone.dispatch('change');
+  rewrites.children[1].dispatch('click');
+  assert.equal(sentMessages.at(-1).input.action, 'shorten'); assert.equal(sentMessages.at(-1).input.tone, 'humorous');
+  resolveGenerate({ candidates: ['A', 'B', 'C'] }); await new Promise(r => setImmediate(r));
+  assert.equal(find(panel, 'xh-ai-regenerate').textContent, 'Regenerate');
+  find(panel, 'xh-ai-regenerate').dispatch('click');
+  assert.equal(sentMessages.at(-1).input.action, 'shorten', 'regenerate repeats the last action');
+  resolveGenerate({ candidates: ['A', 'B', 'C'] }); await new Promise(r => setImmediate(r));
+  ctx.XH.setLang('zh'); composer.refresh();
+  assert.equal(find(panel, 'xh-ai-selects').children[0].value, 'humorous');
+  assert.equal(chip.textContent, 'AI 草稿');
+
+  // 5) The setting off takes the button out; Alt+G still drafts, and the panel leaves the page again on close.
+  settings.aiButton = false; composer.refresh();
+  assert.equal(find(doc, 'xh-ai-draft'), null); assert.equal(find(doc, 'xh-ai-row'), null);
+  box.innerText = ''; doc.activeElement = box;
+  const before = sentMessages.length;
+  doc.dispatch('keydown', { altKey: true, code: 'KeyG', target: box });
+  assert.equal(sentMessages.length, before + 1); assert.equal(sentMessages.at(-1).input.action, 'reply');
+  assert.equal(panel._open, true);
+  resolveGenerate({ candidates: ['A', 'B', 'C'] }); await new Promise(r => setImmediate(r));
+  doc.dispatch('keydown', { key: 'Escape', target: box });
+  assert.equal(panel.parentElement, null);
+  assert.equal(find(doc, 'xh-ai-draft'), null);
+  settings.aiButton = true; composer.refresh();
+  assert.ok(find(doc, 'xh-ai-draft'));
+});
+
+test('ai-composer puts the button in X\'s composer toolbar, after the icons, found from the file input', async () => {
+  const doc = createDoc();
+  const dialog = new El('div', doc, { role: 'dialog' });
+  const rowEl = new El('div', doc), label = new El('div', doc, { 'data-testid': 'tweetTextarea_0_label' });
+  const box = new El('div', doc, { 'data-testid': 'tweetTextarea_0', contenteditable: 'true' });
+  label.append(box); rowEl.append(new El('div', doc), label);
+  const toolbar = new El('div', doc), icons = new El('nav', doc), photo = new El('div', doc), file = new El('input', doc, { type: 'file' });
+  const send = new El('button', doc, { 'data-testid': 'tweetButton' }), sendWrap = new El('div', doc);
+  photo.append(file); icons.append(photo); sendWrap.append(send); toolbar.append(icons, sendWrap);
+  dialog.append(rowEl, toolbar); doc.append(dialog);
+  // This fake DOM's matches() knows only a few selectors; teach it the two the toolbar search uses.
+  const matches = El.prototype.matches;
+  El.prototype.matches = function (sel) {
+    if (sel === 'input[type="file"]') return this.tag === 'input' && this.attrs.type === 'file';
+    if (sel === '[data-testid="tweetButton"]') return this.attrs['data-testid'] === 'tweetButton';
+    return matches.call(this, sel);
+  };
+  try {
+    const ctx = vm.createContext({ URL, ...layoutStub, document: doc, location: { href: 'https://x.com/home', pathname: '/home' },
+      window: { getSelection: () => ({ rangeCount: 0 }) }, chrome: { runtime: { sendMessage: async () => ({}) } } });
+    loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js', 'src/lib/ai-composer.js']);
+    ctx.XH.setLang('en');
+    const composer = ctx.XH.createAiComposer({ ...fakePosts(doc), state: () => ({ settings: { aiEnabled: true, aiLanguage: 'same', aiTone: 'friendly' } }),
+      selectors: { editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]', textarea: '[data-testid^="tweetTextarea_"]', dialog: '[role="dialog"]', send: '[data-testid="tweetButton"]' },
+      context: () => null, checkDup() {} });
+    composer.refresh();
+    const chip = find(doc, 'xh-ai-draft');
+    assert.equal(chip.parentElement, toolbar); assert.equal(chip.previousElementSibling, icons);
+    assert.ok(chip.classList.contains('xh-ai-tool'));
+    assert.equal(find(doc, 'xh-ai-row'), null);
+    assert.ok(!rowEl.children.includes(chip), 'never on the editor row');
+    composer.refresh();
+    assert.deepEqual(toolbar.children, [icons, chip, sendWrap], 'refresh keeps it in place');
+  } finally { El.prototype.matches = matches; }
 });
 
 test('ai-composer clips oversized original posts to <=10000 chars with ellipsis before sending', async () => {
@@ -254,7 +354,7 @@ test('ai-composer clips oversized original posts to <=10000 chars with ellipsis 
   const longParent = '🔥'.repeat(6000); // 12000 UTF-16 code units
   const settings = { aiEnabled: true, aiLanguage: 'same', aiTone: 'friendly', aiCustomLanguage: '' };
   const ctx = vm.createContext({
-    URL,
+    URL, ...layoutStub,
     document: doc, location: { href: 'https://x.com/home', pathname: '/home' },
     window: { getSelection: () => ({ rangeCount: 0, removeAllRanges() {}, addRange() {} }) },
     chrome: { runtime: { sendMessage: async msg => { sent.push(msg); return { candidates: ['A', 'B', 'C'] }; } } },
@@ -275,8 +375,7 @@ test('ai-composer clips oversized original posts to <=10000 chars with ellipsis 
   });
   composer.refresh();
   doc.dispatch('click', { target: replyBtn });
-  const bar = dialog.children.find(c => c.className === 'xh-ai-bar');
-  bar.children[0].dispatch('click');
+  find(doc, 'xh-ai-draft').dispatch('click');
   await new Promise(r => setImmediate(r));
 
   assert.equal(sent.length, 1);
@@ -293,43 +392,46 @@ test('unconfigured composer offers both setup choices without generating, quota 
   const settings = { aiEnabled: false, aiConfigured: false, aiLanguage: 'English', aiTone: 'friendly' };
   const messages = [];
   let response = { error: 'quota', resetsAt: '2099-01-01T12:00:00Z' };
-  const ctx = vm.createContext({ URL, document: doc, location: { href: 'https://x.com/home', pathname: '/home' },
+  const ctx = vm.createContext({ URL, ...layoutStub, document: doc, location: { href: 'https://x.com/home', pathname: '/home' },
     window: { getSelection: () => ({ rangeCount: 0 }) }, chrome: { runtime: { sendMessage: async msg => { messages.push(msg); return response; } } } });
   loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js', 'src/lib/ai-composer.js']);
   ctx.XH.setLang('en');
   const composer = ctx.XH.createAiComposer({ ...fakePosts(doc), selectors: { editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]', textarea: '[data-testid^="tweetTextarea_"]', dialog: '[role="dialog"]' },
     state: () => ({ settings }), context: () => ({ parent: 'topic' }), checkDup() {} });
   composer.refresh();
-  const bar = dialog.children.find(c => c.className === 'xh-ai-bar'), panel = dialog.children.find(c => c.className === 'xh-ai-panel');
-  bar.children[0].dispatch('click');
+  const chip = find(doc, 'xh-ai-draft');
+  chip.dispatch('click');
+  const panel = find(doc, 'xh-ai-panel'), status = panel.children[2], results = panel.children[3], remaining = find(panel, 'xh-ai-remaining');
   assert.equal(messages.length, 0);
-  assert.equal(panel.children[2].children.length, 2);
-  panel.children[2].children[0].dispatch('click'); assert.equal(messages.at(-1).type, 'xh-account-options');
-  panel.children[2].children[1].dispatch('click'); assert.equal(messages.at(-1).type, 'xh-ai-options');
+  assert.equal(results.children.length, 2);
+  assert.equal(find(panel, 'xh-ai-selects').hidden, true, 'no tone or language before AI is set up');
+  assert.equal(find(panel, 'xh-ai-close').hidden, false);
+  results.children[0].dispatch('click'); assert.equal(messages.at(-1).type, 'xh-account-options');
+  results.children[1].dispatch('click'); assert.equal(messages.at(-1).type, 'xh-ai-options');
   settings.aiEnabled = true; settings.aiConfigured = true; composer.refresh();
-  bar.children[0].dispatch('click'); await new Promise(r => setImmediate(r));
-  assert.match(panel.children[1].textContent, /2099/);
-  assert.equal(panel.children[2].children[0].href, 'https://xhandy.app/en/pricing');
+  chip.dispatch('click'); await new Promise(r => setImmediate(r));
+  assert.match(status.textContent, /2099/);
+  assert.equal(results.children[0].href, 'https://xhandy.app/en/pricing');
   assert.equal(box.innerText, '');
   response = { error: 'login' };
-  bar.children[0].dispatch('click'); await new Promise(r => setImmediate(r));
-  assert.match(panel.children[1].textContent, /sign in/);
-  panel.children[2].children[0].dispatch('click'); assert.equal(messages.at(-1).type, 'xh-account-options');
+  chip.dispatch('click'); await new Promise(r => setImmediate(r));
+  assert.match(status.textContent, /sign in/);
+  results.children[0].dispatch('click'); assert.equal(messages.at(-1).type, 'xh-account-options');
   response = { error: 'cloud_unavailable' };
-  bar.children[0].dispatch('click'); await new Promise(r => setImmediate(r));
-  assert.equal(panel.children[1].textContent, ctx.XH.t('ai_error_cloud_unavailable'));
-  panel.children[2].children[0].dispatch('click'); assert.equal(messages.at(-1).type, 'xh-ai-options');
+  chip.dispatch('click'); await new Promise(r => setImmediate(r));
+  assert.equal(status.textContent, ctx.XH.t('ai_error_cloud_unavailable'));
+  results.children[0].dispatch('click'); assert.equal(messages.at(-1).type, 'xh-ai-options');
   for (const used of [1, 31]) {
     response = { candidates: ['A', 'B', 'C'], usage: { used, limit: 30 } };
-    bar.children[0].dispatch('click'); await new Promise(r => setImmediate(r));
-    assert.equal(panel.children[3].textContent, ctx.XH.t('ai_remaining', { n: Math.max(0, 30 - used) }));
+    chip.dispatch('click'); await new Promise(r => setImmediate(r));
+    assert.equal(remaining.textContent, ctx.XH.t('ai_remaining', { n: Math.max(0, 30 - used) }));
     assert.equal(box.innerText, '');
   }
   response = { error: 'cloud_unavailable' };
-  bar.children[0].dispatch('click'); await new Promise(r => setImmediate(r));
-  assert.equal(panel.children[3].textContent, '');
+  chip.dispatch('click'); await new Promise(r => setImmediate(r));
+  assert.equal(remaining.textContent, '');
   settings.aiEnabled = false; composer.refresh();
-  assert.ok(!dialog.children.some(c => c.className === 'xh-ai-bar'));
+  assert.equal(find(doc, 'xh-ai-draft'), null);
 });
 
 test('account login requests permission before opening localized URL; denial opens no tab', async () => {

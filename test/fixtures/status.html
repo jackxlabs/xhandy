@@ -20,6 +20,20 @@
       :is([data-testid="User-Name"], [data-e2e="User-Name"]) a + a { color: #536471; }
       :is(article, [data-e2e-post]) p { margin: 2px 0 6px; }
       :is(article, [data-e2e-post]) button { margin-right: 8px; }
+      /* Composer, roughly like X's: avatar and editor side by side, the toolbar row (photo, GIF, emoji, location, send) below. */
+      .cmp { box-sizing: border-box; padding: 12px 16px; border-bottom: 1px solid #eff3f4; }
+      body.dark .cmp { border-color: #2f3336; }
+      .cmp-row { display: flex; align-items: flex-start; column-gap: 12px; }
+      .cmp-av { flex: none; }
+      .cmp-edit { flex: 1 1 auto; min-width: 0; }
+      .cmp-tools { display: flex; align-items: center; justify-content: space-between; margin-left: 52px; padding-top: 8px; }
+      .cmp-icons [role="tablist"] { display: flex; }
+      .cmp-icons button { width: 34px; height: 34px; margin: 0; border: 0; border-radius: 50%; background: none; color: #1d9bf0; font-size: 13px; }
+      .cmp-icons [role="presentation"] { position: relative; }
+      .cmp-icons input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+      .cmp-send button { margin: 0; padding: 8px 16px; border: 0; border-radius: 999px; background: #0f1419; color: #fff; font-weight: 700; }
+      body.dark .cmp-send button { background: #eff3f4; color: #0f1419; }
+      [contenteditable][data-placeholder]:empty::before { content: attr(data-placeholder); color: #536471; }
     </style>
   </head>
   <body>
@@ -45,6 +59,32 @@
         <button data-testid="reply">reply</button>
         <button data-testid="like">like</button>
       </article>
+      <!-- X's inline reply box under the focal post. Collapsed, the send button sits in the avatar and editor row; on
+           focus X opens the toolbar row below and moves the send button there (done by the script at the end). -->
+      <div id="inline-reply" class="cmp">
+        <div class="cmp-row">
+          <div class="cmp-av"><span class="av">M</span></div>
+          <div data-testid="tweetTextarea_0_label" class="cmp-edit">
+            <div data-testid="tweetTextarea_0RichTextInputContainer">
+              <div data-testid="tweetTextarea_0" contenteditable="true" role="textbox" data-placeholder="Post your reply"></div>
+            </div>
+          </div>
+          <div class="cmp-send" id="inline-send"><button data-testid="tweetButtonInline">Reply</button></div>
+        </div>
+      </div>
+      <template id="inline-tools">
+        <div data-testid="toolBar" class="cmp-tools">
+        <nav role="navigation" class="cmp-icons">
+          <div role="tablist">
+            <div role="presentation"><button type="button" aria-label="Add photos or video">IMG</button><input data-testid="fileInput" type="file" tabindex="-1" /></div>
+            <div role="presentation"><button type="button" aria-label="Add a GIF" data-testid="gifSearchButton">GIF</button></div>
+            <div role="presentation"><button type="button" aria-label="Add emoji">:)</button></div>
+            <div role="presentation"><button type="button" aria-label="Tag location" data-testid="geoButton">LOC</button></div>
+          </div>
+        </nav>
+        <div class="cmp-send"></div>
+      </div>
+      </template>
       <article data-testid="tweet" id="reply" tabindex="0">
         <div data-testid="Tweet-User-Avatar"><div data-testid="UserAvatar-Container-bob"><a href="/bob" class="av">B</a></div></div>
         <div data-testid="User-Name">
@@ -60,6 +100,14 @@
       fetch("/i/api/graphql/abc/HomeTimeline").then((r) => r.json());
       document.getElementById("t-focal").setAttribute("datetime", new Date(Date.now() - 2 * 3600e3).toISOString());
       document.getElementById("t-reply").setAttribute("datetime", new Date(Date.now() - 3600e3).toISOString());
+      document.querySelector("#inline-reply [contenteditable]").addEventListener("focus", () => {
+        const box = document.getElementById("inline-reply");
+        if (box.querySelector(":scope > .cmp-tools, :scope > [data-testid='toolBar']")) return;
+        const tools = document.getElementById("inline-tools").content.firstElementChild.cloneNode(true);
+        tools.querySelector(".cmp-send").append(document.querySelector("#inline-send button"));
+        document.getElementById("inline-send").remove();
+        box.append(tools);
+      });
     </script>
   </body>
 </html>

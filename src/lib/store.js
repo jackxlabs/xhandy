@@ -13,6 +13,7 @@
       aiEnabled: false, aiConfigured: false, aiProvider: "openrouter", aiBase: "https://openrouter.ai/api/v1",
       aiModel: "google/gemini-3.1-flash-lite", aiLanguage: "same", aiCustomLanguage: "",
       aiTone: "friendly", aiExamples: true,
+      aiButton: true, // the AI button in X's reply boxes; off leaves only Alt+G
       lang: "auto", // interface language: "auto" (follow browser), "en", "zh"
       staleHours: 48,
       showHeat: true, // colour the age chip by views per hour

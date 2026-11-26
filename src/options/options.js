@@ -38,6 +38,7 @@
     "topPosts",
     "review",
     "localNotes",
+    "aiButton",
   ];
 
   const SECTION_KEY = "xh:opt_section";

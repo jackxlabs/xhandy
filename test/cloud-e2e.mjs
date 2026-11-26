@@ -97,7 +97,7 @@ export async function cloudE2e(ctx, extId, step, fixture, layout) {
       });
       await step('cloud quota error shows reset date and upgrade link without changing draft', async () => {
         fixture.quota = true;
-        await page.click('.xh-ai-rewrite');
+        await page.click('.xh-ai-draft'); await page.click('.xh-ai-rewrite[data-action="polish"]');
         await page.waitForFunction(() => document.querySelector('.xh-ai-panel').textContent.includes('quota is used up'));
         assert.match(await page.locator('.xh-ai-panel').innerText(), /2099/);
         assert.equal(await page.locator('.xh-ai-panel a').getAttribute('href'), fixture.origin + '/en/pricing');
@@ -115,12 +115,12 @@ export async function cloudE2e(ctx, extId, step, fixture, layout) {
         await options.click('#accountRefresh');
         await options.waitForFunction(() => document.querySelector('#accountStatus').textContent.includes('fixture@example.test'));
         assert.match(await options.locator('#accountStatus').innerText(), /free/);
-        await page.click('.xh-ai-rewrite');
+        await page.click('.xh-ai-draft'); await page.click('.xh-ai-rewrite[data-action="polish"]');
         await page.waitForFunction(() => document.querySelector('.xh-ai-panel').textContent.includes('quota is used up'));
         assert.equal(await page.locator('.xh-ai-panel a').getAttribute('href'), fixture.origin + '/en/pricing');
         await page.keyboard.press('Escape');
         fixture.gatewayFailure = true;
-        await page.click('.xh-ai-rewrite');
+        await page.click('.xh-ai-draft'); await page.click('.xh-ai-rewrite[data-action="polish"]');
         await page.waitForFunction(() => document.querySelector('.xh-ai-panel').textContent.includes('temporarily unavailable'));
         assert.equal(await page.locator('.xh-ai-panel button', { hasText: 'Open settings' }).count(), 1);
         await page.keyboard.press('Escape');

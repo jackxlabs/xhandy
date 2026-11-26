@@ -25,6 +25,27 @@ export async function aiE2e(ctx, extId, step, layout) {
   const options = await ctx.newPage(), page = await ctx.newPage();
   const editor = '[data-testid="tweetTextarea_0"][contenteditable="true"]';
   const replyTo = (id) => openReply(page, layout, id);
+  const setButton = (on) => options.evaluate(on => XH.store.update(['settings'], s => { s.settings.aiButton = on; }), on);
+  // Where the editor, our button and the avatar are inside one composer (scope), in page pixels.
+  const geometry = (p, scope) => p.evaluate(scope => {
+    const root = document.querySelector(scope), chip = root.querySelector('.xh-ai-draft');
+    const rect = el => el ? el.getBoundingClientRect().toJSON() : null;
+    return { box: rect(root.querySelector('[contenteditable="true"]')), avatar: rect(root.querySelector('.cmp-av')), chip: rect(chip),
+      toolbar: !!chip?.closest('.cmp-tools'), afterIcons: !!chip?.previousElementSibling?.matches('nav'), inTextarea: !!chip?.closest('[data-testid^="tweetTextarea_"]') };
+  }, scope);
+  // The button mounts without changing the editor's width, and sits below the editor and the avatar, never beside them.
+  async function mountsBesideNothing(p, scope) {
+    await setButton(false); await p.waitForSelector(`${scope} .xh-ai-draft`, { state: 'detached' });
+    const off = await geometry(p, scope);
+    await setButton(true); await p.waitForSelector(`${scope} .xh-ai-draft`);
+    const on = await geometry(p, scope);
+    assert.ok(Math.abs(on.box.width - off.box.width) <= 2, `editor width ${off.box.width} -> ${on.box.width}`);
+    assert.ok(on.box.width > 400, `editor keeps the column's width (${on.box.width})`);
+    assert.ok(on.chip.top >= on.box.bottom - 1 && on.chip.top >= on.avatar.bottom - 1, 'button is below the editor and the avatar');
+    assert.ok(on.chip.height >= 26 && on.chip.height <= 32, `button is ${on.chip.height}px high`);
+    assert.equal(on.inTextarea, false);
+    return on;
+  }
   try {
     await options.goto(`chrome-extension://${extId}/src/options/options.html#ai`);
     const backup = await options.evaluate(() => chrome.storage.local.get(['xh:settings', 'xh:aiKey']));
@@ -89,13 +110,104 @@ export async function aiE2e(ctx, extId, step, layout) {
         assert.equal(await page.locator(editor).innerText(), 'My newer draft');
         await page.keyboard.press('Escape');
       });
+      await step('AI button: one chip in the reply dialog\'s toolbar after the icons; the editor keeps its width', async () => {
+        assert.equal(await page.evaluate(() => document.querySelector('#composer').getBoundingClientRect().width), 600);
+        const on = await mountsBesideNothing(page, '#composer');
+        assert.deepEqual([on.toolbar, on.afterIcons], [true, true], 'in the toolbar row, right after the icons');
+        assert.equal(await page.locator('#composer .xh-ai-draft').innerText(), 'AI draft');
+        assert.equal(await page.locator('#composer .xh-ai-draft').getAttribute('aria-label'), 'AI draft (Alt+G)');
+        assert.equal(await page.locator('#composer .xh-ai-draft').getAttribute('aria-keyshortcuts'), 'Alt+G');
+        assert.equal(await page.locator('.xh-ai-panel').count(), 0, 'the panel is in the page only while open');
+      });
+      await step('AI button on a status page\'s inline reply box: its own row under the editor, then the toolbar once X shows it', async () => {
+        const sp = await ctx.newPage();
+        try {
+          await sp.goto('https://x.com/alice/status/111');
+          await sp.waitForSelector('#inline-reply .xh-ai-draft');
+          const collapsed = await mountsBesideNothing(sp, '#inline-reply');
+          assert.equal(collapsed.toolbar, false);
+          assert.ok(Math.abs(collapsed.chip.left - collapsed.box.left) <= 2, 'lined up with the editor, not the avatar');
+          const shot = async name => { if (process.env.SHOTS) await sp.screenshot({ path: `${process.env.SHOTS}/ai-inline-${layout}-${name}.png`, clip: { x: 340, y: 0, width: 600, height: 420 } }); };
+          await shot('collapsed-light');
+          await sp.focus(editor);
+          await sp.waitForSelector('#inline-reply .cmp-tools .xh-ai-draft');
+          const open = await mountsBesideNothing(sp, '#inline-reply');
+          assert.deepEqual([open.toolbar, open.afterIcons], [true, true]);
+          await shot('toolbar-light');
+          await sp.click('#inline-reply .xh-ai-draft'); await sp.waitForSelector('.xh-ai-candidate');
+          const payload = JSON.parse(lastBody.messages[1].content);
+          assert.equal(payload.originalPost.text, 'focal post text');
+          assert.equal(await sp.locator(editor).innerText(), '');
+          await shot('panel-light');
+          await sp.keyboard.press('Escape');
+          if (process.env.SHOTS) {
+            await sp.evaluate(() => document.body.classList.add('dark'));
+            await sp.waitForFunction(() => document.documentElement.dataset.xhTheme === 'dark', null, { timeout: 7000 });
+            await shot('toolbar-dark');
+            await sp.click('#inline-reply .xh-ai-draft'); await sp.waitForSelector('.xh-ai-candidate');
+            await shot('panel-dark');
+            await sp.keyboard.press('Escape');
+            await sp.reload(); await sp.waitForSelector('#inline-reply .xh-ai-draft');
+            await sp.evaluate(() => document.body.classList.add('dark'));
+            await sp.waitForFunction(() => document.documentElement.dataset.xhTheme === 'dark', null, { timeout: 7000 });
+            await shot('collapsed-dark');
+          }
+        } finally { await sp.close(); }
+      });
+      await step('AI tone and language picked in the panel reach the request; rewrite buttons show only with text', async () => {
+        await page.fill(editor, ''); await replyTo('fresh');
+        await page.click('.xh-ai-draft'); await page.waitForSelector('.xh-ai-candidate');
+        assert.equal(JSON.parse(lastBody.messages[1].content).tone, 'friendly');
+        assert.equal(await page.locator('.xh-ai-rewrites').isHidden(), true, 'no rewrites for an empty box');
+        await page.locator('.xh-ai-selects select').nth(0).selectOption('humorous');
+        await page.locator('.xh-ai-selects select').nth(1).selectOption('English');
+        await page.click('.xh-ai-regenerate'); await page.waitForSelector('.xh-ai-candidate');
+        let payload = JSON.parse(lastBody.messages[1].content);
+        assert.deepEqual([payload.tone, payload.language], ['humorous', 'English']);
+        assert.equal((await page.locator(editor).innerText()).trim(), '', 'nothing inserted before a pick');
+        await page.keyboard.press('Escape');
+        await page.fill(editor, 'Some text of mine');
+        const before = calls;
+        await page.click('.xh-ai-draft');
+        await page.waitForSelector('.xh-ai-panel:popover-open');
+        assert.equal(calls, before, 'with text in the box the button only opens the panel');
+        assert.deepEqual(await page.locator('.xh-ai-rewrite').evaluateAll(bs => bs.map(b => b.dataset.action)), ['polish', 'shorten', 'translate', 'casual']);
+        assert.equal(await page.locator('.xh-ai-rewrites').isVisible(), true);
+        assert.equal(await page.evaluate(() => document.activeElement.dataset.action), 'polish', 'focus moves to the first rewrite');
+        assert.equal(await page.locator('.xh-ai-selects select').nth(0).inputValue(), 'humorous', 'the pick stays on this page');
+        await page.click('.xh-ai-rewrite[data-action="polish"]'); await page.waitForSelector('.xh-ai-candidate');
+        payload = JSON.parse(lastBody.messages[1].content);
+        assert.deepEqual([payload.task, payload.tone], ['polish', 'humorous']);
+        assert.equal(await page.locator(editor).innerText(), 'Some text of mine');
+        await page.click('.xh-ai-close');
+        await page.waitForSelector('.xh-ai-panel', { state: 'detached' }); // out of the page once closed
+        assert.equal(await page.evaluate(() => !!document.activeElement.closest('[contenteditable="true"]')), true, 'close returns focus to the editor');
+      });
+      await step('AI button setting off removes the button and adds nothing to the reply box; Alt+G still drafts', async () => {
+        await options.reload(); await options.waitForSelector('#aiButton');
+        assert.equal(await options.isChecked('#aiButton'), true, 'on by default');
+        await options.uncheck('#aiButton');
+        await page.waitForSelector('.xh-ai-draft', { state: 'detached' });
+        assert.equal((await options.evaluate(async () => (await chrome.storage.local.get('xh:settings'))['xh:settings'].aiButton)), false);
+        assert.equal(await page.evaluate(() => document.querySelectorAll('#composer [class*="xh-ai"]').length), 0);
+        await page.fill(editor, ''); await replyTo('fresh');
+        await page.focus(editor); await page.keyboard.press('Alt+KeyG'); await page.waitForSelector('.xh-ai-candidate');
+        assert.equal(JSON.parse(lastBody.messages[1].content).originalPost.text, 'fresh post');
+        assert.equal((await page.locator(editor).innerText()).trim(), '', 'nothing inserted before a pick');
+        await page.locator('.xh-ai-candidate').first().click();
+        assert.equal(await page.locator(editor).innerText(), candidates[0]);
+        await page.waitForFunction(() => !document.querySelector('[class*="xh-ai"]')); // the panel leaves too
+        assert.deepEqual(await page.evaluate(() => [window.aiUntrustedClicks, window.aiSends]), [0, 0]);
+        await options.check('#aiButton');
+        await page.waitForSelector('#composer .cmp-tools .xh-ai-draft');
+      });
       await step('AI rewrites replace only after selection and still trigger duplicate warnings', async () => {
         await options.evaluate(async text => {
           await chrome.storage.local.set({ 'xh:sent': [{ text, t: Date.now(), kind: 'reply', to: 'alice' }] });
           await XH.store.update(['settings'], s => { s.settings.dupWarn = true; });
         }, candidates[0]);
         await page.fill(editor, 'This is my original draft');
-        await page.click('.xh-ai-rewrite'); await page.waitForSelector('.xh-ai-candidate');
+        await page.click('.xh-ai-draft'); await page.click('.xh-ai-rewrite[data-action="polish"]'); await page.waitForSelector('.xh-ai-candidate');
         assert.equal(await page.locator(editor).innerText(), 'This is my original draft');
         await page.locator('.xh-ai-candidate').first().click();
         assert.equal(await page.locator(editor).innerText(), candidates[0]);
@@ -105,9 +217,9 @@ export async function aiE2e(ctx, extId, step, layout) {
       await step('AI shorten, translate and casual preserve text until selected', async () => {
         for (const action of ['shorten', 'translate', 'casual']) {
           await page.fill(editor, 'A sentence to rewrite');
-          await page.locator('.xh-ai-bar select').nth(2).selectOption(action);
-          await page.locator('.xh-ai-bar select').nth(1).selectOption('English');
-          await page.click('.xh-ai-rewrite'); await page.waitForSelector('.xh-ai-candidate');
+          await page.click('.xh-ai-draft');
+          await page.locator('.xh-ai-selects select').nth(1).selectOption('English');
+          await page.click(`.xh-ai-rewrite[data-action="${action}"]`); await page.waitForSelector('.xh-ai-candidate');
           const payload = JSON.parse(lastBody.messages[1].content);
           assert.equal(payload.task, action); assert.equal(payload.language, 'English');
           assert.equal(await page.locator(editor).innerText(), 'A sentence to rewrite');
@@ -117,12 +229,13 @@ export async function aiE2e(ctx, extId, step, layout) {
       });
       await step('AI safe HTTP error leaves editor untouched; disabling removes controls', async () => {
         statusCode = 401;
-        await page.click('.xh-ai-rewrite');
+        await page.click('.xh-ai-draft'); await page.click('.xh-ai-rewrite[data-action="polish"]');
         await page.waitForFunction(() => document.querySelector('.xh-ai-panel').textContent.includes('HTTP 401'));
         assert.equal(await page.locator(editor).innerText(), candidates[0]);
         assert.ok(!(await page.locator('.xh-ai-panel').innerText()).includes('fake-e2e-key'));
         await options.uncheck('#aiEnabled'); await options.click('#aiSave');
-        await page.waitForSelector('.xh-ai-bar', { state: 'detached' });
+        await page.waitForSelector('.xh-ai-draft', { state: 'detached' });
+        assert.equal(await page.locator('.xh-ai-panel').count(), 0);
       });
     } finally {
       await options.evaluate(async backup => {

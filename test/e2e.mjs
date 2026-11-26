@@ -45,6 +45,8 @@ const T = (id) => `:is([data-testid="${id}"], [data-e2e="${id}"])`;
 // The fake pages in this run's layout, from the fixtures written in X's old one.
 function layout(html) {
   if (LAYOUT === "old") return html;
+  // X's newer layout marks less in the composer too: b and c have no toolBar or fileInput marks there.
+  if (LAYOUT === "b" || LAYOUT === "c") html = html.replace(/ data-testid="(toolBar|fileInput|gifSearchButton|geoButton)"/g, "");
   return html.replace(/<article data-testid="tweet"([^>]*)>([\s\S]*?)<\/article>/g, (_, attrs, inner) => {
     if (LAYOUT === "a") return `<article${attrs}>${inner}</article>`;
     if (LAYOUT === "c") inner = inner.replace(/data-testid="/g, 'data-e2e="');

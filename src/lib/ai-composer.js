@@ -1,16 +1,22 @@
 (function () {
   const XH = globalThis.XH;
+  // Walking up from an editor never goes past these when looking for its composer's toolbar.
+  const BOUNDARY = 'body, main, [role="main"], [role="dialog"], [data-testid="primaryColumn"]';
   // postOf(el) is the post an element is in, findPosts() every post on the page (XH.posts.of / XH.posts.find: they
   // work without X's data-testid="tweet" mark).
   XH.createAiComposer = function ({ selectors, state, context, checkDup, postOf, findPosts }) {
     const entries = new Map();
     let selectedContext = null, contextRoute = '', selectedAt = 0, activeEntry = null;
+    // Tone and output language picked in a panel stay for this page, until the defaults in settings change.
+    const picked = { tone: null, language: null, defaults: '' };
     function button(label, action, cls = '') {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.className = cls;
       b.addEventListener('click', e => { if (e.isTrusted) { e.stopPropagation(); action(); } }); return b;
     }
     function link(label, url) { const a = document.createElement('a'); a.textContent = label; a.href = url; a.target = '_blank'; a.rel = 'noopener'; return a; }
+    function div(cls) { const d = document.createElement('div'); d.className = cls; return d; }
     function showControls(s) { return s && (s.aiEnabled || !s.aiConfigured); }
+    function showButton(s) { return showControls(s) && s.aiButton !== false; }
     function select(values, chosen, label, translate) {
       const el = document.createElement('select'); el.setAttribute('aria-label', label);
       for (const value of values) { const o = document.createElement('option'); o.value = value; o.textContent = translate(value); el.append(o); }
@@ -38,44 +44,122 @@
       cancel(entry);
       if (entry.panel.matches(':popover-open')) entry.panel.hidePopover();
     }
-    function mountHost(box) {
+    function outerOf(box) {
       let outer = box;
       for (let p = box.parentElement; p; p = p.parentElement) if (p.matches?.(selectors.textarea)) outer = p;
-      return outer.parentElement || box.parentElement;
+      return outer;
+    }
+    function mountHost(box) { const outer = outerOf(box); return outer.parentElement || box.parentElement; }
+    function sideBySide(el) {
+      const cs = getComputedStyle(el);
+      if (/flex/.test(cs.display)) return !cs.flexDirection.startsWith('column');
+      if (/grid/.test(cs.display)) return cs.gridTemplateColumns.trim().split(/\s+/).length > 1;
+      return false;
+    }
+    // The element in X's composer toolbar row (the photo, GIF, emoji icons) to put the button after, or null. Found from
+    // X's media file input, not only from X's data-testid marks; the row is X's toolBar, else the box holding both the
+    // file input and the send button. Never a row that holds the editor.
+    function toolbarSlot(box) {
+      for (let c = box.parentElement; c; c = c.parentElement) {
+        if ([...c.querySelectorAll(selectors.editor)].some(e => e !== box)) return null; // reached another composer
+        const file = [...c.querySelectorAll('input[type="file"]')].find(i => !box.contains(i));
+        if (file) {
+          let row = c.querySelector('[data-testid="toolBar"]');
+          if (!row || row.contains(box) || !row.contains(file)) {
+            row = null;
+            const send = selectors.send && [...c.querySelectorAll(selectors.send)].find(b => !box.contains(b));
+            if (send) for (let p = file.parentElement; p && !p.contains(box); p = p.parentElement) if (p.contains(send)) { row = p; break; }
+          }
+          if (!row || !row.getClientRects().length) return null;
+          let group = file;
+          while (group.parentElement !== row) group = group.parentElement;
+          return group;
+        }
+        if (c.matches(BOUNDARY)) return null;
+      }
+      return null;
+    }
+    // The element to put a row of our own after, so it sits below the editor and never beside it or the avatar.
+    function lineBelow(box) {
+      let a = outerOf(box);
+      for (let p = a.parentElement; p && p !== document.body; a = p, p = p.parentElement) {
+        if (!sideBySide(p) || p.matches(selectors.dialog)) return a;
+      }
+      return a;
+    }
+    function place(entry, on) {
+      const { chip, row, box } = entry;
+      if (!on) { chip.remove(); row.remove(); return; }
+      const slot = toolbarSlot(box);
+      if (slot) {
+        row.remove();
+        if (chip.parentElement !== slot.parentElement || chip.previousElementSibling !== slot) slot.after(chip);
+        chip.classList.add('xh-ai-tool');
+        return;
+      }
+      chip.classList.remove('xh-ai-tool');
+      const below = lineBelow(box);
+      if (row.parentElement !== below.parentElement || row.previousElementSibling !== below) below.after(row);
+      if (chip.parentElement !== row) row.append(chip);
+      // Line the button up with the editor rather than with the avatar beside it.
+      const r = box.getBoundingClientRect(), a = below.getBoundingClientRect();
+      const pad = Math.max(0, Math.round(getComputedStyle(row).direction === 'rtl' ? a.right - r.right : r.left - a.left)) + 'px';
+      if (row.style.paddingInlineStart !== pad) row.style.paddingInlineStart = pad;
     }
     function mount(box) {
-      const bar = document.createElement('div'); bar.className = 'xh-ai-bar';
-      const panel = document.createElement('div'); panel.className = 'xh-ai-panel'; panel.popover = 'auto';
-      panel.setAttribute('aria-label', XH.t('ai_candidates'));
+      const chip = button('', () => entry.open(), 'xh-ai-draft');
+      chip.setAttribute('aria-keyshortcuts', 'Alt+G'); chip.setAttribute('aria-expanded', 'false');
+      const row = div('xh-ai-row');
+      const panel = div('xh-ai-panel'); panel.popover = 'auto';
+      const head = div('xh-ai-head'), selects = div('xh-ai-selects'), rewrites = div('xh-ai-rewrites'), foot = div('xh-ai-foot');
+      rewrites.setAttribute('role', 'group');
       const status = document.createElement('p'); status.setAttribute('role', 'status');
-      const results = document.createElement('div'); results.className = 'xh-ai-results';
+      const results = div('xh-ai-results');
       const remaining = document.createElement('p'); remaining.className = 'xh-ai-remaining';
-      const entry = { box, bar, panel, generation: 0, range: null, busy: false, signature: '', replyContext: box.closest(selectors.dialog) && contextRoute === location.href && Date.now() - selectedAt < 5000 ? selectedContext : null, contextRoute };
+      const entry = { box, chip, row, panel, selects, rewrites, status, results, remaining, last: 'reply', generation: 0, range: null, busy: false, signature: '',
+        replyContext: box.closest(selectors.dialog) && contextRoute === location.href && Date.now() - selectedAt < 5000 ? selectedContext : null, contextRoute };
       if (entry.replyContext) selectedContext = null;
       const capture = () => {
         const selection = window.getSelection();
         if (selection.rangeCount && box.contains(selection.anchorNode) && box.contains(selection.focusNode)) entry.range = selection.getRangeAt(0).cloneRange();
       };
-      bar.addEventListener('pointerdown', capture);
+      chip.addEventListener('pointerdown', capture);
       box.addEventListener('keyup', capture); box.addEventListener('pointerup', capture);
-      const syncRewrite = () => { if (entry.rewrite) entry.rewrite.hidden = !box.innerText.trim(); };
-      box.addEventListener('input', syncRewrite);
-      entry.cleanup = () => { box.removeEventListener('input', syncRewrite); box.removeEventListener('keyup', capture); box.removeEventListener('pointerup', capture); close(entry); bar.remove(); panel.remove(); };
-      entry.closeButton = button(XH.t('ai_close'), () => { close(entry); box.focus(); });
-      panel.append(entry.closeButton, status, results, remaining);
-      panel.addEventListener('toggle', e => { if (e.newState === 'closed') cancel(entry); });
-      // Keep popovers inside X's dialog subtree when present, but outside SEL.textarea containers.
-      mountHost(box).append(bar, panel);
+      // Rewrites, tone, language and regenerate only make sense once AI is set up; rewrites only with text in the box.
+      entry.sync = () => {
+        const on = !!state()?.settings?.aiEnabled;
+        selects.hidden = !on; entry.regenerate.hidden = !on;
+        rewrites.hidden = !on || !box.innerText.trim();
+      };
+      box.addEventListener('input', entry.sync);
+      entry.cleanup = () => { box.removeEventListener('input', entry.sync); box.removeEventListener('keyup', capture); box.removeEventListener('pointerup', capture); close(entry); chip.remove(); row.remove(); panel.remove(); };
+      entry.closeButton = button('', () => { close(entry); box.focus(); }, 'xh-ai-close');
+      entry.regenerate = button('', () => entry.run(entry.last), 'xh-ai-regenerate');
+      foot.append(entry.regenerate, remaining);
+      head.append(selects, entry.closeButton);
+      panel.append(head, rewrites, status, results, foot);
+      // Nothing of ours stays in X's composer but the button: the panel is put in only while it is open.
+      panel.addEventListener('toggle', () => {
+        const open = panel.matches(':popover-open');
+        chip.setAttribute('aria-expanded', String(open));
+        if (!open) { cancel(entry); panel.remove(); }
+      });
+      function show() {
+        // Keep the popover inside X's dialog subtree when present, but outside SEL.textarea containers.
+        if (!panel.isConnected) mountHost(box).append(panel);
+        if (!panel.matches(':popover-open')) panel.showPopover();
+        chip.setAttribute('aria-expanded', 'true');
+      }
       async function run(action) {
         if (entry.busy) {
-          if (!panel.matches(':popover-open')) panel.showPopover();
+          show();
           status.textContent = XH.t('ai_error_busy');
           return;
         }
-        capture(); activeEntry = entry;
+        capture(); activeEntry = entry; entry.last = action; entry.regenerate.textContent = XH.t('ai_regenerate');
         const initial = box.innerText, route = location.href, parent = parentFor(box);
         results.replaceChildren(); remaining.textContent = "";
-        if (!panel.matches(':popover-open')) panel.showPopover();
+        show(); entry.sync();
         if (!state().settings.aiEnabled) {
           status.textContent = XH.t('ai_setup');
           results.append(button(XH.t('ai_cloud_login'), () => chrome.runtime.sendMessage({ type: 'xh-account-options' })),
@@ -138,27 +222,50 @@
         finally { entry.busy = false; }
       }
       entry.run = run;
+      // The button drafts a reply into an empty box; with text in the box it only opens the panel, so picking a rewrite
+      // costs no draft request.
+      entry.open = () => {
+        if (entry.busy || !box.innerText.trim() || !state().settings.aiEnabled) return run('reply');
+        capture(); activeEntry = entry; entry.last = 'reply';
+        results.replaceChildren(); remaining.textContent = ''; status.textContent = XH.t('ai_pick');
+        entry.regenerate.textContent = XH.t('ai_draft_reply');
+        show(); entry.sync(); rewrites.querySelector('button')?.focus();
+      };
       entries.set(box, entry); return entry;
+    }
+    function render(entry, s) {
+      close(entry);
+      entry.chip.textContent = XH.t('ai_draft');
+      entry.chip.title = XH.t('ai_draft_title'); entry.chip.setAttribute('aria-label', XH.t('ai_draft_title'));
+      entry.panel.setAttribute('aria-label', XH.t('ai_candidates'));
+      entry.closeButton.textContent = XH.t('ai_close'); entry.regenerate.textContent = XH.t('ai_regenerate');
+      const langs = s.aiCustomLanguage?.trim() ? XH.ai.LANGUAGES : XH.ai.LANGUAGES.filter(v => v !== 'custom');
+      const language = [picked.language, s.aiLanguage].find(v => langs.includes(v)) || 'same';
+      entry.tone = select(XH.ai.TONES, XH.ai.TONES.includes(picked.tone) ? picked.tone : s.aiTone, XH.t('ai_tone'), v => XH.t('ai_tone_' + v));
+      entry.language = select(langs, language, XH.t('ai_language'), XH.ai.languageLabel);
+      // A pick applies to every composer on this page.
+      for (const [key, el] of [['tone', entry.tone], ['language', entry.language]]) el.addEventListener('change', () => {
+        picked[key] = el.value;
+        for (const other of entries.values()) if (other[key] !== el && [...other[key].children].some(o => o.value === el.value)) other[key].value = el.value;
+      });
+      entry.selects.replaceChildren(entry.tone, entry.language);
+      entry.rewrites.setAttribute('aria-label', XH.t('ai_rewrite'));
+      entry.rewrites.replaceChildren(...XH.ai.ACTIONS.slice(1).map(action => {
+        const b = button(XH.t('ai_action_' + action), () => entry.run(action), 'xh-ai-rewrite'); b.dataset.action = action; return b;
+      }));
+      entry.sync();
     }
     function refresh() {
       const s = state()?.settings;
       for (const [box, entry] of entries) if (!box.isConnected || !showControls(s)) { entry.cleanup(); entries.delete(box); }
       if (!showControls(s)) return;
+      const defaults = JSON.stringify([s.aiTone, s.aiLanguage]);
+      if (picked.defaults !== defaults) { picked.defaults = defaults; picked.tone = picked.language = null; }
       for (const box of document.querySelectorAll(selectors.editor)) {
         const entry = entries.get(box) || mount(box);
         const signature = JSON.stringify([XH.lang, s.aiLanguage, s.aiTone, s.aiCustomLanguage, s.aiEnabled, s.aiConfigured]);
-        if (entry.signature === signature) continue;
-        entry.signature = signature;
-        close(entry); entry.bar.replaceChildren();
-        entry.panel.setAttribute('aria-label', XH.t('ai_candidates')); entry.closeButton.textContent = XH.t('ai_close');
-        entry.tone = select(XH.ai.TONES, s.aiTone, XH.t('ai_tone'), v => XH.t('ai_tone_' + v));
-        const langs = s.aiCustomLanguage?.trim() ? XH.ai.LANGUAGES : XH.ai.LANGUAGES.filter(v => v !== 'custom');
-        entry.language = select(langs, langs.includes(s.aiLanguage) ? s.aiLanguage : 'same', XH.t('ai_language'), XH.ai.languageLabel);
-        entry.bar.append(button(XH.t('ai_draft'), () => entry.run('reply'), 'xh-ai-draft'), entry.tone, entry.language);
-        const actions = select(XH.ai.ACTIONS.slice(1), 'polish', XH.t('ai_rewrite'), v => XH.t('ai_action_' + v));
-        const rewrite = button(XH.t('ai_rewrite'), () => entry.run(actions.value), 'xh-ai-rewrite');
-        entry.rewrite = rewrite; rewrite.hidden = !box.innerText.trim();
-        entry.bar.append(actions, rewrite);
+        if (entry.signature !== signature) { entry.signature = signature; render(entry, s); }
+        place(entry, showButton(s));
       }
     }
     document.addEventListener('click', e => {
@@ -181,7 +288,7 @@
       if (e.key === 'Escape' && activeEntry?.panel.matches(':popover-open')) { e.stopImmediatePropagation(); close(activeEntry); activeEntry.box.focus(); }
       if (!e.altKey || e.code !== 'KeyG' || !showControls(state()?.settings)) return;
       refresh();
-      const focused = [...entries.values()].find(entry => entry.box.contains(document.activeElement) || entry.bar.contains(document.activeElement));
+      const focused = [...entries.values()].find(entry => [entry.box, entry.chip, entry.panel].some(el => el.contains(document.activeElement)));
       const visible = [...entries.values()].filter(entry => entry.box.getClientRects().length);
       const entry = focused || (visible.length === 1 ? visible[0] : null);
       if (entry) { e.preventDefault(); e.stopPropagation(); entry.run('reply'); }
