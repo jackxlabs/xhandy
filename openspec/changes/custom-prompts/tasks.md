@@ -19,5 +19,5 @@
 
 ## 5. Docs and check
 - [x] 5.1 README (feature list, Chinese section, Privacy), PRIVACY.md.
-- [ ] 5.2 (eval run 2026-11-26: 0 format failures, 0 wrong language, generic openers 2/90; blind read by Jack pending) Run `scripts/prompt-eval.mjs` on the 30 real posts with a sample About me and the default Avoid list; side-by-side report against the task-fix run; meets the pass mark in design.md (blind read by Jack is the named manual check).
+- [x] 5.2 (eval run 2026-11-26: 0 format failures, 0 wrong language, generic openers 2/90. Blind read 2026-11-26: Jack found A and B about the same and accepted the new prompt, since users can edit it themselves) Run `scripts/prompt-eval.mjs` on the 30 real posts with a sample About me and the default Avoid list; side-by-side report against the task-fix run; meets the pass mark in design.md (blind read by Jack is the named manual check).
 - [x] 5.3 `npm test`, `CHROMIUM=/usr/bin/chromium npm run e2e`, cross-review.
