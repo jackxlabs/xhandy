@@ -84,6 +84,10 @@ writeFileSync(aiPath, readFileSync(aiPath, "utf8").replace("const CLOUD_ORIGIN =
 const testManifest = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8"));
 testManifest.externally_connectable.matches = ["http://127.0.0.1/*"];
 testManifest.host_permissions = [...(testManifest.host_permissions || []), "http://127.0.0.1/*"];
+// The test copy's content scripts also get test/fixtures/clipboard-shim.js (see there), so the e2e can make the Clipboard
+// API reject or be missing where Xhandy's content script runs.
+cpSync(join(root, "test/fixtures/clipboard-shim.js"), join(extRoot, "e2e-clipboard-shim.js"));
+testManifest.content_scripts.find((c) => c.js.includes("src/lib/ai-composer.js")).js.unshift("e2e-clipboard-shim.js");
 writeFileSync(join(extRoot, "manifest.json"), JSON.stringify(testManifest, null, 2));
 
 const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), "xh-")), {

@@ -2,6 +2,8 @@
   const XH = globalThis.XH;
   // Walking up from an editor never goes past these when looking for its composer's toolbar.
   const BOUNDARY = 'body, main, [role="main"], [role="dialog"], [data-testid="primaryColumn"]';
+  // Space between the button and X's send button, in the toolbar (content.css .xh-ai-tool) and in a row of its own.
+  const TOOL_GAP = 8;
   // postOf(el) is the post an element is in, findPosts() every post on the page (XH.posts.of / XH.posts.find: they
   // work without X's data-testid="tweet" mark).
   XH.createAiComposer = function ({ selectors, state, context, checkDup, postOf, findPosts }) {
@@ -77,7 +79,23 @@
       const leaf = leafOf(range.startContainer);
       return !!leaf && leaf.tagName === 'SPAN' && leaf === leafOf(range.endContainer);
     }
-    function pasteKeys() { return /Mac|iPhone|iPad/.test(navigator.userAgentData?.platform || navigator.platform || '') ? '⌘V' : 'Ctrl+V'; }
+    function mac() { return /Mac|iPhone|iPad/.test(navigator.userAgentData?.platform || navigator.platform || ''); }
+    function pasteKeys() { return mac() ? '⌘V' : 'Ctrl+V'; }
+    function copyKeys() { return mac() ? '⌘C' : 'Ctrl+C'; }
+    // The copy that predates the Clipboard API, for when that is missing or refused on the page: a hidden field of our
+    // own in the panel, selected and copied during the user's click. It needs no permission and never touches X's editor.
+    function legacyCopy(panel, text) {
+      const field = document.createElement('textarea');
+      field.className = 'xh-ai-copy'; field.value = text; field.readOnly = true; field.tabIndex = -1; field.setAttribute('aria-hidden', 'true');
+      field.addEventListener('copy', e => e.stopPropagation()); // the copy event is ours, not X's
+      panel.append(field);
+      try {
+        field.focus({ preventScroll: true }); field.select();
+        // Only ever copy our field: if it is not in the page or did not take focus, the selection is still the editor's text.
+        if (!field.isConnected || document.activeElement !== field || field.selectionEnd - field.selectionStart !== text.length) return false;
+        return document.execCommand('copy');
+      } catch { return false; } finally { field.remove(); }
+    }
     function mountHost(box) { const outer = outerOf(box); return outer.parentElement || box.parentElement; }
     function sideBySide(el) {
       const cs = getComputedStyle(el);
@@ -108,6 +126,17 @@
       }
       return null;
     }
+    // X's send button of this composer, when it is on screen.
+    function sendNear(box) {
+      if (!selectors.send) return null;
+      for (let c = box.parentElement; c && c !== document.body; c = c.parentElement) {
+        if ([...c.querySelectorAll(selectors.editor)].some(e => e !== box)) return null;
+        const send = [...c.querySelectorAll(selectors.send)].find(b => !box.contains(b) && b.getClientRects().length);
+        if (send) return send;
+        if (c.matches(BOUNDARY)) return null;
+      }
+      return null;
+    }
     // The element to put a row of our own after, so it sits below the editor and never beside it or the avatar.
     function lineBelow(box) {
       let a = outerOf(box);
@@ -130,10 +159,13 @@
       const below = lineBelow(box);
       if (row.parentElement !== below.parentElement || row.previousElementSibling !== below) below.after(row);
       if (chip.parentElement !== row) row.append(chip);
-      // Line the button up with the editor rather than with the avatar beside it.
-      const r = box.getBoundingClientRect(), a = below.getBoundingClientRect();
-      const pad = Math.max(0, Math.round(getComputedStyle(row).direction === 'rtl' ? a.right - r.right : r.left - a.left)) + 'px';
-      if (row.style.paddingInlineStart !== pad) row.style.paddingInlineStart = pad;
+      // The row puts the button at its end (right in LTR). Where X's send button is on screen, the button ends just before
+      // it, where the toolbar slot next to it will be: opening the box then moves the button only down.
+      const send = sendNear(box), s = send?.getBoundingClientRect(), a = row.getBoundingClientRect();
+      const rtl = getComputedStyle(row).direction === 'rtl';
+      const room = Math.max(0, a.width - chip.getBoundingClientRect().width);
+      const pad = Math.round(s ? Math.min(room, Math.max(0, rtl ? s.right + TOOL_GAP - a.left : a.right - s.left + TOOL_GAP)) : 0) + 'px';
+      if (row.style.paddingInlineEnd !== pad) row.style.paddingInlineEnd = pad;
     }
     function mount(box) {
       const chip = button('', () => entry.open(), 'xh-ai-draft');
@@ -145,7 +177,7 @@
       const status = document.createElement('p'); status.setAttribute('role', 'status');
       const results = div('xh-ai-results');
       const remaining = document.createElement('p'); remaining.className = 'xh-ai-remaining';
-      const entry = { box, chip, row, panel, selects, rewrites, status, results, remaining, last: 'reply', generation: 0, range: null, busy: false, signature: '',
+      const entry = { box, chip, row, panel, selects, rewrites, status, results, remaining, last: 'reply', generation: 0, picks: 0, range: null, busy: false, signature: '',
         replyContext: box.closest(selectors.dialog) && contextRoute === location.href && Date.now() - selectedAt < 5000 ? selectedContext : null, contextRoute };
       if (entry.replyContext) selectedContext = null;
       const capture = () => {
@@ -238,26 +270,67 @@
           }
           status.textContent = XH.t('ai_choose');
           if (response.usage) remaining.textContent = XH.t('ai_remaining', { n: Math.max(0, response.usage.limit - response.usage.used) });
-          for (const text of response.candidates) {
-            const candidate = button(`${text}\n${XH.t('ai_count', { n: XH.ai.count(text) })}`, () => {
+          // What became of a pick is said right under the picked draft, where the user clicked, and that draft is marked.
+          // If X re-rendered its composer around the panel during the pick, the panel is put back: the result is never lost.
+          const tell = (candidate, message, field) => {
+            show();
+            results.querySelector('.xh-ai-note')?.remove();
+            for (const c of results.querySelectorAll('.xh-ai-candidate')) if (c === candidate) c.setAttribute('aria-current', 'true'); else c.removeAttribute('aria-current');
+            const note = div('xh-ai-note'), line = document.createElement('p');
+            note.setAttribute('role', 'alert'); line.textContent = message; note.append(line);
+            if (field) note.append(field);
+            candidate.after(note);
+          };
+          // Neither copy worked: the draft is shown selected in a read-only field for the user's own Ctrl+C.
+          const byHand = (candidate, text, error) => {
+            const field = document.createElement('textarea');
+            field.readOnly = true; field.value = text; field.rows = Math.min(6, text.split('\n').length + 1);
+            field.setAttribute('aria-label', XH.t('ai_picked_text'));
+            const keys = { copy: copyKeys(), paste: pasteKeys() };
+            tell(candidate, error ? XH.t('ai_pick_error', { ...keys, error }) : XH.t('ai_copy_manual', keys), field);
+            entry.pasteWait = true;
+            field.focus(); field.select();
+          };
+          const pick = (candidate, text) => {
+            // Still this pick of these drafts (another pick, a new request or a closed composer ends it).
+            const n = ++entry.picks, live = () => n === entry.picks && candidate.parentElement === results && box.isConnected;
+            let range = null;
+            const fail = error => { if (live()) byHand(candidate, text, error?.name || String(error)); };
+            try {
               if (!box.isConnected || box.innerText !== initial || location.href !== route || JSON.stringify(parentFor(box)) !== JSON.stringify(parent) || !state().settings.aiEnabled) {
                 status.textContent = XH.t('ai_stale'); results.replaceChildren(); return;
               }
               box.focus();
-              const selection = window.getSelection(), range = target(box, action, entry.range);
+              const selection = window.getSelection();
+              range = target(box, action, entry.range);
               selection.removeAllRanges(); selection.addRange(range);
               // X's editor must observe a native edit; never assign its DOM or fake an input or paste event.
               if (nativeSafe(box, range, text)) {
-                if (!document.execCommand('insertText', false, text)) { status.textContent = XH.t('ai_insert_failed'); return; }
+                if (!document.execCommand('insertText', false, text)) { byHand(candidate, text); return; }
                 checkDup(box.innerText); close(entry); return;
               }
               // Draft.js cannot follow this native edit (see nativeSafe), so the user pastes: Draft takes a real paste
-              // into its own state. The text to replace stays selected.
-              navigator.clipboard.writeText(text).then(() => {
-                if (!panel.matches(':popover-open')) return;
-                entry.pasteWait = true; status.textContent = XH.t('ai_paste', { keys: pasteKeys() });
-              }, () => { status.textContent = XH.t('ai_insert_failed'); });
-            }, 'xh-ai-candidate');
+              // into its own state. The text to replace stays selected and the caret stays in the editor.
+              const copied = () => { if (live()) { entry.pasteWait = true; tell(candidate, XH.t('ai_copied', { keys: pasteKeys() })); } };
+              const legacy = () => {
+                if (!live()) return;
+                show(); // the field goes in the panel, which must be in the page
+                const ok = legacyCopy(panel, text);
+                box.focus({ preventScroll: true });
+                const back = window.getSelection();
+                back.removeAllRanges(); back.addRange(box.contains(range.commonAncestorContainer) ? range : target(box, action, null));
+                if (ok) copied(); else byHand(candidate, text);
+              };
+              // Called right in the user's click (nothing awaited before it), while the page has focus and the click's
+              // activation. The Clipboard API can be missing, or refused by the page or the browser: then the legacy copy.
+              let writing = null;
+              try { writing = navigator.clipboard?.writeText?.(text) || null; } catch { writing = null; }
+              if (!writing) { legacy(); return; }
+              writing.then(copied, legacy).catch(fail);
+            } catch (error) { fail(error); }
+          };
+          for (const text of response.candidates) {
+            const candidate = button(`${text}\n${XH.t('ai_count', { n: XH.ai.count(text) })}`, () => pick(candidate, text), 'xh-ai-candidate');
             results.append(candidate);
           }
           results.querySelector('button')?.focus();

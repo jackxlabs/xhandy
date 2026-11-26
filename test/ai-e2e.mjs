@@ -30,7 +30,7 @@ export async function aiE2e(ctx, extId, step, layout) {
   const geometry = (p, scope) => p.evaluate(scope => {
     const root = document.querySelector(scope), chip = root.querySelector('.xh-ai-draft');
     const rect = el => el ? el.getBoundingClientRect().toJSON() : null;
-    return { box: rect(root.querySelector('[contenteditable="true"]')), avatar: rect(root.querySelector('.cmp-av')), chip: rect(chip),
+    return { box: rect(root.querySelector('[contenteditable="true"]')), avatar: rect(root.querySelector('.cmp-av')), chip: rect(chip), send: rect(root.querySelector('[data-testid^="tweetButton"]')),
       toolbar: !!chip?.closest('.cmp-tools'), afterIcons: !!chip?.previousElementSibling?.matches('nav'), inTextarea: !!chip?.closest('[data-testid^="tweetTextarea_"]') };
   }, scope);
   // The button mounts without changing the editor's width, and sits below the editor and the avatar, never beside them.
@@ -144,13 +144,24 @@ export async function aiE2e(ctx, extId, step, layout) {
           await sp.waitForSelector('#inline-reply .xh-ai-draft');
           const collapsed = await mountsBesideNothing(sp, '#inline-reply');
           assert.equal(collapsed.toolbar, false);
-          assert.ok(Math.abs(collapsed.chip.left - collapsed.box.left) <= 2, 'lined up with the editor, not the avatar');
+          // At the end of its own row, ending just before where Reply is (8px gap), the place it takes in the toolbar.
+          const beforeReply = g => Math.abs(g.chip.right - (g.send.left - 8)) <= 3;
+          assert.ok(beforeReply(collapsed), `collapsed: ends just before Reply (${collapsed.chip.right} vs Reply at ${collapsed.send.left})`);
           const shot = async name => { if (process.env.SHOTS) await sp.screenshot({ path: `${process.env.SHOTS}/ai-inline-${layout}-${name}.png`, clip: { x: 340, y: 0, width: 600, height: 420 } }); };
           await shot('collapsed-light');
+          // Right to left the button is at the inline end too: on the left, just after Reply.
+          await sp.evaluate(() => { document.documentElement.dir = 'rtl'; });
+          const rtl = await mountsBesideNothing(sp, '#inline-reply');
+          assert.ok(Math.abs(rtl.chip.left - (rtl.send.right + 8)) <= 3, `rtl: starts just after Reply (${rtl.chip.left} vs Reply at ${rtl.send.right})`);
+          await shot('collapsed-rtl');
+          await sp.evaluate(() => { document.documentElement.dir = ''; });
+          assert.ok(beforeReply(await mountsBesideNothing(sp, '#inline-reply')), 'back to left to right');
           await sp.focus(editor);
           await sp.waitForSelector('#inline-reply .cmp-tools .xh-ai-draft');
           const open = await mountsBesideNothing(sp, '#inline-reply');
           assert.deepEqual([open.toolbar, open.afterIcons], [true, true]);
+          assert.ok(beforeReply(open), `toolbar: next to Reply (${open.chip.right} vs Reply at ${open.send.left})`);
+          assert.ok(Math.abs(open.chip.left - collapsed.chip.left) <= 3, `opening the box moves the button only down (left ${collapsed.chip.left} -> ${open.chip.left})`);
           await shot('toolbar-light');
           await sp.click('#inline-reply .xh-ai-draft'); await sp.waitForSelector('.xh-ai-candidate');
           const payload = JSON.parse(lastBody.messages[1].content);
@@ -200,10 +211,23 @@ export async function aiE2e(ctx, extId, step, layout) {
           loaded = true;
         };
         const clear = async () => { await fresh(); await dp.click(box); };
-        const pickAndPaste = async (n, before = '') => {
+        // What the user sees after a pick: the picked draft marked, the result right under it and in view, and the
+        // exact draft on the clipboard (recorded by test/fixtures/clipboard-shim.js).
+        const picked = () => dp.evaluate(() => {
+          const all = [...document.querySelectorAll('.xh-ai-candidate')], marked = all.filter(c => c.getAttribute('aria-current') === 'true');
+          const note = document.querySelector('.xh-ai-note'), r = note?.getBoundingClientRect(), p = document.querySelector('.xh-ai-panel').getBoundingClientRect();
+          const hit = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return { marked: marked.map(c => all.indexOf(c)), under: !!note && marked[0]?.nextElementSibling === note, seen: !!hit && note.contains(hit) && r.top >= p.top && r.bottom <= p.bottom,
+            text: note?.querySelector('p').textContent, copied: document.documentElement.dataset.e2eCopied ?? null };
+        });
+        // mode: what test/fixtures/clipboard-shim.js does to the Clipboard API for this pick.
+        const pickAndPaste = async (n, before = '', mode = '') => {
+          await dp.evaluate(m => { document.documentElement.dataset.e2eClipboard = m; delete document.documentElement.dataset.e2eCopied; }, mode);
           await dp.locator('.xh-ai-candidate').nth(n).click();
-          await dp.waitForFunction(() => /Draft copied/.test(document.querySelector('.xh-ai-panel [role="status"]')?.textContent));
+          await dp.waitForFunction(() => document.querySelector('.xh-ai-note'));
+          assert.deepEqual(await picked(), { marked: [n], under: true, seen: true, text: 'Copied. Press Ctrl+V in the reply box to paste it, then review and send it yourself.', copied: candidates[n] }, `pick (${mode || 'Clipboard API'})`);
           assert.equal((await draft()).text, before, 'the editor is unchanged until the user pastes');
+          if (process.env.SHOTS) await dp.screenshot({ path: `${process.env.SHOTS}/ai-draft-${layout}-picked-${mode || 'api'}.png` });
           await dp.keyboard.press('Control+v');
         };
         try {
@@ -249,6 +273,46 @@ export async function aiE2e(ctx, extId, step, layout) {
           await dp.keyboard.press('Alt+KeyG'); await dp.waitForSelector('.xh-ai-candidate');
           await pickAndPaste(0);
           await holds(candidates[0], 'Alt+G then a pick');
+          // The Clipboard API refused (as a page or the browser can) or missing: the older copy does it, the caret is back
+          // in the editor with the text to replace selected, and the user's paste puts the draft in.
+          for (const mode of ['reject', 'missing']) {
+            await fresh(); await dp.click('#inline-reply .xh-ai-draft'); await dp.waitForSelector('.xh-ai-candidate');
+            await pickAndPaste(2, '', mode);
+            await holds(candidates[2], `clipboard ${mode}: legacy copy, then the user's paste`);
+            await clear(); await dp.keyboard.type('line one'); await dp.keyboard.press('Enter'); await dp.keyboard.type('line two');
+            await dp.click('#inline-reply .xh-ai-draft'); await dp.click('.xh-ai-rewrite[data-action="shorten"]'); await dp.waitForSelector('.xh-ai-candidate');
+            await pickAndPaste(1, 'line one\nline two', mode);
+            await holds(candidates[1], `clipboard ${mode}: a rewrite across lines is replaced once`);
+          }
+          // X re-renders its composer when the box gets focus; if that takes the panel out of the page, the pick's result
+          // still shows: the panel is put back, with the note under the picked draft.
+          // With the Clipboard API refused too, the older copy still copies the draft, never the editor's selected text.
+          const dropPanel = () => dp.evaluate(() => document.addEventListener('focusin', e => { if (e.target.closest('[data-testid="tweetTextarea_0"]')) document.querySelector('.xh-ai-panel')?.remove(); }, { once: true, capture: true }));
+          for (const mode of ['', 'reject']) {
+            await fresh(); await dp.click('#inline-reply .xh-ai-draft'); await dp.waitForSelector('.xh-ai-candidate');
+            await dropPanel(); await pickAndPaste(0, '', mode);
+            await holds(candidates[0], `panel taken out by a re-render (${mode || 'Clipboard API'}): shown again, then the paste`);
+          }
+          await clear(); await dp.keyboard.type('line one'); await dp.keyboard.press('Enter'); await dp.keyboard.type('line two');
+          await dp.click('#inline-reply .xh-ai-draft'); await dp.click('.xh-ai-rewrite[data-action="shorten"]'); await dp.waitForSelector('.xh-ai-candidate');
+          await dp.evaluate(() => document.querySelector('[data-testid="tweetTextarea_0"]').blur());
+          await dropPanel(); await pickAndPaste(2, 'line one\nline two', 'reject');
+          await holds(candidates[2], 'panel taken out during a rewrite: the draft is copied, not the old text');
+          // Neither copy works: the draft is shown selected in a read-only field for the user's own Ctrl+C.
+          await fresh(); await dp.click('#inline-reply .xh-ai-draft'); await dp.waitForSelector('.xh-ai-candidate');
+          await dp.evaluate(() => { document.documentElement.dataset.e2eClipboard = 'reject nocopy'; delete document.documentElement.dataset.e2eCopied; });
+          await dp.locator('.xh-ai-candidate').nth(1).click();
+          await dp.waitForSelector('.xh-ai-note textarea');
+          const manual = await picked();
+          assert.deepEqual({ ...manual, copied: manual.copied }, { marked: [1], under: true, seen: true,
+            text: 'Couldn\'t copy it for you. The draft is selected below: press Ctrl+C, then Ctrl+V in the reply box.', copied: null });
+          assert.deepEqual(await dp.evaluate(() => { const f = document.querySelector('.xh-ai-note textarea');
+            return { value: f.value, readOnly: f.readOnly, focused: document.activeElement === f, selected: f.value.slice(f.selectionStart, f.selectionEnd), label: f.getAttribute('aria-label') }; }),
+          { value: candidates[1], readOnly: true, focused: true, selected: candidates[1], label: 'Chosen draft' });
+          assert.equal((await draft()).text, '', 'nothing put in for the user');
+          if (process.env.SHOTS) await dp.screenshot({ path: `${process.env.SHOTS}/ai-draft-${layout}-picked-manual.png` });
+          await dp.keyboard.press('Control+c'); await dp.keyboard.press('Escape'); await dp.keyboard.press('Control+v');
+          await holds(candidates[1], 'copied and pasted by the user');
           assert.deepEqual(errors, [], 'X\'s editor (React) never throws');
           assert.deepEqual(await dp.evaluate(() => [window.aiUntrustedClicks, window.aiSends]), [0, 0], 'never clicks or sends');
         } finally { await dp.close(); }

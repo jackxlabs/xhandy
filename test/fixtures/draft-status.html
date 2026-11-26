@@ -18,6 +18,7 @@
       .cmp-row { display: flex; align-items: flex-start; column-gap: 12px; }
       .cmp-av { flex: none; }
       .cmp-edit { flex: 1 1 auto; min-width: 0; padding-top: 8px; }
+      .cmp-row > .cmp-send { flex: none; }
       .cmp-tools { display: flex; align-items: center; justify-content: space-between; margin-left: 52px; padding-top: 8px; }
       .cmp-icons [role="tablist"] { display: flex; }
       .cmp-icons button { width: 34px; height: 34px; margin: 0; border: 0; border-radius: 50%; background: none; color: #1d9bf0; font-size: 13px; }
@@ -63,24 +64,29 @@
       window.E2E_DRAFT = { state: null, renders: 0 };
       function Composer() {
         const [editorState, setEditorState] = React.useState(() => EditorState.createEmpty());
+        // Like X's inline reply box: collapsed, Reply sits in the avatar and editor row; once the editor has had focus,
+        // X shows the toolbar row below and Reply moves there.
+        const [open, setOpen] = React.useState(false);
         window.E2E_DRAFT.state = editorState;
         window.E2E_DRAFT.renders++;
         const hasText = editorState.getCurrentContent().hasText();
+        // Like X: Reply stays disabled until the editor state has text.
+        const send = h("div", { className: "cmp-send" },
+          h("button", { type: "button", "data-testid": "tweetButtonInline", disabled: !hasText, "aria-disabled": String(!hasText) }, "Reply"));
         return h(React.Fragment, null,
           h("div", { className: "cmp-row" },
             h("div", { className: "cmp-av" }, h("span", { className: "av" }, "M")),
             h("div", { "data-testid": "tweetTextarea_0_label", className: "cmp-edit" },
               h("div", { "data-testid": "tweetTextarea_0RichTextInputContainer" },
-                h(Editor, { editorState, onChange: setEditorState, placeholder: "Post your reply", webDriverTestID: "tweetTextarea_0", spellCheck: true })))),
-          h("div", { "data-testid": "toolBar", className: "cmp-tools" },
+                h(Editor, { editorState, onChange: setEditorState, onFocus: () => setOpen(true), placeholder: "Post your reply", webDriverTestID: "tweetTextarea_0", spellCheck: true }))),
+            !open && send),
+          open && h("div", { "data-testid": "toolBar", className: "cmp-tools" },
             h("nav", { role: "navigation", className: "cmp-icons" },
               h("div", { role: "tablist" },
                 h("div", { role: "presentation" }, h("button", { type: "button", "aria-label": "Add photos or video" }, "IMG"),
                   h("input", { "data-testid": "fileInput", type: "file", tabIndex: -1 })),
                 h("div", { role: "presentation" }, h("button", { type: "button", "aria-label": "Add emoji" }, ":)")))),
-            h("div", { className: "cmp-send" },
-              // Like X: Reply stays disabled until the editor state has text.
-              h("button", { type: "button", "data-testid": "tweetButtonInline", disabled: !hasText, "aria-disabled": String(!hasText) }, "Reply"))));
+            send));
       }
       ReactDOM.createRoot(document.getElementById("inline-reply")).render(h(Composer));
     </script>
