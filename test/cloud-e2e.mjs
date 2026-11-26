@@ -26,6 +26,7 @@ export async function cloudFixture() {
       else if (req.method === 'DELETE' && req.url === '/api/v1/extension-sessions/fixture-session') { res.writeHead(204); res.end(); return; }
       else if (req.url === '/api/v1/ai/x-draft') {
         if (fixture.quota) { data = { error: { code: 'AI_QUOTA_EXCEEDED' } }; status = 429; }
+        else if (JSON.parse(raw).mode === 'about') data = { about: 'Cloud brief: builds solar monitoring tools, writes plain notes.', usage: { used: 2, limit: 30, resetsAt } };
         else data = { candidates: ['Cloud draft one.', 'Cloud draft two.', 'Cloud draft three.'], usage: { used: 1, limit: 30, resetsAt } };
       } else { data = { error: { code: 'NOT_FOUND' } }; status = 404; }
       res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data));
@@ -94,6 +95,32 @@ export async function cloudE2e(ctx, extId, step, fixture, layout) {
         await page.locator('.xh-ai-candidate').first().click();
         assert.equal(await page.locator(editor).innerText(), 'Cloud draft one.');
         assert.deepEqual(await page.evaluate(() => [window.cloudClicks, window.cloudSends]), [0, 0]);
+      });
+      await step('cloud Draft About me: button on your own profile, one request only after the press, nothing saved before Save', async () => {
+        const aboutOf = () => options.evaluate(async () => (await chrome.storage.local.get('xh:settings'))['xh:settings'].aiAbout || '');
+        await options.evaluate(() => XH.store.update(['settings'], s => { s.settings.aiAbout = ''; }));
+        const drafts = () => fixture.requests.filter(r => r.path.endsWith('/x-draft'));
+        const pp = await ctx.newPage();
+        try {
+          await pp.goto('https://x.com/me_test'); await pp.waitForSelector('button.xh-about-btn');
+          const before = drafts().length;
+          await pp.waitForTimeout(400);
+          assert.equal(drafts().length, before, 'nothing sent before the press');
+          await pp.click('button.xh-about-btn'); await pp.waitForSelector('textarea.xh-about-text');
+          assert.equal(drafts().length, before + 1, 'one request');
+          const request = drafts().at(-1);
+          assert.equal(request.method, 'POST'); assert.equal(request.authorization, 'Bearer cloud-fixture-token');
+          assert.deepEqual(request.body, { mode: 'about', profile: {
+            bio: 'Building small solar monitoring tools. Notes on batteries and inverters.',
+            posts: ['Wired the inverter logs into the dashboard tonight. Noon surplus is bigger than I guessed.', '周末把电池的充放电曲线画出来了，晚上八点的缺口最明显。'],
+            language: 'English' } }, 'the bio and own posts only, no prefs or examples');
+          assert.equal(await pp.inputValue('textarea.xh-about-text'), 'Cloud brief: builds solar monitoring tools, writes plain notes.');
+          assert.equal(await aboutOf(), '', 'nothing saved before Save');
+          await pp.click('.xh-about button:text("Save to About me")');
+          await pp.waitForFunction(() => document.querySelector('.xh-about-status')?.textContent.startsWith('Saved.'));
+          assert.equal(await aboutOf(), 'Cloud brief: builds solar monitoring tools, writes plain notes.');
+          await options.evaluate(() => XH.store.update(['settings'], s => { s.settings.aiAbout = ''; }));
+        } finally { await pp.close(); }
       });
       await step('cloud quota error shows reset date and upgrade link without changing draft', async () => {
         fixture.quota = true;

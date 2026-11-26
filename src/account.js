@@ -58,14 +58,14 @@
     const timer = setTimeout(() => controller.abort(), 30000);
     try {
       const account = await authorized();
-      const test = message.type === 'xh-ai-test';
+      const test = message.type === 'xh-ai-test', about = message.type === 'xh-ai-about';
       let samples = [];
-      if (!test && settings.aiExamples !== false) {
+      if (!test && !about && settings.aiExamples !== false) {
         const h = await chrome.storage.local.get(['xh:sent', 'xh:mine']);
         samples = ai.examples(h['xh:sent'], h['xh:mine']);
       }
       const result = await request(test ? 'usage' : 'ai/x-draft', account, controller,
-        test ? undefined : ai.cloudBody(message.input, samples, ai.prefs(settings)), test ? 'GET' : 'POST');
+        test ? undefined : about ? ai.cloudAboutBody(message.input) : ai.cloudBody(message.input, samples, ai.prefs(settings)), test ? 'GET' : 'POST');
       if (result.error === 'quota' && !result.resetsAt) {
         const quota = await readUsage(account, controller);
         if (quota.error === 'login') return quota;
@@ -73,6 +73,11 @@
         result.resetsAt = result.usage?.resetsAt || null;
       }
       if (result.error) return result;
+      if (about) {
+        const text = ai.cloudAbout(result.data);
+        if (text.includes(account.token)) throw new Error('format');
+        return { about: text, usage: ai.usage(result.data) };
+      }
       const candidates = test ? [] : ai.cloudCandidates(result.data);
       if (candidates.some(s => s.includes(account.token))) throw new Error('format');
       return { candidates, usage: ai.usage(result.data) };

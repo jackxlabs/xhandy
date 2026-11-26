@@ -217,6 +217,15 @@
       samples: samples.slice(0, 5).map(s => clip(s, 300)), n: 3,
       ...(custom ? { prefs: { about: p.about || '', avoid: p.avoid, extra: p.extra || '' } } : {}) };
   }
+  // Xhandy Cloud's About me request: the same profile aboutInput reads, so the server gets the bio and at most 20 posts,
+  // 4000 characters in all. The server uses the same system prompt as aboutPrompt.
+  function cloudAboutBody(raw) { return { mode: 'about', profile: aboutInput(raw) }; }
+  // The server already cut the brief to 600; it is read again here so a bad answer can't fill the box with more.
+  function cloudAbout(data) {
+    const text = typeof data?.about === 'string' ? data.about.trim() : '';
+    if (!text || text.length > 20000) fail('format');
+    return clip(text, PREF_LIMITS.about);
+  }
   function usage(data) {
     // Server shapes: POST x-draft returns { usage }, GET /usage returns { meters: [...] }.
     const u = data?.usage || data?.meters?.find?.(m => m?.meter === 'ai_draft') || data;
@@ -241,5 +250,5 @@
     // shortcut: approximate X weights; full URL/emoji normalization needs twitter-text if exact limits become a product requirement.
     return [...text.normalize('NFC')].reduce((n, c) => { const p = c.codePointAt(0); return n + (p <= 0x10ff || (p >= 0x2000 && p <= 0x200d) || (p >= 0x2010 && p <= 0x201f) || (p >= 0x2032 && p <= 0x2037) ? 1 : 2); }, 0);
   }
-  XH.ai = { CLOUD_ORIGIN, CLOUD_PERMISSION, AVOID, PREF_LIMITS, ABOUT_LANGUAGES, prefs, aboutInput, aboutPrompt, aboutResponse, clip, cloudBody, cloudError, cloudCandidates, cloudUrl, usage, PRESETS, LANGUAGES, languageLabel, TONES, ACTIONS, config, input, examples, postLanguage, prompt, request, response, count };
+  XH.ai = { CLOUD_ORIGIN, CLOUD_PERMISSION, AVOID, PREF_LIMITS, ABOUT_LANGUAGES, prefs, aboutInput, aboutPrompt, aboutResponse, clip, cloudBody, cloudAboutBody, cloudAbout, cloudError, cloudCandidates, cloudUrl, usage, PRESETS, LANGUAGES, languageLabel, TONES, ACTIONS, config, input, examples, postLanguage, prompt, request, response, count };
 })();

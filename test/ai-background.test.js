@@ -141,7 +141,7 @@ test('worker reads preferences from settings and puts them in the system prompt 
   const plain = worker(); await plain.send();
   assert.match(JSON.parse(plain.requested[0].init.body).messages[0].content, /Great post/, 'default Avoid list');
 });
-test('xh-ai-about: only from X pages, one brief clipped to 600, page text in the user message, not on Xhandy Cloud', async () => {
+test('xh-ai-about: only from X pages, one brief clipped to 600, page text in the user message; Xhandy Cloud goes to the account', async () => {
   const input = { bio: 'Builds solar farms.', posts: ['Noon surplus again today.'], language: 'English' };
   const msg = { type: 'xh-ai-about', input };
   const w = worker({ fetcher: async () => answer('b'.repeat(900)) });
@@ -152,8 +152,7 @@ test('xh-ai-about: only from X pages, one brief clipped to 600, page text in the
   assert.equal((await w.send(msg, { id: 'extension', url: 'chrome-extension://extension/src/options/options.html' })).error, 'sender');
   assert.equal((await w.send({ type: 'xh-ai-about', input: { bio: '', posts: [], language: 'English' } })).error, 'input');
   assert.equal(w.requested.length, 1);
-  const cloud = worker({ provider: 'cloud', base: '' });
-  assert.equal((await cloud.send(msg)).error, 'about_cloud'); assert.equal(cloud.requested.length, 0);
+  // Xhandy Cloud About me is covered in test/account.test.js, whose harness has an account.
   const off = worker({ enabled: false }); assert.equal((await off.send(msg)).error, 'disabled'); assert.equal(off.requested.length, 0);
   const echo = worker({ fetcher: async () => answer('my key is unit-secret') });
   const leaked = await echo.send(msg); assert.equal(leaked.error, 'format'); assert.ok(!JSON.stringify(leaked).includes('unit-secret'));

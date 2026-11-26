@@ -121,6 +121,31 @@ test('cloud rejects oversized, malformed or secret-echoing responses', async () 
   }
 });
 
+test('cloud About me: only from X pages, sends the profile alone, returns the brief with usage; bad or secret-echoing answers are format', async () => {
+  const profile = { bio: 'Builds solar farms.', posts: ['Noon surplus again today.'], language: 'English' };
+  const msg = { type: 'xh-ai-about', input: profile };
+  const w = worker({ fetcher: async () => json({ about: ' ' + 'b'.repeat(900), usage }) }); await w.login();
+  Object.assign(w.data['xh:settings'], { aiExamples: true, aiAbout: 'Solar installer.', aiExtra: 'Short.' });
+  w.data['xh:sent'] = [{ kind: 'reply', to: 'a', text: 'An old reply', t: Date.now() }];
+  assert.equal((await w.send(msg)).error, 'sender', 'not from the options page'); assert.equal(w.requests.length, 0);
+  const r = plain(await w.send(msg, true));
+  assert.deepEqual(r, { about: 'b'.repeat(600), usage });
+  assert.equal(w.requests.length, 1);
+  const req = w.requests[0];
+  assert.equal(req.url, 'https://xhandy.app/api/v1/ai/x-draft'); assert.equal(req.init.method, 'POST');
+  assert.equal(req.init.headers.Authorization, 'Bearer fixture-secret');
+  assert.equal(req.init.credentials, 'omit'); assert.equal(req.init.redirect, 'error');
+  assert.deepEqual(JSON.parse(req.init.body), { mode: 'about', profile });
+  assert.equal((await w.send({ type: 'xh-ai-about', input: { bio: '', posts: [], language: 'English' } }, true)).error, 'input');
+  assert.equal(w.requests.length, 1);
+  for (const response of [json({ about: 'my token is fixture-secret', usage }), json({ about: '' }), json({ candidates: ['A', 'B', 'C'], usage })]) {
+    const bad = worker({ fetcher: () => response }); await bad.login();
+    const out = await bad.send(msg, true);
+    assert.equal(out.error, 'format'); assert.ok(!JSON.stringify(out).includes('fixture-secret'));
+  }
+  const quota = worker({ fetcher: async () => json({ error: { code: 'AI_QUOTA_EXCEEDED' }, usage }, 429) }); await quota.login();
+  assert.equal((await quota.send(msg, true)).error, 'quota');
+});
 test('quota error without date reads usage for its reset date', async () => {
   const w = worker({ fetcher: url => url.endsWith('/usage') ? json(usage) : json({ code: 'AI_QUOTA_EXCEEDED' }, 429) });
   await w.login(); const result = await w.send();

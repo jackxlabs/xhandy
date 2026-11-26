@@ -99,7 +99,6 @@
     "ai_avoid_restore": "Restore defaults",
     "ai_extra": "Extra instructions",
     "ai_avoid_default": "Generic praise or agreement openers such as \"Great post\", \"So true\", \"Totally agree\", \"深有同感\" or \"说得太好了\"\nAI-sounding words such as \"delve\", \"game-changer\", \"赋能\" or \"值得一提\"\nEm dashes (—)\nHashtags\nMore than one emoji in a draft\nEnding every reply with a question",
-    "ai_error_about_cloud": "Drafting About me works with your own AI key for now. You can also write it yourself in settings.",
     "about_btn": "Draft About me",
     "about_label": "Draft About me with AI from your bio and the posts on this page",
     "about_hint": "Only your bio and your posts shown on this page were sent. Edit it, then save.",

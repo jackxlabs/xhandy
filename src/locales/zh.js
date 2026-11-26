@@ -99,7 +99,6 @@
     "ai_avoid_restore": "恢复默认",
     "ai_extra": "其他要求",
     "ai_avoid_default": "空洞的夸奖和附和开头，如「Great post」「So true」「Totally agree」「深有同感」「说得太好了」\nAI 腔的词，如「delve」「game-changer」「赋能」「值得一提」\n长破折号（——）\n话题标签（#）\n一条里超过一个表情\n每条都以问句结尾",
-    "ai_error_about_cloud": "生成「关于我」目前只支持自己的 AI 密钥，也可以在设置里自己写。",
     "about_btn": "生成关于我",
     "about_label": "用 AI 根据你的简介和本页的帖子生成「关于我」",
     "about_hint": "只发送了你的简介和本页显示的你的帖子。改好再保存。",

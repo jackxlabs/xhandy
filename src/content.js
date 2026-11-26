@@ -724,8 +724,8 @@
   }
 
   // ---------- Draft About me, on the user's own profile ----------
-  // Shown only with AI on and the user's own key (Xhandy Cloud has no About me request yet). Pressing it reads the bio
-  // and the user's own posts already on the page and sends one AI request; nothing is saved until Save.
+  // Shown only with AI on, for the user's own key or Xhandy Cloud. Pressing it reads the bio and the user's own posts
+  // already on the page and sends one AI request; nothing is saved until Save.
   let aboutPanel = null;
   function closeAbout() {
     if (aboutPanel) aboutPanel.remove();
@@ -740,7 +740,7 @@
     const s = S && S.settings;
     const handle = profileHandleFromUrl();
     // Your Following list or a post of yours has your handle in the address too, but no profile header.
-    const header = s && s.aiEnabled === true && s.aiProvider !== "cloud" && handle && isMe(handle) ? findProfileHeaderName(handle) : null;
+    const header = s && s.aiEnabled === true && handle && isMe(handle) ? findProfileHeaderName(handle) : null;
     const target = header ? profileBio() || header : null;
     if (!target) {
       if (existing) existing.remove();

@@ -53,7 +53,7 @@ Mac 上 `Alt` 是 `Option` 键。完整说明见 [README 的中文说明](https:
 
 Xhandy 不会替你点击、发送或关注。AI 默认关闭；在设置 → AI 中配置服务商并授权后，回复框按 Alt+G 生成候选，点选才填入，发送由你操作。原帖、草稿及可选样例直接发给服务商，密钥只在本机且不进导出。
 
-想让草稿更像你：在设置 → AI 的「草稿的口吻」里写「关于我」、要避免的写法和其他要求，边打边保存；用自己的密钥时，自己主页的简介下方有「生成关于我」按钮，点了才发送，点「保存」才存下。
+想让草稿更像你：在设置 → AI 的「草稿的口吻」里写「关于我」、要避免的写法和其他要求，边打边保存；自己主页的简介下方有「生成关于我」按钮（自己的密钥和 Xhandy 云端都能用），点了才发送，点「保存」才存下。
 
 ## 反馈
 
@@ -77,5 +77,5 @@ Xhandy 不会替你点击、发送或关注。AI 默认关闭；在设置 → AI
 For AI without your own key, sign in under Options → Account, then choose Xhandy Cloud under AI and enable it. Account shows usage and sign-out. Tokens stay local, outside exports and imports, and are deleted on reset.
 
 Xhandy never clicks, sends or follows for you. AI is off by default: configure and grant provider access in Options → AI, then use Alt+G in a reply composer. Only selecting a candidate inserts text; you send manually. AI inputs go directly to your provider; keys stay local and are excluded from export.
-To make drafts sound like you, fill in How drafts sound in Options → AI (About me, Avoid, Extra instructions; saved as you type). With your own key, a Draft About me button under your bio on your own profile drafts one for you; it sends only when pressed and saves only when you press Save.
+To make drafts sound like you, fill in How drafts sound in Options → AI (About me, Avoid, Extra instructions; saved as you type). A Draft About me button under your bio on your own profile drafts one for you, with your own key or Xhandy Cloud; it sends only when pressed and saves only when you press Save.
 Feedback: DM [@JackHuang47](https://x.com/JackHuang47) on X.

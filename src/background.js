@@ -55,8 +55,7 @@ async function generate(message, sender) {
     const s = stored['xh:settings'] || {};
     if (s.aiEnabled !== true) throw new Error('disabled');
     const test = message.type === 'xh-ai-test', about = message.type === 'xh-ai-about';
-    // Xhandy Cloud has no About me endpoint yet; the profile button is not shown for it.
-    if (s.aiProvider === 'cloud') { if (about) throw new Error('about_cloud'); return await XH.account.generate(message, s, controller); }
+    if (s.aiProvider === 'cloud') return await XH.account.generate(message, s, controller);
     const c = ai.config(s), credential = stored['xh:aiKey'];
     const key = c.provider === 'ollama' ? '' : credential?.base === c.base && typeof credential.key === 'string' ? credential.key : '';
     if (c.provider !== 'ollama' && !key) throw new Error('key');
@@ -83,7 +82,7 @@ async function generate(message, sender) {
     if (key && candidates.some(text => text.includes(key))) throw new Error('format');
     return about ? { about: candidates[0] } : { candidates };
   } catch (err) {
-    const safe = ['sender', 'busy', 'disabled', 'config', 'key', 'permission', 'input', 'format', 'timeout', 'about_cloud'];
+    const safe = ['sender', 'busy', 'disabled', 'config', 'key', 'permission', 'input', 'format', 'timeout'];
     return { error: err.message === 'format' ? 'format' : controller.signal.aborted ? 'timeout' : safe.includes(err.message) ? err.message : 'network' };
   } finally { clearTimeout(timer); active.delete(id); }
 }
