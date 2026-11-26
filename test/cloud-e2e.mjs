@@ -1,3 +1,4 @@
+import { openReply } from './ai-e2e.mjs';
 import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
 import { evalUntil } from './poll.mjs';
@@ -35,7 +36,7 @@ export async function cloudFixture() {
     close: () => new Promise(resolve => server.close(resolve)) });
 }
 
-export async function cloudE2e(ctx, extId, step, fixture) {
+export async function cloudE2e(ctx, extId, step, fixture, layout) {
   const options = await ctx.newPage(), page = await ctx.newPage();
   let login;
   const editor = '[data-testid="tweetTextarea_0"][contenteditable="true"]';
@@ -82,7 +83,7 @@ export async function cloudE2e(ctx, extId, step, fixture) {
           window.cloudClicks = 0; window.cloudSends = 0;
           document.addEventListener('click', e => { if (!e.isTrusted) window.cloudClicks++; if (e.target.closest('[data-testid="tweetButton"]')) window.cloudSends++; }, true);
         });
-        await page.fill(editor, ''); await page.click('#fresh [data-testid="reply"]');
+        await page.fill(editor, ''); await openReply(page, layout, 'fresh');
         await page.click('.xh-ai-draft'); await page.waitForSelector('.xh-ai-candidate');
         assert.equal(await page.locator(editor).innerText(), '');
         assert.match(await page.locator('.xh-ai-panel').innerText(), /29 cloud AI uses remaining/);

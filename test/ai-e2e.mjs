@@ -1,8 +1,15 @@
 import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
 
+// Opens the reply box for post #id the way X lets a user in this e2e layout (see test/e2e.mjs): X's reply button, or,
+// in layout c where the button carries no mark Xhandy reads, X's own r shortcut on the focused post.
+export async function openReply(page, layout, id) {
+  if (layout === 'c') { await page.focus('#' + id); await page.keyboard.press('r'); }
+  else await page.click(`#${id} [data-testid="reply"]`);
+}
+
 // Real HTTP server: requests come from the extension worker, never Playwright route mocks.
-export async function aiE2e(ctx, extId, step) {
+export async function aiE2e(ctx, extId, step, layout) {
   let calls = 0, lastBody, statusCode = 200;
   const candidates = ['Solar storage could shift that noon surplus into the evening.', 'How much demand can shift to the hours with the most sunshine?', 'Matching flexible loads to solar output seems worth testing.'];
   const server = createServer((req, res) => {
@@ -17,6 +24,7 @@ export async function aiE2e(ctx, extId, step) {
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   const options = await ctx.newPage(), page = await ctx.newPage();
   const editor = '[data-testid="tweetTextarea_0"][contenteditable="true"]';
+  const replyTo = (id) => openReply(page, layout, id);
   try {
     await options.goto(`chrome-extension://${extId}/src/options/options.html#ai`);
     const backup = await options.evaluate(() => chrome.storage.local.get(['xh:settings', 'xh:aiKey']));
@@ -46,7 +54,7 @@ export async function aiE2e(ctx, extId, step) {
           document.addEventListener('input', e => { if (e.isTrusted && e.target.matches('[contenteditable="true"]')) window.aiNativeInputs++; });
           document.addEventListener('click', e => { if (!e.isTrusted) window.aiUntrustedClicks++; if (e.target.closest('[data-testid="tweetButton"]')) window.aiSends++; }, true);
         });
-        await page.fill(editor, ''); await page.click('#fresh [data-testid="reply"]');
+        await page.fill(editor, ''); await replyTo('fresh');
         await page.click('.xh-ai-draft'); await page.waitForSelector('.xh-ai-candidate');
         assert.equal(await page.locator('.xh-ai-candidate').count(), 3);
         assert.equal(await page.locator(editor).innerText(), '');
@@ -59,6 +67,15 @@ export async function aiE2e(ctx, extId, step) {
         assert.deepEqual(await page.evaluate(() => [window.aiUntrustedClicks, window.aiSends]), [0, 0]);
         await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
         assert.equal(await page.locator(editor).innerText(), '', 'candidate insertion preserves native undo');
+      });
+      await step('AI reply draft reads the post focused with X\'s r shortcut', async () => {
+        await page.fill(editor, ''); await page.focus('#old'); await page.keyboard.press('r');
+        await page.keyboard.press('Alt+KeyG'); await page.waitForSelector('.xh-ai-candidate');
+        const payload = JSON.parse(lastBody.messages[1].content);
+        assert.equal(payload.originalPost.handle, 'bob'); assert.equal(payload.originalPost.text, 'old post');
+        assert.equal(await page.locator(editor).innerText(), '');
+        await page.keyboard.press('Escape');
+        await replyTo('fresh');
       });
       await step('AI Esc dismisses, stale candidates preserve edits, and Alt+G opens candidates', async () => {
         await page.fill(editor, ''); await page.focus(editor); await page.keyboard.press('Alt+KeyG');

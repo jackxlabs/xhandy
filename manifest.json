@@ -40,6 +40,7 @@
         "src/lib/top-posts.js",
         "src/lib/icons.js",
         "src/lib/review.js",
+        "src/lib/posts.js",
         "src/lib/ai.js",
         "src/lib/ai-composer.js",
         "src/content.js"

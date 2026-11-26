@@ -1,6 +1,8 @@
 (function () {
   const XH = globalThis.XH;
-  XH.createAiComposer = function ({ selectors, state, context, checkDup }) {
+  // postOf(el) is the post an element is in, findPosts() every post on the page (XH.posts.of / XH.posts.find: they
+  // work without X's data-testid="tweet" mark).
+  XH.createAiComposer = function ({ selectors, state, context, checkDup, postOf, findPosts }) {
     const entries = new Map();
     let selectedContext = null, contextRoute = '', selectedAt = 0, activeEntry = null;
     function button(label, action, cls = '') {
@@ -16,14 +18,14 @@
     }
     function parentFor(box) {
       const dialog = box.closest(selectors.dialog);
-      const articles = dialog ? [...dialog.querySelectorAll(selectors.tweet)] : [];
+      const articles = dialog ? findPosts().filter(p => dialog.contains(p)) : [];
       if (articles.length === 1) return context(articles[0]);
       if (articles.length > 1) return null;
       const entry = entries.get(box);
       if (entry?.replyContext && entry.contextRoute === location.href) return entry.replyContext;
       const match = location.pathname.match(/\/status\/(\d+)/);
       if (match) {
-        const matches = [...document.querySelectorAll(selectors.tweet)].map(context).filter(c => c?.id === match[1]);
+        const matches = findPosts().map(context).filter(c => c?.id === match[1]);
         if (matches.length === 1) return matches[0];
       }
       return null;
@@ -162,7 +164,7 @@
     document.addEventListener('click', e => {
       if (!e.isTrusted) return;
       const reply = e.target.closest?.(selectors.reply);
-      if (reply) { selectedContext = context(reply.closest(selectors.tweet)); contextRoute = location.href; selectedAt = Date.now();
+      if (reply) { selectedContext = context(postOf(reply)); contextRoute = location.href; selectedAt = Date.now();
         for (const entry of entries.values()) if (entry.box.closest(selectors.dialog) && entry.box.getClientRects().length) {
           entry.replyContext = selectedContext; entry.contextRoute = contextRoute; selectedContext = null;
         }
@@ -171,7 +173,7 @@
     document.addEventListener('keydown', e => {
       if (!e.isTrusted) return;
       if (e.key === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('input, textarea, [contenteditable="true"], [role="textbox"]')) {
-        selectedContext = context(e.target.closest?.(selectors.tweet)); contextRoute = location.href; selectedAt = Date.now();
+        selectedContext = context(postOf(e.target)); contextRoute = location.href; selectedAt = Date.now();
         for (const entry of entries.values()) if (entry.box.closest(selectors.dialog) && entry.box.getClientRects().length) {
           entry.replyContext = selectedContext; entry.contextRoute = contextRoute; selectedContext = null;
         }

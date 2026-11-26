@@ -51,6 +51,10 @@ class El {
   }
 }
 
+// Stand-ins for XH.posts.of / XH.posts.find (src/lib/posts.js), which this fake DOM's selectors can't run.
+const POST = 'article[data-testid="tweet"]';
+const fakePosts = doc => ({ postOf: el => el?.closest?.(POST) || null, findPosts: () => doc.querySelectorAll(POST) });
+
 function createDoc() {
   const byId = new Map();
   const doc = new El('#document', null);
@@ -182,13 +186,12 @@ test('ai-composer mounts outside SEL.textarea, hides empty custom language, guar
   ctx.XH.setLang('en');
 
   const SEL = {
-    tweet: 'article[data-testid="tweet"]',
     editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]',
     dialog: '[role="dialog"]',
     reply: '[data-testid="reply"]',
     textarea: '[data-testid^="tweetTextarea_"]',
   };
-  const composer = ctx.XH.createAiComposer({
+  const composer = ctx.XH.createAiComposer({ ...fakePosts(doc),
     selectors: SEL,
     state: () => ({ settings }),
     context: a => (a === tweet ? { id: '1', handle: 'alice', name: 'Alice', parent: 'Original post' } : null),
@@ -259,10 +262,9 @@ test('ai-composer clips oversized original posts to <=10000 chars with ellipsis 
   loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js', 'src/lib/ai-composer.js']);
   ctx.XH.setLang('en');
 
-  const composer = ctx.XH.createAiComposer({
+  const composer = ctx.XH.createAiComposer({ ...fakePosts(doc),
     selectors: {
-      tweet: 'article[data-testid="tweet"]',
-      editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]',
+        editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]',
       dialog: '[role="dialog"]',
       reply: '[data-testid="reply"]',
       textarea: '[data-testid^="tweetTextarea_"]',
@@ -295,7 +297,7 @@ test('unconfigured composer offers both setup choices without generating, quota 
     window: { getSelection: () => ({ rangeCount: 0 }) }, chrome: { runtime: { sendMessage: async msg => { messages.push(msg); return response; } } } });
   loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js', 'src/lib/ai-composer.js']);
   ctx.XH.setLang('en');
-  const composer = ctx.XH.createAiComposer({ selectors: { editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]', textarea: '[data-testid^="tweetTextarea_"]', dialog: '[role="dialog"]', tweet: 'article[data-testid="tweet"]' },
+  const composer = ctx.XH.createAiComposer({ ...fakePosts(doc), selectors: { editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]', textarea: '[data-testid^="tweetTextarea_"]', dialog: '[role="dialog"]' },
     state: () => ({ settings }), context: () => ({ parent: 'topic' }), checkDup() {} });
   composer.refresh();
   const bar = dialog.children.find(c => c.className === 'xh-ai-bar'), panel = dialog.children.find(c => c.className === 'xh-ai-panel');
