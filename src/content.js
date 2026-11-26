@@ -20,6 +20,7 @@
     unfollowBtn: '[data-testid$="-unfollow"]',
     profileLink: 'a[data-testid="AppTabBar_Profile_Link"]',
     profileName: '[data-testid="UserName"]',
+    bio: '[data-testid="UserDescription"]', // the profile's bio, read only for Draft About me
     tweetText: '[data-testid="tweetText"]',
     postText: "div[lang]", // a post's text when its data-testid is missing: X marks the text's language
   };
@@ -181,7 +182,7 @@
       (e) => {
         e.preventDefault();
         e.stopPropagation();
-        onClick();
+        onClick(e);
       },
       true
     );
@@ -722,6 +723,135 @@
     trim(placements);
   }
 
+  // ---------- Draft About me, on the user's own profile ----------
+  // Shown only with AI on and the user's own key (Xhandy Cloud has no About me request yet). Pressing it reads the bio
+  // and the user's own posts already on the page and sends one AI request; nothing is saved until Save.
+  let aboutPanel = null;
+  function closeAbout() {
+    if (aboutPanel) aboutPanel.remove();
+    aboutPanel = null;
+  }
+  function profileBio() {
+    // Only the profile's own bio: not one in a post, a hover card, a list of accounts or the sidebar.
+    return [...document.querySelectorAll(SEL.bio)].find((b) => !postOf(b) && !b.closest('[data-testid="HoverCard"], [data-testid="UserCell"], [data-testid="sidebarColumn"]')) || null;
+  }
+  function updateAboutButton() {
+    const existing = document.querySelector("button.xh-about-btn");
+    const s = S && S.settings;
+    const handle = profileHandleFromUrl();
+    // Your Following list or a post of yours has your handle in the address too, but no profile header.
+    const header = s && s.aiEnabled === true && s.aiProvider !== "cloud" && handle && isMe(handle) ? findProfileHeaderName(handle) : null;
+    const target = header ? profileBio() || header : null;
+    if (!target) {
+      if (existing) existing.remove();
+      closeAbout();
+      return;
+    }
+    const about = profileButton(existing, {
+      cls: "xh-about-btn",
+      icon: "note",
+      text: t("about_btn"),
+      label: t("about_label"),
+      handle,
+      inPlace: !!existing && existing.previousElementSibling === target,
+      // Page scripts can fire fake clicks; only the user's own press sends anything.
+      onClick: (e) => e.isTrusted && draftAbout(),
+    });
+    if (about.created) {
+      closeAbout();
+      target.after(about.btn);
+    }
+  }
+  function aboutRow(...children) {
+    const row = el("div", "xh-ai-foot");
+    row.append(...children);
+    return row;
+  }
+  function aboutAction(text, onClick) {
+    const b = el("button", "", text);
+    b.type = "button";
+    b.addEventListener("click", (e) => e.isTrusted && onClick());
+    return b;
+  }
+  async function draftAbout() {
+    const btn = document.querySelector("button.xh-about-btn");
+    if (!btn || btn.disabled) return;
+    closeAbout();
+    const panel = el("div", "xh-ai-panel xh-about");
+    panel.setAttribute("role", "group");
+    panel.setAttribute("aria-label", t("about_btn"));
+    // Typing here must not reach X's keyboard shortcuts.
+    for (const type of ["keydown", "keyup", "keypress"]) panel.addEventListener(type, (e) => {
+      e.stopPropagation();
+      if (type === "keydown" && e.key === "Escape") { closeAbout(); btn.focus(); }
+    });
+    const status = el("p", "xh-about-status");
+    status.setAttribute("role", "status");
+    const close = () => aboutRow(aboutAction(t("ai_close"), closeAbout));
+    panel.append(status);
+    btn.after(panel);
+    aboutPanel = panel;
+
+    const bio = profileBio();
+    // shortcut: reads only the posts X has already rendered, so a user with few on screen gets a thinner brief and can
+    // scroll first; if briefs come out thin, show how many posts were read (never fetch more from X).
+    const seen = new Set();
+    const posts = [];
+    for (const p of findPosts(document)) {
+      const info = tweetInfo(p);
+      // Reposts link to the original author's post, so the author check leaves them out.
+      if (!info || !isMe(info.handle)) continue;
+      const text = (ownText(p)?.innerText || "").trim();
+      if (text && !seen.has(text)) { seen.add(text); posts.push(text); }
+    }
+    let input;
+    try {
+      input = XH.ai.aboutInput({ bio: bio ? bio.innerText : "", posts, language: XH.lang === "zh" ? "Simplified Chinese" : "English" });
+    } catch (_) {
+      status.textContent = t("about_empty");
+      panel.append(close());
+      return;
+    }
+    status.textContent = t("ai_loading");
+    btn.disabled = true;
+    let r;
+    try {
+      r = await chrome.runtime.sendMessage({ type: "xh-ai-about", input });
+    } catch (_) {
+      r = { error: "network" };
+    } finally {
+      btn.disabled = false;
+    }
+    if (aboutPanel !== panel) return;
+    if (!r || r.error || typeof r.about !== "string") {
+      const code = (r && r.error) || "network";
+      status.textContent = t("ai_error_" + code) + (r && r.status ? ` (HTTP ${r.status})` : "");
+      panel.append(close());
+      return;
+    }
+    status.textContent = t("about_hint");
+    const box = document.createElement("textarea");
+    box.className = "xh-about-text";
+    box.maxLength = XH.ai.PREF_LIMITS.about;
+    box.rows = 6;
+    box.value = r.about;
+    box.setAttribute("aria-label", t("ai_about"));
+    const save = aboutAction(t("about_save"), async () => {
+      save.disabled = true;
+      await store.update(["settings"], (st) => {
+        st.settings.aiAbout = XH.ai.clip(box.value.trim(), XH.ai.PREF_LIMITS.about);
+      });
+      if (aboutPanel !== panel) return;
+      box.remove();
+      buttons.remove();
+      status.textContent = t("about_saved");
+      panel.append(close());
+    });
+    const buttons = aboutRow(save, aboutAction(t("about_cancel"), () => { closeAbout(); btn.focus(); }));
+    panel.append(box, buttons);
+    box.focus();
+  }
+
   function annotateAll() {
     aiComposer.refresh();
     if (!S) return;
@@ -735,6 +865,7 @@
       el.removeAttribute("data-xh-key");
     }
     updateProfileButtons();
+    updateAboutButton();
     trackBlind(posts);
   }
 

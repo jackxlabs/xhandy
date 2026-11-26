@@ -13,6 +13,8 @@
       aiEnabled: false, aiConfigured: false, aiProvider: "openrouter", aiBase: "https://openrouter.ai/api/v1",
       aiModel: "google/gemini-3.1-flash-lite", aiLanguage: "same", aiCustomLanguage: "",
       aiTone: "friendly", aiExamples: true,
+      // How drafts sound: About me, Avoid (aiAvoidCustom false = the built-in list in ai.js), Extra instructions.
+      aiAbout: "", aiAvoidCustom: false, aiAvoid: "", aiExtra: "",
       aiButton: true, // the AI button in X's reply boxes; off leaves only Alt+G
       lang: "auto", // interface language: "auto" (follow browser), "en", "zh"
       staleHours: 48,
@@ -286,6 +288,17 @@
 
   // Each setting keeps the type of its default; a wrong type falls back to the default.
   // clamp: also pull numbers into SETTING_RANGES. Import does; reading stored settings does not.
+  // Longest text a setting may hold (the settings page's maxlength); longer stored or imported text is cut.
+  const TEXT_LIMITS = { aiAbout: 600, aiAvoid: 800, aiExtra: 500 };
+  function cutText(text, max) {
+    if (text.length <= max) return text;
+    let out = "";
+    for (const ch of text) { if (out.length + ch.length > max) break; out += ch; }
+    return out;
+  }
+
+  // Each setting keeps the type of its default; a wrong type falls back to the default.
+  // clamp: also pull numbers into SETTING_RANGES. Import does; reading stored settings does not.
   function cleanSettings(v, clamp = false) {
     const def = DEFAULTS.settings;
     const out = { ...def };
@@ -295,7 +308,7 @@
         out[k] = num(v[k], def[k]);
         if (clamp) out[k] = clampSetting(k, out[k]);
       } else if (typeof v[k] === typeof def[k]) {
-        out[k] = v[k];
+        out[k] = TEXT_LIMITS[k] ? cutText(v[k], TEXT_LIMITS[k]) : v[k];
       }
     }
     return out;
@@ -841,5 +854,5 @@
     return Math.min(8, Math.max(0, Math.round(depth * fade * 8)));
   }
 
-  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, dayKey, get, update, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine };
+  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, TEXT_LIMITS, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, dayKey, get, update, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine };
 })();

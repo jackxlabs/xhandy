@@ -7,7 +7,7 @@
 // cases.json: { cases: [{ id, action, text, parent, name, handle, language, tone, postLang }] } (the dataset holds
 // other people's posts, so it lives outside this public repo). The model is any OpenAI-compatible endpoint:
 // XH_EVAL_BASE (default the local relay http://127.0.0.1:4141/v1), XH_EVAL_MODEL (default the cloud model), and
-// XH_EVAL_KEY only if the endpoint needs one. --settings is passed to prompt() for prompts that take user settings.
+// XH_EVAL_KEY only if the endpoint needs one. --settings is a settings object (aiAbout, aiAvoidCustom, aiAvoid, aiExtra), turned into prompt preferences by ai.prefs().
 // shortcut: the checks are word lists and script counts, a first filter before a person reads the drafts, not a score.
 import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -58,7 +58,7 @@ async function run(cases, settings) {
       const data = { ...c };
       if (data.action === 'reply' && data.language === 'same') data.language = ai.postLanguage(c.postLang, c.parent) || 'same';
       const want = data.language !== 'same' ? data.language : c.postLang === 'zh' ? 'Chinese' : c.postLang === 'en' ? 'English' : 'same';
-      const p = settings ? ai.prompt(data, [], settings) : ai.prompt(data, []);
+      const p = settings ? ai.prompt(data, [], ai.prefs(settings)) : ai.prompt(data, []);
       const { url, init } = ai.request(conf, process.env.XH_EVAL_KEY || '', p);
       const started = Date.now();
       const row = { id: c.id, action: c.action, tone: c.tone, language: data.language, want, post: c.parent || c.text, source: c.source };

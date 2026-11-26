@@ -65,7 +65,7 @@
         samples = ai.examples(h['xh:sent'], h['xh:mine']);
       }
       const result = await request(test ? 'usage' : 'ai/x-draft', account, controller,
-        test ? undefined : ai.cloudBody(message.input, samples), test ? 'GET' : 'POST');
+        test ? undefined : ai.cloudBody(message.input, samples, ai.prefs(settings)), test ? 'GET' : 'POST');
       if (result.error === 'quota' && !result.resetsAt) {
         const quota = await readUsage(account, controller);
         if (quota.error === 'login') return quota;

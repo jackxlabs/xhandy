@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
+import { evalUntil } from './poll.mjs';
 
 // Opens the reply box for post #id the way X lets a user in this e2e layout (see test/e2e.mjs): X's reply button, or,
 // in layout c where the button carries no mark Xhandy reads, X's own r shortcut on the focused post.
@@ -11,6 +12,7 @@ export async function openReply(page, layout, id) {
 // Real HTTP server: requests come from the extension worker, never Playwright route mocks.
 export async function aiE2e(ctx, extId, step, layout) {
   let calls = 0, lastBody, statusCode = 200;
+  const aboutBrief = 'Builds small solar monitoring tools and writes short, plain notes about batteries and inverters.';
   const candidates = ['Solar storage could shift that noon surplus into the evening.', 'How much demand can shift to the hours with the most sunshine?', 'Matching flexible loads to solar output seems worth testing.'];
   const server = createServer((req, res) => {
     let body = '';
@@ -18,7 +20,9 @@ export async function aiE2e(ctx, extId, step, layout) {
     req.on('end', () => {
       calls++; lastBody = JSON.parse(body);
       res.writeHead(statusCode, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(candidates) } }] }));
+      // The About me request has its own prompt and gets one plain-text brief.
+      const brief = lastBody.messages?.[0]?.content?.includes('ghostwriter brief');
+      res.end(JSON.stringify({ choices: [{ message: { content: brief ? aboutBrief : JSON.stringify(candidates) } }] }));
     });
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
@@ -410,6 +414,98 @@ export async function aiE2e(ctx, extId, step, layout) {
           await page.locator('.xh-ai-candidate').first().click();
           assert.equal(await page.locator(editor).innerText(), candidates[0]);
         }
+      });
+      const stored = () => options.evaluate(async () => (await chrome.storage.local.get('xh:settings'))['xh:settings']);
+      await step('How drafts sound: About me, Avoid and Extra save as typed, survive a reload, reach the prompt; Avoid restores its defaults', async () => {
+        await options.reload(); await options.waitForSelector('#aiAvoid');
+        const defaults = await options.inputValue('#aiAvoid');
+        assert.ok(defaults.startsWith('Generic praise or agreement openers') && defaults.split('\n').length === 6, 'built-in list in the interface language');
+        assert.equal(await options.textContent('#aiAboutCount'), '0/600');
+        await options.fill('#aiAbout', 'Solar installer in Lisbon. Dry humour, short sentences.');
+        await options.fill('#aiExtra', 'Mention batteries only when the post does.');
+        await options.fill('#aiAvoid', 'Hashtags\nExclamation marks');
+        await options.waitForFunction(() => document.querySelector('#aiPrefsStatus').textContent === 'Saved');
+        await evalUntil(options, async () => { const s = (await chrome.storage.local.get('xh:settings'))['xh:settings']; return s?.aiExtra === 'Mention batteries only when the post does.' && s.aiAvoidCustom === true; });
+        let s = await stored();
+        assert.equal(s.aiAbout, 'Solar installer in Lisbon. Dry humour, short sentences.');
+        assert.deepEqual([s.aiAvoidCustom, s.aiAvoid], [true, 'Hashtags\nExclamation marks']);
+        await options.reload(); await options.waitForSelector('#aiAvoid');
+        assert.equal(await options.inputValue('#aiAbout'), 'Solar installer in Lisbon. Dry humour, short sentences.');
+        assert.equal(await options.inputValue('#aiAvoid'), 'Hashtags\nExclamation marks');
+        assert.equal(await options.inputValue('#aiExtra'), 'Mention batteries only when the post does.');
+        assert.equal(await options.textContent('#aiAboutCount'), '55/600');
+        assert.equal(await options.getAttribute('#aiAbout', 'maxlength'), '600');
+        // The next draft carries them in the system prompt, never in the page data. The reply box is put back as it was after.
+        const prior = await page.locator(editor).innerText();
+        await page.fill(editor, ''); await replyTo('fresh');
+        await page.click('.xh-ai-draft'); await page.waitForSelector('.xh-ai-candidate');
+        const [system, user] = lastBody.messages.map(m => m.content);
+        assert.ok(system.includes('Write as this person: Solar installer in Lisbon.') && system.includes('Extra instructions: Mention batteries') && system.includes('- Exclamation marks'));
+        assert.ok(!system.includes('Generic praise'), 'the edited list replaces the built-in one');
+        assert.ok(!user.includes('Lisbon'));
+        await page.keyboard.press('Escape');
+        await page.fill(editor, prior);
+        await options.click('#aiAvoidRestore');
+        await options.waitForFunction(d => document.querySelector('#aiAvoid').value === d, defaults);
+        await evalUntil(options, async () => (await chrome.storage.local.get('xh:settings'))['xh:settings']?.aiAvoidCustom === false);
+        // An emptied list stays empty.
+        await options.fill('#aiAvoid', ''); await options.locator('#aiAvoid').blur();
+        await evalUntil(options, async () => { const s = (await chrome.storage.local.get('xh:settings'))['xh:settings']; return s?.aiAvoidCustom === true && s.aiAvoid === ''; });
+        await options.reload(); await options.waitForSelector('#aiAvoid');
+        assert.equal(await options.inputValue('#aiAvoid'), '');
+        await options.click('#aiAvoidRestore');
+        await evalUntil(options, async () => (await chrome.storage.local.get('xh:settings'))['xh:settings']?.aiAvoidCustom === false);
+        await options.evaluate(() => XH.store.update(['settings'], s => { s.settings.aiAbout = ''; s.settings.aiExtra = ''; }));
+        s = await stored(); assert.deepEqual([s.aiAbout, s.aiExtra, s.aiAvoidCustom], ['', '', false]);
+      });
+      await step('Draft About me: only on your own profile, nothing sent before the press, nothing saved before Save', async () => {
+        await options.evaluate(() => XH.store.update(['settings'], s => { s.settings.aiAbout = ''; })); // independent of the step before
+        const pp = await ctx.newPage();
+        try {
+          await pp.goto('https://x.com/eve');
+          await pp.waitForSelector('[data-testid="UserName"]'); await pp.waitForTimeout(400);
+          assert.equal(await pp.locator('button.xh-about-btn').count(), 0, 'not on someone else\'s profile');
+          // Your Following list has your handle in the address and other people's bios, but no profile header.
+          await pp.goto('https://x.com/me_test/following');
+          await pp.waitForSelector('[data-testid="UserDescription"]'); await pp.waitForTimeout(400);
+          assert.equal(await pp.locator('button.xh-about-btn').count(), 0, 'not on your Following list');
+          // A fake click from page code sends nothing.
+          await pp.goto('https://x.com/me_test'); await pp.waitForSelector('button.xh-about-btn');
+          const untrusted = calls;
+          await pp.evaluate(() => document.querySelector('button.xh-about-btn').click());
+          await pp.waitForTimeout(300);
+          assert.equal(calls, untrusted, 'an untrusted click sends nothing'); assert.equal(await pp.locator('.xh-about').count(), 0);
+          const before = calls;
+          await pp.goto('https://x.com/me_test');
+          await pp.waitForSelector('button.xh-about-btn');
+          assert.ok(await pp.evaluate(() => document.querySelector('button.xh-about-btn').previousElementSibling?.matches('[data-testid="UserDescription"]')), 'under the bio');
+          await pp.waitForTimeout(400);
+          assert.equal(calls, before, 'nothing sent before the press');
+          await pp.click('button.xh-about-btn'); await pp.waitForSelector('textarea.xh-about-text');
+          assert.equal(calls, before + 1, 'one request');
+          assert.match(lastBody.messages[0].content, /ghostwriter brief/);
+          assert.deepEqual(JSON.parse(lastBody.messages[1].content), {
+            bio: 'Building small solar monitoring tools. Notes on batteries and inverters.',
+            posts: ['Wired the inverter logs into the dashboard tonight. Noon surplus is bigger than I guessed.', '周末把电池的充放电曲线画出来了，晚上八点的缺口最明显。'],
+          }, 'the bio and own posts only, no repost');
+          assert.equal(await pp.inputValue('textarea.xh-about-text'), aboutBrief);
+          assert.equal((await stored()).aiAbout, '', 'nothing saved before Save');
+          await pp.click('.xh-about button:text("Cancel")');
+          await pp.waitForSelector('.xh-about', { state: 'detached' });
+          assert.equal((await stored()).aiAbout, '', 'Cancel leaves About me unchanged');
+          await pp.click('button.xh-about-btn'); await pp.waitForSelector('textarea.xh-about-text');
+          await pp.fill('textarea.xh-about-text', 'Edited brief: solar tools, plain notes.');
+          await pp.click('.xh-about button:text("Save to About me")');
+          await pp.waitForFunction(() => document.querySelector('.xh-about-status')?.textContent.startsWith('Saved.'));
+          assert.equal((await stored()).aiAbout, 'Edited brief: solar tools, plain notes.');
+          await options.reload(); await options.waitForSelector('#aiAbout');
+          assert.equal(await options.inputValue('#aiAbout'), 'Edited brief: solar tools, plain notes.');
+          // AI off: no button, even on your own profile.
+          await options.evaluate(() => XH.store.update(['settings'], s => { s.settings.aiEnabled = false; }));
+          await pp.waitForSelector('button.xh-about-btn', { state: 'detached' });
+          await options.evaluate(() => XH.store.update(['settings'], s => { s.settings.aiEnabled = true; s.settings.aiAbout = ''; }));
+          await pp.waitForSelector('button.xh-about-btn');
+        } finally { await pp.close(); }
       });
       await step('AI safe HTTP error leaves editor untouched; disabling removes controls', async () => {
         statusCode = 401;

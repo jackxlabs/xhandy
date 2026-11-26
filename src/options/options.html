@@ -266,6 +266,15 @@
       .field-row {
         margin: 14px 0;
       }
+      .prefs textarea {
+        height: auto;
+        font-family: inherit;
+        font-size: 14px;
+        resize: vertical;
+      }
+      .prefs .count {
+        font-variant-numeric: tabular-nums;
+      }
       .field-row label {
         display: block;
         margin-bottom: 6px;
@@ -816,6 +825,26 @@
               </div>
               <input id="aiButton" type="checkbox" role="switch" />
             </label>
+            <div class="prefs" id="aiPrefs">
+              <h3 data-i18n="ai_prefs_title">How drafts sound</h3>
+              <p class="hint" data-i18n="ai_prefs_hint"></p>
+              <div class="field-row">
+                <label for="aiAbout" data-i18n="ai_about"></label>
+                <textarea id="aiAbout" rows="4" maxlength="600" aria-describedby="aiAboutHint aiAboutCount"></textarea>
+                <p class="hint"><span id="aiAboutHint" data-i18n="ai_about_hint"></span> <span id="aiAboutCount" class="count"></span></p>
+              </div>
+              <div class="field-row">
+                <label for="aiAvoid" data-i18n="ai_avoid"></label>
+                <textarea id="aiAvoid" rows="6" maxlength="800" aria-describedby="aiAvoidCount"></textarea>
+                <p class="hint"><span id="aiAvoidCount" class="count"></span> <button type="button" class="btn" id="aiAvoidRestore" data-i18n="ai_avoid_restore"></button></p>
+              </div>
+              <div class="field-row">
+                <label for="aiExtra" data-i18n="ai_extra"></label>
+                <textarea id="aiExtra" rows="3" maxlength="500" aria-describedby="aiExtraCount"></textarea>
+                <p class="hint"><span id="aiExtraCount" class="count"></span></p>
+              </div>
+              <p id="aiPrefsStatus" class="hint" role="status"></p>
+            </div>
           </section>
           <section id="sec-data" class="opt-section" hidden>
             <h2 data-i18n="opt_nav_data">Data</h2>

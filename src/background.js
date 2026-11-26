@@ -44,7 +44,7 @@ function allowed(sender) {
 }
 async function generate(message, sender) {
   const caller = allowed(sender);
-  if (!caller || (message.type === 'xh-ai-test' && caller !== 'options')) return { error: 'sender' };
+  if (!caller || (message.type === 'xh-ai-test' && caller !== 'options') || (message.type === 'xh-ai-about' && caller !== 'content')) return { error: 'sender' };
   const id = sender.tab?.id ?? 'options';
   if (active.has(id)) throw new Error('busy');
   const controller = new AbortController();
@@ -54,30 +54,36 @@ async function generate(message, sender) {
     const stored = await chrome.storage.local.get(['xh:settings', 'xh:aiKey']);
     const s = stored['xh:settings'] || {};
     if (s.aiEnabled !== true) throw new Error('disabled');
-    if (s.aiProvider === 'cloud') return await XH.account.generate(message, s, controller);
+    const test = message.type === 'xh-ai-test', about = message.type === 'xh-ai-about';
+    // Xhandy Cloud has no About me endpoint yet; the profile button is not shown for it.
+    if (s.aiProvider === 'cloud') { if (about) throw new Error('about_cloud'); return await XH.account.generate(message, s, controller); }
     const c = ai.config(s), credential = stored['xh:aiKey'];
     const key = c.provider === 'ollama' ? '' : credential?.base === c.base && typeof credential.key === 'string' ? credential.key : '';
     if (c.provider !== 'ollama' && !key) throw new Error('key');
     if (!await chrome.permissions.contains({ origins: [c.permission] })) throw new Error('permission');
-    const test = message.type === 'xh-ai-test';
     let samples = [];
-    if (!test && s.aiExamples !== false) {
+    if (!test && !about && s.aiExamples !== false) {
       const history = await chrome.storage.local.get(['xh:sent', 'xh:mine']);
       samples = ai.examples(history['xh:sent'], history['xh:mine']);
     }
-    const p = test ? { system: 'Reply OK.', user: 'Connection test.' } : ai.prompt(message.input, samples);
+    const p = test ? { system: 'Reply OK.', user: 'Connection test.' } : about ? ai.aboutPrompt(message.input) : ai.prompt(message.input, samples, ai.prefs(s));
     const req = ai.request(c, key, p, test);
-    timer = setTimeout(() => controller.abort(), 30000);
-    const res = await fetch(req.url, { ...req.init, signal: controller.signal });
-    if (!res.ok) return { error: 'http', status: res.status };
-    // Do not return provider errors: they can contain the request or credential.
-    const data = await readJson(res, controller);
     let candidates;
-    try { candidates = ai.response(c.provider, data, test); } catch { throw new Error('format'); }
+    // An unreadable answer (about 1 in 30 on small models) is asked for once more; other failures are not.
+    for (let attempt = 0; !candidates; attempt++) {
+      clearTimeout(timer);
+      timer = setTimeout(() => controller.abort(), 30000);
+      const res = await fetch(req.url, { ...req.init, signal: controller.signal });
+      if (!res.ok) return { error: 'http', status: res.status };
+      // Do not return provider errors: they can contain the request or credential.
+      const data = await readJson(res, controller);
+      try { candidates = about ? [ai.aboutResponse(c.provider, data)] : ai.response(c.provider, data, test); }
+      catch { if (attempt || test || controller.signal.aborted) throw new Error('format'); }
+    }
     if (key && candidates.some(text => text.includes(key))) throw new Error('format');
-    return { candidates };
+    return about ? { about: candidates[0] } : { candidates };
   } catch (err) {
-    const safe = ['sender', 'busy', 'disabled', 'config', 'key', 'permission', 'input', 'format', 'timeout'];
+    const safe = ['sender', 'busy', 'disabled', 'config', 'key', 'permission', 'input', 'format', 'timeout', 'about_cloud'];
     return { error: err.message === 'format' ? 'format' : controller.signal.aborted ? 'timeout' : safe.includes(err.message) ? err.message : 'network' };
   } finally { clearTimeout(timer); active.delete(id); }
 }
@@ -90,7 +96,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (!message || !['xh-ai-generate', 'xh-ai-test', 'xh-ai-options', 'xh-ai-cancel', 'xh-account-status', 'xh-account-logout', 'xh-account-options'].includes(message.type)) return;
+  if (!message || !['xh-ai-generate', 'xh-ai-test', 'xh-ai-about', 'xh-ai-options', 'xh-ai-cancel', 'xh-account-status', 'xh-account-logout', 'xh-account-options'].includes(message.type)) return;
   if (!allowed(sender)) { reply({ error: 'sender' }); return; }
   if (message.type === 'xh-account-options') { chrome.tabs.create({ url: chrome.runtime.getURL('src/options/options.html#account') }); reply({}); return; }
   if (message.type.startsWith('xh-account-')) {

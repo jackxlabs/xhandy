@@ -58,6 +58,8 @@ function layout(html) {
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const fixture = layout(readFileSync(join(root, "test/fixtures/timeline.html"), "utf8"));
 const profile = readFileSync(join(root, "test/fixtures/profile.html"), "utf8");
+// The signed-in user's own profile, with a bio and their posts (Draft About me reads them).
+const ownProfile = layout(readFileSync(join(root, "test/fixtures/own-profile.html"), "utf8"));
 const following = readFileSync(join(root, "test/fixtures/following.html"), "utf8");
 const status = layout(readFileSync(join(root, "test/fixtures/status.html"), "utf8"));
 // A status page whose reply box is a real Draft.js editor, like X's (test only: the libraries are devDependencies).
@@ -217,7 +219,7 @@ try {
     const name = Object.keys(api).find((k) => r.request().url().endsWith("/" + k));
     if (name) return r.fulfill({ status: 200, contentType: "application/json", body: api[name] });
     if (new URL(r.request().url()).pathname === "/me_test/following") return r.fulfill({ status: 200, contentType: "text/html", body: following });
-    if (new URL(r.request().url()).pathname === "/me_test") return r.fulfill({ status: 200, contentType: "text/html", body: profile.replace(/@eve/g, "@me_test").replace(/Eve/g, "Me") });
+    if (new URL(r.request().url()).pathname === "/me_test") return r.fulfill({ status: 200, contentType: "text/html", body: ownProfile });
     if (new URL(r.request().url()).pathname === "/eve") return r.fulfill({ status: 200, contentType: "text/html", body: profile });
     if (new URL(r.request().url()).pathname === "/ann") return r.fulfill({ status: 200, contentType: "text/html", body: profile.replace(/@eve/g, "@ann").replace(/Eve/g, "Ann") });
     if (new URL(r.request().url()).pathname === "/alice/status/111") return r.fulfill({ status: 200, contentType: "text/html", body: status });

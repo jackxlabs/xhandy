@@ -84,7 +84,10 @@ test('ai-options updates dropdowns on xh-lang-changed, clears key on provider sw
     ['aiCustomLanguage', 'input'], ['aiTone', 'select'], ['aiExamples', 'input', 'checkbox'],
     ['aiEnabled', 'input', 'checkbox'], ['aiKey', 'input'], ['aiStatus', 'p'],
     ['aiSave', 'button'], ['aiTest', 'button'],
+    ['aiAbout', 'textarea'], ['aiAvoid', 'textarea'], ['aiExtra', 'textarea'], ['aiAboutCount', 'span'], ['aiAvoidCount', 'span'],
+    ['aiExtraCount', 'span'], ['aiAvoidRestore', 'button'], ['aiPrefsStatus', 'p'],
   ]) doc.register(id, tag, type);
+  Object.assign(doc.getElementById('aiAbout'), { maxLength: 600 }); Object.assign(doc.getElementById('aiAvoid'), { maxLength: 800 }); Object.assign(doc.getElementById('aiExtra'), { maxLength: 500 });
 
   const trace = [];
   const state = {
@@ -95,7 +98,7 @@ test('ai-options updates dropdowns on xh-lang-changed, clears key on provider sw
   };
   let storedKey = { base: state.settings.aiBase, key: 'old-key' };
   const ctx = vm.createContext({
-    URL, document: doc, navigator: { language: 'en-US' },
+    URL, document: doc, navigator: { language: 'en-US' }, setTimeout, clearTimeout,
     chrome: {
       permissions: { request: async opts => { trace.push(['perm', opts.origins[0]]); return true; } },
       storage: {
@@ -121,6 +124,30 @@ test('ai-options updates dropdowns on xh-lang-changed, clears key on provider sw
   assert.equal(doc.getElementById('aiTone').children[0].textContent, '友好');
   assert.equal(doc.getElementById('aiLanguage').children[0].textContent, '跟原帖相同');
   assert.equal(doc.getElementById('aiProvider').children.at(-1).textContent, '自定义');
+
+  // How drafts sound: the built-in Avoid list follows the interface language until the user edits it.
+  assert.equal(doc.getElementById('aiAvoid').value, ctx.XH.locales.zh.ai_avoid_default);
+  assert.equal(doc.getElementById('aiAvoidCount').textContent, `${ctx.XH.locales.zh.ai_avoid_default.length}/800`);
+  doc.getElementById('aiAvoid').value = '话题标签';
+  doc.getElementById('aiAvoid').dispatch('input'); doc.getElementById('aiAvoid').dispatch('change');
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual([state.settings.aiAvoidCustom, state.settings.aiAvoid], [true, '话题标签']);
+  ctx.XH.setLang('en'); doc.dispatch('xh-lang-changed');
+  assert.equal(doc.getElementById('aiAvoid').value, '话题标签', 'an edited list is never replaced');
+  doc.getElementById('aiAvoidRestore').dispatch('click');
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual([state.settings.aiAvoidCustom, state.settings.aiAvoid], [false, '']);
+  assert.equal(doc.getElementById('aiAvoid').value, ctx.XH.locales.en.ai_avoid_default);
+  doc.getElementById('aiAbout').value = 'Solar installer.'; doc.getElementById('aiAbout').dispatch('change');
+  await new Promise(r => setImmediate(r));
+  assert.equal(state.settings.aiAbout, 'Solar installer.');
+  assert.equal(doc.getElementById('aiAboutCount').textContent, '0/600', 'counter updates on input, not on change');
+  doc.getElementById('aiAbout').dispatch('input');
+  assert.equal(doc.getElementById('aiAboutCount').textContent, '16/600');
+  doc.getElementById('aiAbout').dispatch('change'); // saves now and drops the pending typed save
+  await new Promise(r => setImmediate(r));
+  ctx.XH.setLang('zh'); doc.dispatch('xh-lang-changed');
+  trace.length = 0;
 
   // Switching provider clears key and turns AI off.
   doc.getElementById('aiEnabled').checked = true;

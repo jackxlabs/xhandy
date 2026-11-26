@@ -1,0 +1,45 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>fake own profile</title>
+    <style>body { margin: 0; font: 15px/1.4 system-ui, sans-serif; background: #fff; } header, main { width: 600px; margin: 0 auto; padding: 16px; box-sizing: border-box; }
+      article, [data-e2e-post] { padding: 12px 0; border-bottom: 1px solid #eff3f4; }</style>
+  </head>
+  <body>
+    <script>
+      window.E2E = { post: "article, [data-e2e-post]", q: (id) => `:is([data-testid="${id}"], [data-e2e="${id}"])` };
+      // Count mouse/pointer events not made by a real input device, like timeline.html does.
+      for (const type of ["pointerover", "pointerenter", "mouseover", "mouseenter", "pointerout", "pointerleave", "mouseout", "mouseleave"]) {
+        document.addEventListener(type, (e) => e.isTrusted || (sessionStorage.syntheticPointer = (+sessionStorage.syntheticPointer || 0) + 1), true);
+      }
+    </script>
+    <nav><a data-testid="AppTabBar_Profile_Link" href="/me_test"></a></nav>
+    <!-- The signed-in user's own profile (me_test): header with bio, then their posts and one repost. Invented text only. -->
+    <header><h2>@me_test</h2><div id="head"></div></header>
+    <main>
+      <article data-testid="tweet" id="own1" tabindex="0">
+        <div data-testid="User-Name"><a href="/me_test">Me</a> <a href="/me_test/status/9001"><time id="t-own1"></time></a></div>
+        <div data-testid="tweetText" lang="en" dir="auto">Wired the inverter logs into the dashboard tonight. Noon surplus is bigger than I guessed.</div>
+      </article>
+      <article data-testid="tweet" id="own2" tabindex="0">
+        <div data-testid="User-Name"><a href="/me_test">Me</a> <a href="/me_test/status/9002"><time id="t-own2"></time></a></div>
+        <div data-testid="tweetText" lang="zh" dir="auto">周末把电池的充放电曲线画出来了，晚上八点的缺口最明显。</div>
+      </article>
+      <article data-testid="tweet" id="repost" tabindex="0">
+        <div data-testid="socialContext">You reposted</div>
+        <div data-testid="User-Name"><a href="/carol">Carol</a> <a href="/carol/status/9003"><time id="t-repost"></time></a></div>
+        <div data-testid="tweetText" lang="en" dir="auto">Reposted text from carol that is not the user's own.</div>
+      </article>
+    </main>
+    <script>
+      for (const [id, ago] of [["t-own1", 3600e3], ["t-own2", 86400e3], ["t-repost", 2 * 86400e3]]) {
+        document.getElementById(id).setAttribute("datetime", new Date(Date.now() - ago).toISOString());
+      }
+      // Like X: the profile header renders a moment after navigation.
+      setTimeout(() => {
+        document.getElementById("head").innerHTML =
+          '<div data-testid="UserName"><span>Me</span><span>@me_test</span></div>' +
+          '<div data-testid="UserDescription">Building small solar monitoring tools. Notes on batteries and inverters.</div>';
+      }, 500);
+    </script>
+  </body>
+</html>

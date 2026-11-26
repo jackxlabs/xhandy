@@ -2185,3 +2185,25 @@ test('VERSION 6 migration retries after write failure without losing prior AI pr
   const result = await store.get(); assert.strictEqual(result.settings.aiConfigured, true);
   assert.strictEqual(result.settings.hud, false); assert.deepStrictEqual(chrome.data['xh:aiKey'], key);
 });
+
+test("How drafts sound settings: defaults for old data and old exports, kept on import, cut to their limits", async () => {
+  const chrome = fakeChrome({ "xh:v": 6, "xh:settings": { hud: false } });
+  const store = loadStore(chrome);
+  const s = (await store.get()).settings;
+  assert.deepStrictEqual([s.aiAbout, s.aiAvoidCustom, s.aiAvoid, s.aiExtra], ["", false, "", ""]);
+  // An export from before this change has none of them.
+  await store.replaceAll({ settings: { hud: false, aiTone: "humorous" } });
+  const old = (await store.get()).settings;
+  assert.deepStrictEqual([old.aiAbout, old.aiAvoidCustom, old.aiAvoid, old.aiExtra, old.aiTone], ["", false, "", "", "humorous"]);
+  // An export with them keeps them, an emptied custom list included; wrong types fall back; long text is cut.
+  await store.replaceAll({ settings: { aiAbout: "Solar installer.", aiAvoidCustom: true, aiAvoid: "", aiExtra: "Short." } });
+  const kept = (await store.get()).settings;
+  assert.deepStrictEqual([kept.aiAbout, kept.aiAvoidCustom, kept.aiAvoid, kept.aiExtra], ["Solar installer.", true, "", "Short."]);
+  await store.replaceAll({ settings: { aiAbout: "🔥".repeat(400), aiAvoid: "a".repeat(900), aiExtra: 7, aiAvoidCustom: "yes" } });
+  const cut = (await store.get()).settings;
+  assert.strictEqual(cut.aiAbout, "🔥".repeat(300));
+  assert.strictEqual(cut.aiAvoid.length, 800);
+  assert.strictEqual(cut.aiExtra, "");
+  assert.strictEqual(cut.aiAvoidCustom, false);
+  assert.strictEqual(chrome.data["xh:v"], 6, "no version bump");
+});

@@ -2,9 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
-function worker({ enabled = true, permission = true, provider = 'custom', base = 'https://provider.test/v1', model = 'test', aiExamples = false, credential, sent = [], mine = {}, fetcher } = {}) {
+function worker({ enabled = true, permission = true, provider = 'custom', base = 'https://provider.test/v1', model = 'test', aiExamples = false, credential, sent = [], mine = {}, fetcher, extra = {} } = {}) {
   let listener, external, change, timer, requested = [];
-  const settings = { aiEnabled: enabled, aiProvider: provider, aiBase: base, aiModel: model, aiExamples };
+  const settings = { aiEnabled: enabled, aiProvider: provider, aiBase: base, aiModel: model, aiExamples, ...extra };
   const data = { 'xh:settings': settings, 'xh:aiKey': credential === undefined ? { base: settings.aiBase, key: 'unit-secret' } : credential, 'xh:sent': sent, 'xh:mine': mine };
   const ctx = vm.createContext({ URL, AbortController, TextDecoder, TextEncoder, Uint8Array, setTimeout: f => { timer = f; return 1; }, clearTimeout() {},
     fetch: async (url, init) => { requested.push({ url, init }); return fetcher ? fetcher(url, init) : { ok: true, text: async () => JSON.stringify({ choices: [{ message: { content: '["A","B","C"]' } }] }) }; },
@@ -119,4 +119,42 @@ test('worker aborts in-flight request on xh-ai-cancel and on aiBase/aiKey change
   const p2 = w.send(); await new Promise(r => setImmediate(r));
   w.change({ 'xh:aiKey': { oldValue: { base: 'https://provider.test/v1', key: 'a' }, newValue: { base: 'https://provider.test/v1', key: 'b' } } }, 'local');
   assert.equal((await p2).error, 'timeout');
+});
+
+const answer = content => ({ ok: true, text: async () => JSON.stringify({ choices: [{ message: { content } }] }) });
+test('an unreadable draft list is asked for once more, then reported as format; HTTP errors are not retried', async () => {
+  let n = 0;
+  const once = worker({ fetcher: async () => (n++ ? answer('["A","B","C"]') : answer('1. A\n2. B\n3. C')) });
+  assert.equal((await once.send()).candidates.join(), 'A,B,C'); assert.equal(once.requested.length, 2);
+  assert.equal(once.requested[0].init.body, once.requested[1].init.body, 'the same request');
+  const twice = worker({ fetcher: async () => answer('not json') });
+  assert.equal((await twice.send()).error, 'format'); assert.equal(twice.requested.length, 2);
+  const http = worker({ fetcher: async () => ({ ok: false, status: 500, text: async () => '' }) });
+  assert.equal((await http.send()).error, 'http'); assert.equal(http.requested.length, 1);
+});
+test('worker reads preferences from settings and puts them in the system prompt only', async () => {
+  const w = worker({ extra: { aiAbout: 'Solar installer in Lisbon.', aiExtra: 'Keep it short.', aiAvoidCustom: true, aiAvoid: 'Hashtags' } });
+  await w.send();
+  const [system, user] = JSON.parse(w.requested[0].init.body).messages.map(m => m.content);
+  assert.match(system, /Write as this person: Solar installer in Lisbon\./); assert.match(system, /Extra instructions: Keep it short\./); assert.match(system, /- Hashtags/);
+  assert.ok(!user.includes('Lisbon'));
+  const plain = worker(); await plain.send();
+  assert.match(JSON.parse(plain.requested[0].init.body).messages[0].content, /Great post/, 'default Avoid list');
+});
+test('xh-ai-about: only from X pages, one brief clipped to 600, page text in the user message, not on Xhandy Cloud', async () => {
+  const input = { bio: 'Builds solar farms.', posts: ['Noon surplus again today.'], language: 'English' };
+  const msg = { type: 'xh-ai-about', input };
+  const w = worker({ fetcher: async () => answer('b'.repeat(900)) });
+  const r = await w.send(msg);
+  assert.equal(r.about.length, 600); assert.equal(r.candidates, undefined);
+  const [system, user] = JSON.parse(w.requested[0].init.body).messages.map(m => m.content);
+  assert.ok(!system.includes('solar farms')); assert.deepEqual(JSON.parse(user), { bio: input.bio, posts: input.posts });
+  assert.equal((await w.send(msg, { id: 'extension', url: 'chrome-extension://extension/src/options/options.html' })).error, 'sender');
+  assert.equal((await w.send({ type: 'xh-ai-about', input: { bio: '', posts: [], language: 'English' } })).error, 'input');
+  assert.equal(w.requested.length, 1);
+  const cloud = worker({ provider: 'cloud', base: '' });
+  assert.equal((await cloud.send(msg)).error, 'about_cloud'); assert.equal(cloud.requested.length, 0);
+  const off = worker({ enabled: false }); assert.equal((await off.send(msg)).error, 'disabled'); assert.equal(off.requested.length, 0);
+  const echo = worker({ fetcher: async () => answer('my key is unit-secret') });
+  const leaked = await echo.send(msg); assert.equal(leaked.error, 'format'); assert.ok(!JSON.stringify(leaked).includes('unit-secret'));
 });

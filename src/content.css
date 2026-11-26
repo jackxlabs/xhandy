@@ -219,7 +219,8 @@ button.xh-star:focus-visible {
 /* ---- profile top posts button and note button ---- */
 
 button.xh-top,
-button.xh-note-btn {
+button.xh-note-btn,
+button.xh-about-btn {
   all: unset;
   box-sizing: border-box;
   display: inline-flex;
@@ -245,17 +246,20 @@ button.xh-note-btn {
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 button.xh-top svg,
-button.xh-note-btn svg {
+button.xh-note-btn svg,
+button.xh-about-btn svg {
   flex-shrink: 0;
 }
 button.xh-top:hover,
-button.xh-note-btn:hover {
+button.xh-note-btn:hover,
+button.xh-about-btn:hover {
   color: var(--xh-fg);
   background: var(--xh-chip);
   border-color: var(--xh-border);
 }
 button.xh-top:focus-visible,
-button.xh-note-btn:focus-visible {
+button.xh-note-btn:focus-visible,
+button.xh-about-btn:focus-visible {
   outline: 2px solid var(--xh-accent);
   outline-offset: 1px;
 }
@@ -1148,3 +1152,10 @@ svg.xh-rev-chart {
 .xh-ai-note p { margin: 0; }
 .xh-ai-note textarea { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 6px 8px; font: inherit; font-weight: 400; color: inherit; background: var(--xh-bg); border: 1px solid var(--xh-line); border-radius: 6px; resize: vertical; }
 .xh-ai-copy { position: fixed; top: 0; inset-inline-start: -10000px; width: 1px; height: 1px; opacity: 0; }
+
+/* Draft About me on the user's own profile: a button under the bio and, after pressing it, a panel under the button. */
+button.xh-about-btn { margin: 8px 0 0; }
+button.xh-about-btn:disabled { opacity: 0.6; cursor: progress; }
+.xh-about { display: block; margin-top: 8px; box-shadow: none; }
+.xh-about-status { margin: 0 0 8px; }
+.xh-about-text { display: block; box-sizing: border-box; width: 100%; padding: 6px 8px; font: inherit; color: inherit; background: var(--xh-bg); border: 1px solid var(--xh-line); border-radius: 6px; resize: vertical; }

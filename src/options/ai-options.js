@@ -25,6 +25,7 @@
     translate();
     const s = (await XH.store.get()).settings;
     for (const key of fields) $(key)[$(key).type === 'checkbox' ? 'checked' : 'value'] = s[key];
+    loadPrefs(s);
     currentBase = s.aiBase;
     const saved = (await chrome.storage.local.get('xh:aiKey'))['xh:aiKey'];
     $('aiKey').value = saved?.base === currentBase ? saved.key : '';
@@ -76,8 +77,40 @@
     } catch { status(XH.t('ai_error_network')); }
     finally { $('aiTest').disabled = false; }
   });
+  // How drafts sound: saved as you type, unlike the provider settings above, which wait for Apply.
+  const PREFS = ['aiAbout', 'aiAvoid', 'aiExtra'];
+  let avoidCustom = false, prefsStatusTimer = null;
+  const prefsTimers = {}; // one per box, so typing in the next box never drops the last one's save
+  function counts() { for (const id of PREFS) $(id + 'Count').textContent = `${$(id).value.length}/${$(id).maxLength}`; }
+  function showAvoid(s) {
+    avoidCustom = s.aiAvoidCustom === true;
+    $('aiAvoid').value = avoidCustom ? s.aiAvoid ?? '' : XH.t('ai_avoid_default');
+  }
+  function loadPrefs(s) {
+    for (const id of PREFS) clearTimeout(prefsTimers[id]);
+    $('aiAbout').value = s.aiAbout ?? ''; $('aiExtra').value = s.aiExtra ?? ''; showAvoid(s); counts();
+  }
+  async function savePrefs(patch) {
+    await XH.store.update(['settings'], s => Object.assign(s.settings, patch));
+    $('aiPrefsStatus').textContent = XH.t('opt_saved');
+    clearTimeout(prefsStatusTimer); prefsStatusTimer = setTimeout(() => { $('aiPrefsStatus').textContent = ''; }, 1500);
+  }
+  // The first edit of the Avoid box makes the list the user's own; until then the built-in list is used.
+  const prefsPatch = id => (id === 'aiAvoid' ? { aiAvoid: $('aiAvoid').value, aiAvoidCustom: avoidCustom = true } : { [id]: $(id).value });
+  for (const id of PREFS) {
+    $(id).addEventListener('input', () => {
+      counts(); if (id === 'aiAvoid') avoidCustom = true;
+      clearTimeout(prefsTimers[id]); prefsTimers[id] = setTimeout(() => savePrefs(prefsPatch(id)), 500);
+    });
+    $(id).addEventListener('change', () => { clearTimeout(prefsTimers[id]); savePrefs(prefsPatch(id)); });
+  }
+  $('aiAvoidRestore').addEventListener('click', async () => {
+    clearTimeout(prefsTimers.aiAvoid);
+    await savePrefs({ aiAvoidCustom: false, aiAvoid: '' });
+    showAvoid({ aiAvoidCustom: false }); counts();
+  });
   // Existing options load/import/reset drives this event after language and store refresh.
   document.addEventListener('xh-options-loaded', load);
-  document.addEventListener('xh-lang-changed', () => { translate(); cloudAvailability(); });
+  document.addEventListener('xh-lang-changed', () => { translate(); cloudAvailability(); if (!avoidCustom) { showAvoid({ aiAvoidCustom: false }); counts(); } });
   load();
 })();
