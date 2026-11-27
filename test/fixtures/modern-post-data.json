@@ -1,0 +1,53 @@
+{
+  "data": {
+    "viewer": {
+      "user_results": {
+        "result": {
+          "__typename": "User",
+          "rest_id": "99",
+          "core": { "screen_name": "me_test" },
+          "relationship_counts": { "followers": 100 }
+        }
+      }
+    },
+    "items": [
+      {
+        "__typename": "Tweet",
+        "rest_id": "1001",
+        "core": { "user_results": { "result": { "__typename": "User", "rest_id": "99", "core": { "screen_name": "me_test" } } } },
+        "counts": { "reply_count": 3, "favorite_count": 9 },
+        "details": { "created_at_ms": 1795505000123, "full_text": "@modernfriend Good point", "display_text_range": [14, 24] },
+        "reply_to_results": { "__typename": "TweetResults", "rest_id": "1002" },
+        "reply_to_user_results": { "rest_id": "81", "result": { "__typename": "User", "rest_id": "81", "core": { "screen_name": "modernfriend" } } },
+        "views": { "count": "320" }
+      },
+      {
+        "__typename": "Tweet",
+        "rest_id": "1002",
+        "core": {
+          "user_results": {
+            "result": {
+              "__typename": "User",
+              "rest_id": "81",
+              "core": { "screen_name": "modernfriend" },
+              "relationship_perspectives": { "following": true, "followed_by": true },
+              "relationship_counts": { "followers": 500 }
+            }
+          }
+        },
+        "counts": { "reply_count": 12, "favorite_count": 4 },
+        "details": { "created_at_ms": 1795504800123, "full_text": "Original" },
+        "views": { "count": "2800" }
+      },
+      {
+        "__typename": "Tweet",
+        "rest_id": "1003",
+        "core": { "user_results": { "result": { "__typename": "User", "rest_id": "81", "core": { "screen_name": "modernfriend" } } } },
+        "counts": { "reply_count": 0, "favorite_count": 0 },
+        "details": { "created_at_ms": 1795505100123, "full_text": "@me_test Thanks", "display_text_range": [9, 15] },
+        "reply_to_results": { "__typename": "TweetResults", "rest_id": "1001" },
+        "reply_to_user_results": { "rest_id": "99", "result": { "__typename": "User", "core": { "screen_name": "me_test" } } }
+      }
+    ]
+  }
+}

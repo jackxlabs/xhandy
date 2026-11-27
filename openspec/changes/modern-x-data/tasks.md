@@ -3,7 +3,8 @@
 Branch `feat/contrib-ffcclabs` (worktree `../x-helper-contrib`). Every commit carries `Co-authored-by: ffcclabs <340524168+ffcclabs@users.noreply.github.com>`. Old, a, b, c layouts must keep passing after every group.
 
 ## 1. Modern e2e layout first
-- [ ] 1.1 Add `modern` to the e2e layouts from his fixtures (timeline, status, profile, notifications, textarea composer, modern CreateTweet mock). Check: it runs and fails where main is broken (record the failing steps), old/a/b/c unchanged.
+- [x] 1.1 Add `modern` to the e2e layouts from his fixtures (timeline, status, profile, notifications, textarea composer, modern CreateTweet mock). Check: it runs and fails where main is broken (record the failing steps), old/a/b/c unchanged.
+  Done: baseline of failing steps in `modern-baseline.md`. Lessons: e2e asserts go through `test/safe-assert.mjs`; run the e2e under a memory cap (a failing assert on a Playwright handle used up all memory).
 
 ## 2. Finding posts, composer, buttons
 - [ ] 2.1 posts.js without `<time>`, tweetInfo time fallbacks, role=link focus, selectors, textarea `composerText`. Check: modern layout's badge, shortcut, duplicate-warning and reply-count steps pass; unit test for snowflake time.

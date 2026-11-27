@@ -38,7 +38,9 @@ CHROMIUM=/usr/bin/chromium npm run e2e     # 在真实 Chromium 里加载扩展�
 
 提交前两样都要过。改了 X 页面的选择器，要同步更新 `test/fixtures/` 里的假页面。
 
-`npm run e2e` 把全部场景按四种页面布局各跑一遍（并行，约 3 分钟）：`old` 是 X 旧版，`a` 去掉 article 上的 `data-testid`，`b` 帖子换成放在 `cellInnerDiv` 里的普通 div，`c` 普通 div、没有列表格子、帖子里的 `data-testid` 也去掉（测试改从 `data-e2e` 找，扩展不读它）。只跑一种：`XH_LAYOUT=c CHROMIUM=/usr/bin/chromium node test/e2e.mjs`。假页面里找帖子内元素用 `E2E.q("like")`，测试代码里用 `T("like")`，这样四种布局都能找到。
+`npm run e2e` 把全部场景按五种页面布局各跑一遍（最多 3 个并行，`XH_CONCURRENCY` 可改）：`old` 是 X 旧版，`a` 去掉 article 上的 `data-testid`，`b` 帖子换成放在 `cellInnerDiv` 里的普通 div，`c` 普通 div、没有列表格子、帖子里的 `data-testid` 也去掉（测试改从 `data-e2e` 找，扩展不读它）。`modern` 是 X 的新版页面（帖子链接没有 `<time>`、回复框是 `<textarea>`、按钮没有 `data-testid`、接口用新字段，由 `test/modern-x.mjs` 从旧假页面转换）。只跑一种：`XH_LAYOUT=c CHROMIUM=/usr/bin/chromium node test/e2e.mjs`。假页面里找帖子内元素用 `E2E.q("like")`，测试代码里用 `T("like")`，这样每种布局都能找到。
+
+测试里的断言一律从 `test/safe-assert.mjs` 引入，不要直接用 `node:assert`：带 Playwright 元素句柄的断言失败时会把内存吃光（2026-11-26 把整台机器的内存和交换区用完，终端被系统杀掉）。`test/safe-assert.test.js` 会检查这一点。跑 e2e 时给它套上内存上限，例如 `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 npm run e2e`。
 
 ## 发版
 

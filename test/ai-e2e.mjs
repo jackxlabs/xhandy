@@ -1,11 +1,13 @@
 import { createServer } from 'node:http';
-import assert from 'node:assert/strict';
+import { strict as assert } from './safe-assert.mjs';
 import { evalUntil } from './poll.mjs';
+import { focusPost } from './modern-x.mjs';
 
 // Opens the reply box for post #id the way X lets a user in this e2e layout (see test/e2e.mjs): X's reply button, or,
 // in layout c where the button carries no mark Xhandy reads, X's own r shortcut on the focused post.
 export async function openReply(page, layout, id) {
   if (layout === 'c') { await page.focus('#' + id); await page.keyboard.press('r'); }
+  else if (layout === 'modern') await page.click(`#${id} [data-e2e="reply"]`);
   else await page.click(`#${id} [data-testid="reply"]`);
 }
 
@@ -26,17 +28,34 @@ export async function aiE2e(ctx, extId, step, layout) {
     });
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
-  const options = await ctx.newPage(), page = await ctx.newPage();
-  const editor = '[data-testid="tweetTextarea_0"][contenteditable="true"]';
+  let options, page;
+  const isModern = layout === 'modern';
+  const editor = isModern ? 'form textarea[aria-multiline="true"]' : '[data-testid="tweetTextarea_0"][contenteditable="true"]';
+  const editorText = (p = page) => isModern ? p.locator(editor).inputValue() : p.locator(editor).innerText();
   const replyTo = (id) => openReply(page, layout, id);
   const setButton = (on) => options.evaluate(on => XH.store.update(['settings'], s => { s.settings.aiButton = on; }), on);
   // Where the editor, our button and the avatar are inside one composer (scope), in page pixels.
-  const geometry = (p, scope) => p.evaluate(scope => {
-    const root = document.querySelector(scope), chip = root.querySelector('.xh-ai-draft');
+  const geometry = (p, scope) => p.evaluate(({ scope, isModern }) => {
+    const root = document.querySelector(scope);
+    if (!root) throw new Error(`geometry(${scope}): composer root not found`);
+    const chip = root.querySelector('.xh-ai-draft');
     const rect = el => el ? el.getBoundingClientRect().toJSON() : null;
-    return { box: rect(root.querySelector('[contenteditable="true"]')), avatar: rect(root.querySelector('.cmp-av')), chip: rect(chip), send: rect(root.querySelector('[data-testid^="tweetButton"]')),
-      toolbar: !!chip?.closest('.cmp-tools'), afterIcons: !!chip?.previousElementSibling?.matches('nav'), inTextarea: !!chip?.closest('[data-testid^="tweetTextarea_"]') };
-  }, scope);
+    const form = root.matches('form') ? root : root.querySelector('form');
+    let ta = null;
+    if (isModern) {
+      // Missing composer form/textarea must fail the step instead of silently passing inTextarea: false.
+      if (!form) throw new Error(`geometry(${scope}): modern composer <form> not found`);
+      ta = form.querySelector('textarea[aria-multiline="true"]');
+      if (!ta) throw new Error(`geometry(${scope}): modern composer textarea not found`);
+    }
+    const boxEl = isModern ? ta : root.querySelector('[contenteditable="true"]');
+    const sendSel = isModern ? 'button[data-slot="xds-button"]' : '[data-testid^="tweetButton"]';
+    const box = rect(boxEl), chipRect = rect(chip);
+    const overlaps = (a, b) => !!(a && b && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1);
+    return { box, avatar: rect(root.querySelector('.cmp-av')), chip: chipRect, send: rect(root.querySelector(sendSel)),
+      toolbar: !!chip?.closest('.cmp-tools'), afterIcons: !!chip?.previousElementSibling?.matches('nav'),
+      inTextarea: isModern ? !!(chip && (ta.contains(chip) || overlaps(chipRect, box))) : !!chip?.closest('[data-testid^="tweetTextarea_"]') };
+  }, { scope, isModern });
   // The button mounts without changing the editor's width, and sits below the editor and the avatar, never beside them.
   async function mountsBesideNothing(p, scope) {
     await setButton(false); await p.waitForSelector(`${scope} .xh-ai-draft`, { state: 'detached' });
@@ -51,6 +70,8 @@ export async function aiE2e(ctx, extId, step, layout) {
     return on;
   }
   try {
+    options = await ctx.newPage();
+    page = await ctx.newPage();
     await options.goto(`chrome-extension://${extId}/src/options/options.html#ai`);
     const backup = await options.evaluate(() => chrome.storage.local.get(['xh:settings', 'xh:aiKey']));
     try {
@@ -92,31 +113,33 @@ export async function aiE2e(ctx, extId, step, layout) {
         assert.equal(lastBody.messages[1].content, 'Connection test.');
       });
       await step('AI candidates do not insert before selection, then insert without clicking or sending on X', async () => {
-        await page.evaluate(() => {
+        await page.evaluate((modern) => {
           window.aiUntrustedClicks = 0; window.aiSends = 0; window.aiNativeInputs = 0;
-          document.addEventListener('input', e => { if (e.isTrusted && e.target.matches('[contenteditable="true"]')) window.aiNativeInputs++; });
-          document.addEventListener('click', e => { if (!e.isTrusted) window.aiUntrustedClicks++; if (e.target.closest('[data-testid="tweetButton"]')) window.aiSends++; }, true);
-        });
+          const boxSel = modern ? 'textarea[aria-multiline="true"]' : '[contenteditable="true"]';
+          const sendSel = modern ? 'button[data-slot="xds-button"]' : '[data-testid="tweetButton"]';
+          document.addEventListener('input', e => { if (e.isTrusted && e.target.matches(boxSel)) window.aiNativeInputs++; });
+          document.addEventListener('click', e => { if (!e.isTrusted) window.aiUntrustedClicks++; if (e.target.closest(sendSel)) window.aiSends++; }, true);
+        }, isModern);
         await page.fill(editor, ''); await replyTo('fresh');
         await page.click('.xh-ai-draft'); await page.waitForSelector('.xh-ai-candidate');
         assert.equal(await page.locator('.xh-ai-candidate').count(), 3);
-        assert.equal(await page.locator(editor).innerText(), '');
+        assert.equal(await editorText(), '');
         const payload = JSON.parse(lastBody.messages[1].content);
         assert.equal(payload.originalPost.handle, 'alice'); assert.equal(payload.originalPost.text, 'fresh post');
         const inputsBefore = await page.evaluate(() => window.aiNativeInputs);
         await page.locator('.xh-ai-candidate').first().click();
-        assert.equal(await page.locator(editor).innerText(), candidates[0]);
+        assert.equal(await editorText(), candidates[0]);
         assert.ok(await page.evaluate(n => window.aiNativeInputs > n, inputsBefore), 'native insertText input reaches editor');
         assert.deepEqual(await page.evaluate(() => [window.aiUntrustedClicks, window.aiSends]), [0, 0]);
         await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
-        assert.equal(await page.locator(editor).innerText(), '', 'candidate insertion preserves native undo');
+        assert.equal(await editorText(), '', 'candidate insertion preserves native undo');
       });
       await step('AI reply draft reads the post focused with X\'s r shortcut', async () => {
-        await page.fill(editor, ''); await page.focus('#old'); await page.keyboard.press('r');
+        await page.fill(editor, ''); await focusPost(page, layout, 'old'); await page.keyboard.press('r');
         await page.keyboard.press('Alt+KeyG'); await page.waitForSelector('.xh-ai-candidate');
         const payload = JSON.parse(lastBody.messages[1].content);
         assert.equal(payload.originalPost.handle, 'bob'); assert.equal(payload.originalPost.text, 'old post');
-        assert.equal(await page.locator(editor).innerText(), '');
+        assert.equal(await editorText(), '');
         await page.keyboard.press('Escape');
         await replyTo('fresh');
       });
@@ -124,12 +147,12 @@ export async function aiE2e(ctx, extId, step, layout) {
         await page.fill(editor, ''); await page.focus(editor); await page.keyboard.press('Alt+KeyG');
         await page.waitForSelector('.xh-ai-candidate'); await page.keyboard.press('Escape');
         assert.equal(await page.locator('.xh-ai-panel:popover-open').count(), 0);
-        assert.equal(await page.locator(editor).innerText(), '');
+        assert.equal(await editorText(), '');
         await page.keyboard.press('Alt+KeyG'); await page.waitForSelector('.xh-ai-candidate');
         // Change without clicking outside, so the popover remains open, simulating an async editor update.
-        await page.locator(editor).evaluate(el => { el.textContent = 'My newer draft'; });
+        await page.locator(editor).evaluate((el, modern) => { if (modern) el.value = 'My newer draft'; else el.textContent = 'My newer draft'; }, isModern);
         await page.locator('.xh-ai-candidate').first().click();
-        assert.equal(await page.locator(editor).innerText(), 'My newer draft');
+        assert.equal(await editorText(), 'My newer draft');
         await page.keyboard.press('Escape');
       });
       await step('AI button: one chip in the reply dialog\'s toolbar after the icons; the editor keeps its width', async () => {
@@ -170,7 +193,7 @@ export async function aiE2e(ctx, extId, step, layout) {
           await sp.click('#inline-reply .xh-ai-draft'); await sp.waitForSelector('.xh-ai-candidate');
           const payload = JSON.parse(lastBody.messages[1].content);
           assert.equal(payload.originalPost.text, 'focal post text');
-          assert.equal(await sp.locator(editor).innerText(), '');
+          assert.equal(await editorText(sp), '');
           await shot('panel-light');
           await sp.keyboard.press('Escape');
           if (process.env.SHOTS) {
@@ -352,7 +375,7 @@ export async function aiE2e(ctx, extId, step, layout) {
         await page.click('.xh-ai-regenerate'); await page.waitForSelector('.xh-ai-candidate');
         let payload = JSON.parse(lastBody.messages[1].content);
         assert.deepEqual([payload.tone, payload.language], ['humorous', 'English']);
-        assert.equal((await page.locator(editor).innerText()).trim(), '', 'nothing inserted before a pick');
+        assert.equal((await editorText()).trim(), '', 'nothing inserted before a pick');
         await page.keyboard.press('Escape');
         await page.fill(editor, 'Some text of mine');
         const before = calls;
@@ -366,10 +389,10 @@ export async function aiE2e(ctx, extId, step, layout) {
         await page.click('.xh-ai-rewrite[data-action="polish"]'); await page.waitForSelector('.xh-ai-candidate');
         payload = JSON.parse(lastBody.messages[1].content);
         assert.deepEqual([payload.task, payload.tone], ['polish', 'humorous']);
-        assert.equal(await page.locator(editor).innerText(), 'Some text of mine');
+        assert.equal(await editorText(), 'Some text of mine');
         await page.click('.xh-ai-close');
         await page.waitForSelector('.xh-ai-panel', { state: 'detached' }); // out of the page once closed
-        assert.equal(await page.evaluate(() => !!document.activeElement.closest('[contenteditable="true"]')), true, 'close returns focus to the editor');
+        assert.equal(await page.evaluate(modern => !!document.activeElement.closest(modern ? 'textarea[aria-multiline="true"]' : '[contenteditable="true"]'), isModern), true, 'close returns focus to the editor');
       });
       await step('AI button setting off removes the button and adds nothing to the reply box; Alt+G still drafts', async () => {
         await options.reload(); await options.waitForSelector('#aiButton');
@@ -381,9 +404,9 @@ export async function aiE2e(ctx, extId, step, layout) {
         await page.fill(editor, ''); await replyTo('fresh');
         await page.focus(editor); await page.keyboard.press('Alt+KeyG'); await page.waitForSelector('.xh-ai-candidate');
         assert.equal(JSON.parse(lastBody.messages[1].content).originalPost.text, 'fresh post');
-        assert.equal((await page.locator(editor).innerText()).trim(), '', 'nothing inserted before a pick');
+        assert.equal((await editorText()).trim(), '', 'nothing inserted before a pick');
         await page.locator('.xh-ai-candidate').first().click();
-        assert.equal(await page.locator(editor).innerText(), candidates[0]);
+        assert.equal(await editorText(), candidates[0]);
         await page.waitForFunction(() => !document.querySelector('[class*="xh-ai"]')); // the panel leaves too
         assert.deepEqual(await page.evaluate(() => [window.aiUntrustedClicks, window.aiSends]), [0, 0]);
         await options.check('#aiButton');
@@ -396,9 +419,9 @@ export async function aiE2e(ctx, extId, step, layout) {
         }, candidates[0]);
         await page.fill(editor, 'This is my original draft');
         await page.click('.xh-ai-draft'); await page.click('.xh-ai-rewrite[data-action="polish"]'); await page.waitForSelector('.xh-ai-candidate');
-        assert.equal(await page.locator(editor).innerText(), 'This is my original draft');
+        assert.equal(await editorText(), 'This is my original draft');
         await page.locator('.xh-ai-candidate').first().click();
-        assert.equal(await page.locator(editor).innerText(), candidates[0]);
+        assert.equal(await editorText(), candidates[0]);
         await page.waitForSelector('.xh-dup');
         assert.deepEqual(await page.evaluate(() => [window.aiUntrustedClicks, window.aiSends]), [0, 0]);
       });
@@ -410,9 +433,9 @@ export async function aiE2e(ctx, extId, step, layout) {
           await page.click(`.xh-ai-rewrite[data-action="${action}"]`); await page.waitForSelector('.xh-ai-candidate');
           const payload = JSON.parse(lastBody.messages[1].content);
           assert.equal(payload.task, action); assert.equal(payload.language, 'English');
-          assert.equal(await page.locator(editor).innerText(), 'A sentence to rewrite');
+          assert.equal(await editorText(), 'A sentence to rewrite');
           await page.locator('.xh-ai-candidate').first().click();
-          assert.equal(await page.locator(editor).innerText(), candidates[0]);
+          assert.equal(await editorText(), candidates[0]);
         }
       });
       const stored = () => options.evaluate(async () => (await chrome.storage.local.get('xh:settings'))['xh:settings']);
@@ -436,7 +459,7 @@ export async function aiE2e(ctx, extId, step, layout) {
         assert.equal(await options.textContent('#aiAboutCount'), '55/600');
         assert.equal(await options.getAttribute('#aiAbout', 'maxlength'), '600');
         // The next draft carries them in the system prompt, never in the page data. The reply box is put back as it was after.
-        const prior = await page.locator(editor).innerText();
+        const prior = await editorText();
         await page.fill(editor, ''); await replyTo('fresh');
         await page.click('.xh-ai-draft'); await page.waitForSelector('.xh-ai-candidate');
         const [system, user] = lastBody.messages.map(m => m.content);
@@ -511,7 +534,7 @@ export async function aiE2e(ctx, extId, step, layout) {
         statusCode = 401;
         await page.click('.xh-ai-draft'); await page.click('.xh-ai-rewrite[data-action="polish"]');
         await page.waitForFunction(() => document.querySelector('.xh-ai-panel').textContent.includes('HTTP 401'));
-        assert.equal(await page.locator(editor).innerText(), candidates[0]);
+        assert.equal(await editorText(), candidates[0]);
         assert.ok(!(await page.locator('.xh-ai-panel').innerText()).includes('fake-e2e-key'));
         await options.uncheck('#aiEnabled'); await options.click('#aiSave');
         await page.waitForSelector('.xh-ai-draft', { state: 'detached' });
@@ -522,5 +545,5 @@ export async function aiE2e(ctx, extId, step, layout) {
         await chrome.storage.local.remove('xh:aiKey'); await chrome.storage.local.set(backup);
       }, backup);
     }
-  } finally { await page.close(); await options.close(); await new Promise(resolve => server.close(resolve)); }
+  } finally { await page?.close(); await options?.close(); await new Promise(resolve => server.close(resolve)); }
 }

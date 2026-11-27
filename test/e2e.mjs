@@ -6,31 +6,84 @@
 //   old  X's layout as of 0.7.0: each post is article[data-testid="tweet"]
 //   a    the post's article has no data-testid
 //   b    each post is a plain div (no data-testid, no role) inside X's list cell, div[data-testid="cellInnerDiv"]
-//   c    each post is a plain div, no list cell, and no data-testid inside the post either (the e2e finds those
-//        elements through data-e2e, which Xhandy never reads)
+//   c       each post is a plain div, no list cell, and no data-testid inside the post either (the e2e finds those
+//           elements through data-e2e, which Xhandy never reads)
+//   modern  X's new page format: bare <article> inside div[role="link"], no data-testid inside posts, no <time> on
+//           timeline posts (Snowflake IDs), <form><textarea> composer, aria-label Follow buttons, modern GraphQL JSON
 import { aiE2e } from "./ai-e2e.mjs";
 import { cloudFixture, cloudE2e } from "./cloud-e2e.mjs";
+import { createModernIds, focusPost, modernHtml, toModernGraphQL } from "./modern-x.mjs";
 import { chromium } from "playwright-core";
 import { evalUntil } from "./poll.mjs";
 import { spawn } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import assert from "node:assert";
+import assert from "./safe-assert.mjs";
 
-const LAYOUTS = ["old", "a", "b", "c"];
+const LAYOUTS = ["old", "a", "b", "c", "modern"];
 if (!process.env.XH_LAYOUT) {
-  const runs = LAYOUTS.map((l) => new Promise((done) => {
+  // Cap concurrent Chromium instances (default 3; override via XH_CONCURRENCY) so running
+  // all 5 layouts does not exhaust RAM/swap, and forward signals so children clean up temp dirs.
+  const maxParallel = Math.max(1, Number(process.env.XH_CONCURRENCY) || 3);
+  const active = new Set();
+  let stopping = false;
+  for (const sig of ["SIGINT", "SIGTERM"]) {
+    process.on(sig, async () => {
+      if (stopping) return;
+      stopping = true;
+      const code = sig === "SIGTERM" ? 143 : 130;
+      const kids = [...active];
+      for (const child of kids) child.kill(sig);
+      // Wait for children to run their cleanup (cap 10 s) so xh-ext-* / xh-* temp dirs are removed.
+      const exited = Promise.all(
+        kids.map((child) =>
+          child.exitCode !== null || child.signalCode !== null
+            ? Promise.resolve()
+            : new Promise((resolve) => child.once("close", resolve))
+        )
+      );
+      let timer;
+      await Promise.race([
+        exited,
+        new Promise((resolve) => {
+          timer = setTimeout(() => {
+            for (const child of active) child.kill("SIGKILL");
+            resolve();
+          }, 10000);
+        }),
+      ]);
+      clearTimeout(timer);
+      process.exit(code);
+    });
+  }
+  const results = new Array(LAYOUTS.length);
+  let next = 0;
+  const runLayout = (l) => new Promise((done) => {
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, XH_LAYOUT: l } });
+    active.add(child);
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
-    child.on("close", (code) => done({ l, code, out }));
-  }));
+    child.on("close", (code) => {
+      active.delete(child);
+      done({ l, code, out });
+    });
+  });
+  await Promise.all(
+    Array.from({ length: Math.min(maxParallel, LAYOUTS.length) }, async () => {
+      while (!stopping && next < LAYOUTS.length) {
+        const idx = next++;
+        results[idx] = await runLayout(LAYOUTS[idx]);
+      }
+    })
+  );
+  // Let the signal handler finish waiting and exit without printing partial results.
+  if (stopping) await new Promise(() => {});
   let bad = false;
-  for (const { l, code, out } of await Promise.all(runs)) {
+  for (const { l, code, out } of results) {
     const lines = out.trimEnd().split("\n");
     console.log(lines.map((x) => `[${l}] ${x}`).join("\n"));
     console.log(`[${l}] ${lines.filter((x) => x.startsWith("ok ")).length} ok, ${lines.filter((x) => x.startsWith("FAIL")).length} failed, exit ${code}\n`);
@@ -40,11 +93,14 @@ if (!process.env.XH_LAYOUT) {
 }
 const LAYOUT = process.env.XH_LAYOUT;
 if (!LAYOUTS.includes(LAYOUT)) throw new Error("XH_LAYOUT must be one of " + LAYOUTS.join(", "));
+const modernIds = LAYOUT === "modern" ? createModernIds() : null;
+const PID = (id) => (modernIds && Object.hasOwn(modernIds.idMap, String(id)) ? modernIds.idMap[String(id)] : String(id));
 // An in-post element by the data-testid X gives it, wherever this layout put it.
 const T = (id) => `:is([data-testid="${id}"], [data-e2e="${id}"])`;
 // The fake pages in this run's layout, from the fixtures written in X's old one.
-function layout(html) {
+function layout(html, kind = "timeline") {
   if (LAYOUT === "old") return html;
+  if (LAYOUT === "modern") return modernHtml(html, kind, modernIds.idMap);
   // X's newer layout marks less in the composer too: b and c have no toolBar or fileInput marks there.
   if (LAYOUT === "b" || LAYOUT === "c") html = html.replace(/ data-testid="(toolBar|fileInput|gifSearchButton|geoButton)"/g, "");
   return html.replace(/<article data-testid="tweet"([^>]*)>([\s\S]*?)<\/article>/g, (_, attrs, inner) => {
@@ -56,30 +112,119 @@ function layout(html) {
 }
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const fixture = layout(readFileSync(join(root, "test/fixtures/timeline.html"), "utf8"));
-const profile = readFileSync(join(root, "test/fixtures/profile.html"), "utf8");
+const fixture = layout(readFileSync(join(root, "test/fixtures/timeline.html"), "utf8"), "timeline");
+const profileRaw = readFileSync(join(root, "test/fixtures/profile.html"), "utf8");
+const profile = LAYOUT === "modern" ? modernHtml(profileRaw, "profile", modernIds.idMap) : profileRaw;
 // The signed-in user's own profile, with a bio and their posts (Draft About me reads them).
-const ownProfile = layout(readFileSync(join(root, "test/fixtures/own-profile.html"), "utf8"));
-const following = readFileSync(join(root, "test/fixtures/following.html"), "utf8");
-const status = layout(readFileSync(join(root, "test/fixtures/status.html"), "utf8"));
+const ownProfile = layout(readFileSync(join(root, "test/fixtures/own-profile.html"), "utf8"), "own-profile");
+const followingRaw = readFileSync(join(root, "test/fixtures/following.html"), "utf8");
+const following = LAYOUT === "modern" ? modernHtml(followingRaw, "following", modernIds.idMap) : followingRaw;
+const status = layout(readFileSync(join(root, "test/fixtures/status.html"), "utf8"), "status");
 // A status page whose reply box is a real Draft.js editor, like X's (test only: the libraries are devDependencies).
-const draftStatus = layout(readFileSync(join(root, "test/fixtures/draft-status.html"), "utf8"));
+const draftStatus = layout(readFileSync(join(root, "test/fixtures/draft-status.html"), "utf8"), "draft-status");
+const modernTimeline = LAYOUT === "modern" ? readFileSync(join(root, "test/fixtures/modern-timeline.html"), "utf8") : "";
+const modernPostData = LAYOUT === "modern" ? readFileSync(join(root, "test/fixtures/modern-post-data.json"), "utf8") : "";
 const draftVendor = {
   "immutable.js": "immutable/dist/immutable.min.js", "react.js": "react/umd/react.production.min.js",
   "react-dom.js": "react-dom/umd/react-dom.production.min.js", "draft.js": "draft-js/dist/Draft.min.js", "Draft.css": "draft-js/dist/Draft.css",
 };
-const api = {
-  HomeTimeline: readFileSync(join(root, "test/fixtures/home-timeline.json"), "utf8"),
-  UserTweets: readFileSync(join(root, "test/fixtures/user-tweets.json"), "utf8"),
-  Following: readFileSync(join(root, "test/fixtures/following.json"), "utf8"),
+const loadApi = (file) => {
+  const raw = readFileSync(join(root, "test/fixtures", file), "utf8");
+  return LAYOUT === "modern" ? JSON.stringify(toModernGraphQL(JSON.parse(raw), modernIds)) : raw;
 };
+const api = {
+  HomeTimeline: loadApi("home-timeline.json"),
+  UserTweets: loadApi("user-tweets.json"),
+  Following: loadApi("following.json"),
+};
+const modernNotifBase = LAYOUT === "modern"
+  ? JSON.parse(
+      readFileSync(join(root, "test/fixtures/notifications.json"), "utf8")
+        .replace(/viewer_jack/g, "me_test")
+        .replace(/"9999"/g, '"99"')
+    )
+  : null;
+// Builds a modern notifications payload, optionally appending one per-load like whose fresh
+// L:<userId>:<postId> key lets the reload test confirm this load was processed in xh:inSeen.
+function buildModernNotifications(probe) {
+  const clone = structuredClone(modernNotifBase);
+  if (probe) {
+    clone.data.notification_timeline.timeline.instructions[0].entries.push({
+      entryId: `notification-probe-${probe.postId}`,
+      content: {
+        itemContent: {
+          __typename: "TimelineNotification",
+          id: `notif-probe-${probe.postId}`,
+          timestamp_ms: String(1760000010000 + Number(probe.postId)),
+          notification_icon: "heart_icon",
+          clientEventInfo: { element: "users_liked_your_tweet" },
+          template: {
+            __typename: "TimelineNotificationAggregateUserActions",
+            from_users: [{
+              user_results: {
+                result: {
+                  __typename: "User",
+                  rest_id: probe.userId,
+                  core: { screen_name: probe.handle, name: probe.handle },
+                },
+              },
+            }],
+            target_objects: [{
+              tweet_results: {
+                result: {
+                  __typename: "Tweet",
+                  rest_id: probe.postId,
+                  core: {
+                    user_results: {
+                      result: {
+                        __typename: "User",
+                        rest_id: "99",
+                        core: { screen_name: "me_test", name: "Viewer Jack" },
+                      },
+                    },
+                  },
+                  legacy: { full_text: `Probe post ${probe.postId}` },
+                },
+              },
+            }],
+          },
+        },
+      },
+    });
+  }
+  return JSON.stringify(toModernGraphQL(clone));
+}
 
 // Headless Chromium can't answer the optional host permission prompt, so the extension is loaded
 // from a copy whose manifest already grants the local fake AI provider's origin. Only the test copy
 // changes; the real manifest keeps it optional.
 const extRoot = mkdtempSync(join(tmpdir(), "xh-ext-"));
+let cloud, userDataDir, ctx, page, cleaned = false;
+async function cleanup() {
+  if (cleaned) return;
+  cleaned = true;
+  // Bound shutdown waits so temp-dir removal still finishes within the parent runner's 10 s cap.
+  const settle = (p) => {
+    let t;
+    return Promise.race([
+      Promise.resolve(p).catch(() => {}),
+      new Promise((r) => { t = setTimeout(r, 4000); }),
+    ]).finally(() => clearTimeout(t));
+  };
+  await settle(page?.close());
+  await settle(ctx?.close());
+  await settle(cloud?.close());
+  if (userDataDir) rmSync(userDataDir, { recursive: true, force: true });
+  rmSync(extRoot, { recursive: true, force: true });
+}
+for (const sig of ["SIGINT", "SIGTERM"]) {
+  process.on(sig, async () => {
+    await cleanup();
+    process.exit(sig === "SIGTERM" ? 143 : 130);
+  });
+}
 cpSync(root, extRoot, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git|dist|openspec)([\\/]|$)/.test(src.slice(root.length)) });
-const cloud = await cloudFixture();
+cloud = await cloudFixture();
 // Only the disposable test copy accepts a local origin; no production runtime override exists.
 const aiPath = join(extRoot, "src/lib/ai.js");
 writeFileSync(aiPath, readFileSync(aiPath, "utf8").replace("const CLOUD_ORIGIN = 'https://xhandy.app';", `const CLOUD_ORIGIN = ${JSON.stringify(cloud.origin)};`));
@@ -92,7 +237,8 @@ cpSync(join(root, "test/fixtures/clipboard-shim.js"), join(extRoot, "e2e-clipboa
 testManifest.content_scripts.find((c) => c.js.includes("src/lib/ai-composer.js")).js.unshift("e2e-clipboard-shim.js");
 writeFileSync(join(extRoot, "manifest.json"), JSON.stringify(testManifest, null, 2));
 
-const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), "xh-")), {
+userDataDir = mkdtempSync(join(tmpdir(), "xh-"));
+ctx = await chromium.launchPersistentContext(userDataDir, {
   executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
   headless: true,
   locale: "en-US",
@@ -163,6 +309,7 @@ const step = async (name, fn) => {
   }
 };
 
+let modernNotifLoad = 0;
 try {
   await ctx.route("https://x.com/**", (r) => {
     const friendship = r.request().url().match(/\/friendships\/(create|destroy)\.json$/);
@@ -205,7 +352,7 @@ try {
                   created_at: "Wed Nov 11 12:00:00 +0000 2026",
                   full_text,
                   display_text_range: [toCodePoints, toCodePoints + textCodePoints],
-                  in_reply_to_status_id_str: to === "bob" ? "222" : "111",
+                  in_reply_to_status_id_str: to === "bob" ? PID("222") : PID("111"),
                   in_reply_to_screen_name: to,
                   is_quote_status: false,
                 },
@@ -214,10 +361,99 @@ try {
           },
         },
       };
-      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+      const resBody = LAYOUT === "modern" ? toModernGraphQL(body) : body;
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(resBody) });
     }
     const name = Object.keys(api).find((k) => r.request().url().endsWith("/" + k));
     if (name) return r.fulfill({ status: 200, contentType: "application/json", body: api[name] });
+    if (LAYOUT === "modern") {
+      const reqUrl = r.request().url();
+      const parsed = new URL(reqUrl);
+      if (parsed.pathname.endsWith("/NotificationsTimeline")) {
+        const load = Number(parsed.searchParams.get("load")) || modernNotifLoad || 1;
+        return r.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: buildModernNotifications({ userId: "802", handle: "probe_fetch", postId: String(8100 + load) }),
+        });
+      }
+      if (reqUrl === "https://x.com/home?layout=modern") {
+        return r.fulfill({ status: 200, contentType: "text/html", body: modernTimeline });
+      }
+      if (reqUrl === "https://x.com/home?layout=modern-preload") {
+        const packet = JSON.stringify(modernPostData);
+        const initial = '<script>window.__INITIAL_DATA__={viewerId:"99",viewerScreenName:"me_test"};</script>';
+        const preload = `<script>window.preload={requestId:3,result:{kind:"json",value:${packet}}};document.currentScript.remove()</script>`;
+        return r.fulfill({ status: 200, contentType: "text/html", body: modernTimeline.replace("<nav>", initial + preload + "<nav>") });
+      }
+      if (reqUrl === "https://x.com/home?layout=modern-preload-chunked") {
+        // Simulate an inline preload script whose text grows in two chunks:
+        // chunk 1 is executed on insertion (SyntaxError, expected) and chunk 2 is
+        // appended 300 ms AFTER DOMContentLoaded so only a reader that keeps observing
+        // text growth past DOMContentLoaded (until the 10 s safety timeout) passes.
+        // Base64-encode both halves so the loader script itself never matches preloadedPayloads().
+        const full = `window.preload={requestId:3,result:{kind:"json",value:${JSON.stringify(modernPostData)}}};`;
+        const mid = Math.floor(full.length / 2);
+        const b1 = Buffer.from(full.slice(0, mid), "utf8").toString("base64");
+        const b2 = Buffer.from(full.slice(mid), "utf8").toString("base64");
+        const loader = `<script>window.__INITIAL_DATA__={viewerId:"99",viewerScreenName:"me_test"};(function(){const s=document.createElement("script");s.appendChild(document.createTextNode(atob(${JSON.stringify(b1)})));document.head.appendChild(s);const appendRest=()=>setTimeout(()=>s.appendChild(document.createTextNode(atob(${JSON.stringify(b2)}))),300);if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",appendRest,{once:true});else appendRest();})();</script>`;
+        return r.fulfill({ status: 200, contentType: "text/html", body: modernTimeline.replace("<nav>", loader + "<nav>") });
+      }
+      if (reqUrl === "https://x.com/home?layout=modern-bad-preload") {
+        const packet = JSON.stringify(modernPostData);
+        const initial = '<script>window.__INITIAL_DATA__={viewerId:"99",viewerScreenName:"me_test"};</script>';
+        // (a) Contains requestId + escaped \"__typename\" so it reaches JSON.parse and fails there.
+        const brokenJson = '<script>window.__xhBrokenJson={requestId:7,result:{kind:"json",value:"{\\"__typename\\":}"}};</script>';
+        // (b) Contains requestId with no JSON payload at all.
+        const noJson = '<script>window.__xhNoJson={requestId:8,note:"no json"};</script>';
+        // (c) Valid preload payload (same as modern-preload) as positive control.
+        const validPreload = `<script>window.preload={requestId:3,result:{kind:"json",value:${packet}}};document.currentScript.remove()</script>`;
+        return r.fulfill({ status: 200, contentType: "text/html", body: modernTimeline.replace("<nav>", initial + brokenJson + noJson + validPreload + "<nav>") });
+      }
+      if (parsed.pathname === "/modernfriend/status/2000000000000000000") {
+        const created = new Date(Date.now() - 2 * 3600000).toISOString();
+        const footer = `
+          <span><a data-base-ui-tooltip-trigger data-status aria-current="page" href="/modernfriend/status/2000000000000000000"><time datetime="${created}">12:30 · 26 November</time></a></span>
+          <a id="modern-detail-views" href="/modernfriend/status/2000000000000000000/analytics">1,300 views</a>`;
+        const flat = parsed.searchParams.get("layout") === "flat";
+        const focal = `
+          <article id="modern-focal">
+            <article id="modern-detail-quote" tabindex="-1"><div><div><div class="x-middot-group">
+              <a data-base-ui-tooltip-trigger href="/quoted/status/1900000000000000000">1d</a>
+            </div></div></div></article>
+            ${flat ? footer : "<div><div><div>" + footer + "</div></div></div>"}
+          <div role="group" aria-label="14 replies">
+            <a href="/compose/post?in_reply_to=2000000000000000000" aria-label="14 replies. Reply">14</a>
+          </div></article>
+          <script>document.querySelector("#modern-focal").dataset.nativeHeight =
+            document.querySelector("#modern-focal").scrollHeight;</script>`;
+        return r.fulfill({ status: 200, contentType: "text/html", body: modernTimeline.replace("</main>", focal + "</main>") });
+      }
+      if (parsed.pathname === "/modernfriend") {
+        const body = `<!doctype html><meta charset="utf-8">
+          <nav><a href="/me_test" aria-label="Profile">Profile</a></nav>
+          <main><h1>Modern Friend</h1>
+            <div><span class="inline-grid"><button data-slot="xds-button" data-base-ui-tooltip-trigger aria-label="Follow @modernfriend">Follow</button></span></div>
+            <div role="tablist"><a role="tab">Posts</a></div>
+            <script>window.profileFollowClicks=0;document.querySelector('button').addEventListener('click',()=>window.profileFollowClicks++);</script>
+          </main>`;
+        return r.fulfill({ status: 200, contentType: "text/html", body });
+      }
+      if (parsed.pathname === "/notifications") {
+        const load = ++modernNotifLoad;
+        const packet = JSON.stringify(
+          buildModernNotifications({ userId: "801", handle: "probe_preload", postId: String(8000 + load) })
+        );
+        const body = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Notifications</title>
+          <script>window.__INITIAL_DATA__={viewerId:"99",viewerScreenName:"me_test"};</script>
+          <script>window.preload={requestId:4,result:{kind:"json",value:${packet}}};document.currentScript.remove()</script>
+          <nav><a href="/me_test" aria-label="Profile">Profile</a></nav>
+          <main><p>Notifications</p></main>
+          <script>fetch("/i/api/graphql/jkl/NotificationsTimeline?load=${load}").then((r) => r.json());</script>
+          </html>`;
+        return r.fulfill({ status: 200, contentType: "text/html", body });
+      }
+    }
     if (new URL(r.request().url()).pathname === "/me_test/following") return r.fulfill({ status: 200, contentType: "text/html", body: following });
     if (new URL(r.request().url()).pathname === "/me_test") return r.fulfill({ status: 200, contentType: "text/html", body: ownProfile });
     if (new URL(r.request().url()).pathname === "/eve") return r.fulfill({ status: 200, contentType: "text/html", body: profile });
@@ -230,7 +466,7 @@ try {
     }
     return r.fulfill({ status: 200, contentType: "text/html", body: fixture });
   });
-  const page = await ctx.newPage();
+  page = await ctx.newPage();
   await page.goto("https://x.com/home");
   await page.bringToFront();
 
@@ -281,7 +517,13 @@ try {
     await page.waitForFunction(() => /1× · today/.test(document.querySelector("#fresh .xh-badge").textContent));
   });
 
-  const box = '[data-testid="tweetTextarea_0"]';
+  const box = LAYOUT === "modern" ? "#composer textarea" : '[data-testid="tweetTextarea_0"]';
+  const sendBtn = LAYOUT === "modern" ? '#composer button[data-slot="xds-button"]' : '[data-testid="tweetButton"]';
+  const waitBoxEmpty = (sel = box) =>
+    page.waitForFunction((s) => {
+      const el = document.querySelector(s);
+      return (el.value ?? el.textContent) === "";
+    }, sel);
   const text = "This is a great idea, I use n8n for the same kind of automation";
 
   await step("a remounted post has its badge in the first frame and doesn't grow later", async () => {
@@ -340,13 +582,13 @@ try {
   await step("sending a reply counts as a reply to that author", async () => {
     await page.click(`#fresh ${T("reply")}`);
     await page.fill(box, text);
-    await page.click('[data-testid="tweetButton"]');
+    await page.click(sendBtn);
     await page.waitForFunction(() => document.querySelector(".xh-hud [data-k=replies] b")?.textContent === "1");
     await page.waitForFunction(() => /2× · today/.test(document.querySelector("#fresh .xh-badge").textContent));
   });
 
   await step("typing a near-duplicate shows the warning", async () => {
-    await page.waitForFunction((sel) => document.querySelector(sel).textContent === "", box);
+    await waitBoxEmpty(box);
     await page.fill(box, "This is a great idea, I use n8n for the same sort of automation!");
     await page.waitForSelector(".xh-dup:not([hidden])", { timeout: 3000 });
     assert.match(await page.textContent(".xh-dup"), /similar to what you sent .* to @alice/);
@@ -358,7 +600,7 @@ try {
   });
 
   await step("X keyboard shortcuts: l on a focused post counts, l again un-counts", async () => {
-    await page.focus("#old");
+    await focusPost(page, LAYOUT, "old");
     await page.keyboard.press("l");
     await page.waitForFunction(() => document.querySelector(".xh-hud [data-k=likes] b")?.textContent === "2");
     await page.keyboard.press("l");
@@ -366,10 +608,10 @@ try {
   });
 
   await step("X keyboard shortcuts: r then send counts as a reply to the focused author", async () => {
-    await page.focus("#old");
+    await focusPost(page, LAYOUT, "old");
     await page.keyboard.press("r");
     await page.fill(box, "Bob, the old post still holds up after three days");
-    await page.click('[data-testid="tweetButton"]');
+    await page.click(sendBtn);
     await page.waitForFunction(() => document.querySelector(".xh-hud [data-k=replies] b")?.textContent === "2");
     await page.waitForFunction(() => /1× · today/.test(document.querySelector("#old .xh-badge").textContent));
   });
@@ -393,7 +635,7 @@ try {
     // what likes are counted from. The click itself still counts nothing (else this would be 3), and X's answer to
     // the unlike takes it back off.
     await page.waitForFunction(() => document.querySelector(".xh-hud [data-k=likes] b")?.textContent === "2", null, { timeout: 3000 });
-    await page.evaluate(() => xhFavorite("111", false));
+    await page.evaluate((id) => xhFavorite(id, false), PID("111"));
     await page.waitForFunction(() => document.querySelector(".xh-hud [data-k=likes] b")?.textContent === "1", null, { timeout: 3000 });
   });
 
@@ -424,21 +666,23 @@ try {
   }
 
   await step("nested composer text is recorded once", async () => {
-    const count = await page.evaluate(() => document.querySelectorAll('[data-testid^="tweetTextarea_"]').length);
-    assert.strictEqual(count, 3, "fixture has 3 nested elements");
+    if (LAYOUT !== "modern") {
+      const count = await page.evaluate(() => document.querySelectorAll('[data-testid^="tweetTextarea_"]').length);
+      assert.strictEqual(count, 3, "fixture has 3 nested elements");
+    }
     await page.click(`#fresh ${T("reply")}`);
     await page.fill(box, "Testing nested composer recorded once");
-    await page.click('[data-testid="tweetButton"]');
+    await page.click(sendBtn);
     await page.waitForFunction(() => document.querySelector(".xh-hud [data-k=replies] b")?.textContent === "3");
     const lastSent = (await storedSent()).at(-1);
     assert.strictEqual(lastSent.text, "Testing nested composer recorded once");
   });
 
   await step("a confirmed reply counts once, to X's named author", async () => {
-    await page.focus("#old");
+    await focusPost(page, LAYOUT, "old");
     await page.keyboard.press("r");
     await page.fill(box, "Bob, this confirms author comes from X");
-    await page.click('[data-testid="tweetButton"]');
+    await page.click(sendBtn);
     await page.waitForFunction(() => document.querySelector(".xh-hud [data-k=replies] b")?.textContent === "4");
     await page.waitForFunction(() => /2× · today/.test(document.querySelector("#old .xh-badge").textContent));
     const lastSent = (await storedSent()).at(-1);
@@ -449,7 +693,7 @@ try {
   await step("a rejected send is not recorded or counted", async () => {
     await page.click(`#fresh ${T("reply")}`);
     await page.fill(box, "This reply will be rejected [reject]");
-    await page.click('[data-testid="tweetButton"]');
+    await page.click(sendBtn);
     await page.waitForTimeout(600);
     assert.strictEqual(await page.textContent(".xh-hud [data-k=replies] b"), "4");
     const sentTexts = (await storedSent()).map((x) => x.text);
@@ -457,7 +701,7 @@ try {
   });
 
   await step("text from a rejected send does not warn", async () => {
-    await page.waitForFunction((sel) => document.querySelector(sel).textContent === "", box);
+    await waitBoxEmpty(box);
     await page.fill(box, "This reply will be rejected [reject]");
     await page.waitForTimeout(600);
     assert.strictEqual(await page.$(".xh-dup:not([hidden])"), null);
@@ -467,17 +711,17 @@ try {
   await step("the third identical short reply warns", async () => {
     await page.click(`#fresh ${T("reply")}`);
     await page.fill(box, "谢谢");
-    await page.click('[data-testid="tweetButton"]');
+    await page.click(sendBtn);
     await page.waitForFunction(() => document.querySelector(".xh-hud [data-k=replies] b")?.textContent === "5");
 
     // The same text within 1.5 s counts as one send (click + Ctrl+Enter); a person is never that fast.
     await page.waitForTimeout(1600);
     await page.click(`#fresh ${T("reply")}`);
     await page.fill(box, "谢谢");
-    await page.click('[data-testid="tweetButton"]');
+    await page.click(sendBtn);
     await page.waitForFunction(() => document.querySelector(".xh-hud [data-k=replies] b")?.textContent === "6");
 
-    await page.waitForFunction((sel) => document.querySelector(sel).textContent === "", box);
+    await waitBoxEmpty(box);
     await page.fill(box, "谢谢");
     await page.waitForSelector(".xh-dup:not([hidden])", { timeout: 3000 });
     assert.match(await page.textContent(".xh-dup"), /sent.*2 times/i);
@@ -489,7 +733,7 @@ try {
     await page.evaluate(() => { window.__noCreateTweet = true; });
     await page.click(`#fresh ${T("reply")}`);
     await page.fill(box, "Fallback recording when no post request is seen");
-    await page.click('[data-testid="tweetButton"]');
+    await page.click(sendBtn);
 
     await page.waitForTimeout(1000);
     assert.strictEqual(await page.textContent(".xh-hud [data-k=replies] b"), "6");
@@ -511,7 +755,7 @@ try {
       await page.evaluate(() => { window.__noCreateTweet = false; });
       await page.click(`#fresh ${T("reply")}`);
       await page.fill(box, "One more reply, so the counts match the other layouts");
-      await page.click('[data-testid="tweetButton"]');
+      await page.click(sendBtn);
       await page.waitForFunction(() => document.querySelector(".xh-hud [data-k=replies] b")?.textContent === "7", null, { timeout: 5000 });
       return;
     }
@@ -543,7 +787,7 @@ try {
   });
 
   await step("Shift+F on someone you already follow just says so", async () => {
-    await page.focus("#fresh");
+    await focusPost(page, LAYOUT, "fresh");
     await page.keyboard.press("Shift+F");
     await page.waitForFunction(() => /already follow @alice/.test(document.querySelector(".xh-toast")?.textContent));
   });
@@ -551,10 +795,14 @@ try {
   await step("Shift+F focuses Follow in the hover card the user opened; Enter follows", async () => {
     await page.hover(`#old ${T("UserAvatar-Container-bob")}`); // a real pointer, like the user's
     await page.waitForSelector(".hc");
-    await page.focus("#old");
+    await focusPost(page, LAYOUT, "old");
     await page.keyboard.press("Shift+F");
     await page.waitForSelector(".xh-follow-focus", { timeout: 4000 });
-    assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.testid), "2-follow");
+    if (LAYOUT === "modern") {
+      assert.strictEqual(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Follow @bob");
+    } else {
+      assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.testid), "2-follow");
+    }
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "light-follow.png") });
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.querySelector(".xh-hud [data-k=follows] b")?.textContent === "1");
@@ -564,7 +812,7 @@ try {
   await step("Esc cancels the follow assistant without following", async () => {
     await page.hover(`#dan ${T("UserAvatar-Container-dan")}`);
     await page.waitForSelector(".hc button[aria-label='Follow @dan']");
-    await page.focus("#dan");
+    await focusPost(page, LAYOUT, "dan");
     await page.keyboard.press("Shift+F");
     await page.waitForSelector(".xh-follow-focus", { timeout: 4000 });
     await page.keyboard.press("Escape");
@@ -598,7 +846,7 @@ try {
     if (process.env.SHOTS) {
       await page.hover(`#dan ${T("UserAvatar-Container-dan")}`);
       await page.waitForSelector(".hc button");
-      await page.focus("#dan");
+      await focusPost(page, LAYOUT, "dan");
       await page.keyboard.press("Shift+F");
       await page.waitForSelector(".xh-follow-focus", { timeout: 4000 });
       await page.fill(box, "This is a great idea, I use n8n for the same sort of automation!");
@@ -629,7 +877,7 @@ try {
     assert.strictEqual(clicks, 0);
   });
   await step("no hover card: Shift+F falls back to the author's profile, Enter follows there", async () => {
-    await page.focus("#eve");
+    await focusPost(page, LAYOUT, "eve");
     await page.keyboard.press("Shift+F");
     await page.waitForURL("https://x.com/eve", { timeout: 6000 });
     await page.waitForSelector(".xh-follow-focus", { timeout: 6000 });
@@ -751,7 +999,7 @@ try {
   });
 
   await step("unfollowing by hand on X is counted and drops off the list", async () => {
-    await page.click("#zed [data-testid='20-unfollow']");
+    await page.click(LAYOUT === "modern" ? '#zed button[aria-label="Following @zed"]' : "#zed [data-testid='20-unfollow']");
     await page.click("[data-testid=confirmationSheetConfirm]");
     await page.waitForFunction(() => /Unfollowed @zed/.test(document.querySelector(".xh-toast")?.textContent), null, { timeout: 3000 });
     await page.keyboard.press("Alt+KeyU");
@@ -839,7 +1087,7 @@ try {
 
     // Check storage holds the replied id
     const replied = await storedPart("replied");
-    assert.ok(replied && typeof replied["222"] === "number");
+    assert.ok(replied && typeof replied[PID("222")] === "number");
 
     // Survives reload
     await page.reload();
@@ -850,58 +1098,58 @@ try {
 
   await step("a reply from another device (in a response) marks the post", async () => {
     assert.strictEqual(await page.$("#carol .xh-chip.xh-replied"), null);
-    await page.evaluate(() => {
+    await page.evaluate((inReplyTo) => {
       window.dispatchEvent(
         new CustomEvent("xh-relations", {
           detail: JSON.stringify({
             u: [],
-            v: [{ id: "8888", author: "me_test", inReplyTo: "444" }],
+            v: [{ id: "8888", author: "me_test", inReplyTo }],
             f: [],
             at: Date.now(),
           }),
         })
       );
-    });
+    }, PID("444"));
     await page.waitForFunction(() => /✓ replied/.test(document.querySelector("#carol .xh-badge")?.textContent), null, { timeout: 5000 });
     assert.ok(await page.$("#carol .xh-chip.xh-replied"));
 
     // Wait for the 2 s batch write and verify it was persisted
     await page.waitForTimeout(2200);
     const replied = await storedPart("replied");
-    assert.ok(replied && typeof replied["444"] === "number");
+    assert.ok(replied && typeof replied[PID("444")] === "number");
   });
 
   await step("post replies and author size badge chip shows all data, no own count, and switches off", async () => {
     // 1. Scenario: Own follower count unknown (relMeta.me has no followers yet)
-    await page.evaluate(() => {
+    await page.evaluate((id) => {
       window.dispatchEvent(
         new CustomEvent("xh-relations", {
           detail: JSON.stringify({
             u: [],
-            v: [{ id: "555", replies: 23, author: "dan", authorFollowers: 46000 }],
+            v: [{ id, replies: 23, author: "dan", authorFollowers: 46000 }],
             f: [],
             at: Date.now(),
           }),
         })
       );
-    });
+    }, PID("555"));
     await page.waitForFunction(() => /💬 23(?! ·)/.test(document.querySelector("#dan .xh-badge")?.textContent), null, { timeout: 5000 });
     assert.ok(await page.$("#dan .xh-chip.xh-replies"));
 
     // 2. Scenario: All data known (own follower count 3800 arrives for me_test)
     // 46000 / 3800 = 12.105... -> 12x
-    await page.evaluate(() => {
+    await page.evaluate((id) => {
       window.dispatchEvent(
         new CustomEvent("xh-relations", {
           detail: JSON.stringify({
             u: [{ handle: "me_test", followers: 3800 }],
-            v: [{ id: "555", replies: 23, author: "dan", authorFollowers: 46000 }],
+            v: [{ id, replies: 23, author: "dan", authorFollowers: 46000 }],
             f: [],
             at: Date.now(),
           }),
         })
       );
-    });
+    }, PID("555"));
     await page.waitForFunction(() => /💬 23 · 12×/.test(document.querySelector("#dan .xh-badge")?.textContent), null, { timeout: 5000 });
 
     // Wait for relMeta.me batch write (2 s) and verify persisted
@@ -926,13 +1174,13 @@ try {
     await page.waitForFunction(() => !!document.querySelector("#old .xh-chip.xh-replied"), null, { timeout: 3000 });
   });
   await step("your own posts show no relationship or interaction chips; liking them only counts for the day", async () => {
-    await page.evaluate(() => {
+    await page.evaluate((id) => {
       window.dispatchEvent(new CustomEvent("xh-relations", { detail: JSON.stringify({
         u: [{ handle: "me_test", following: false, followedBy: false }],
-        v: [{ id: "777", replies: 14, author: "me_test", authorFollowers: 4600 }],
+        v: [{ id, replies: 14, author: "me_test", authorFollowers: 4600 }],
         f: [], at: Date.now(),
       }) }));
-    });
+    }, PID("777"));
     await page.waitForFunction(() => /💬 14/.test(document.querySelector("#mine .xh-badge")?.textContent), null, { timeout: 5000 });
     const before = Number(await page.textContent(".xh-hud [data-k=likes] b"));
     await page.click(`#mine ${T("like")}`);
@@ -1244,7 +1492,7 @@ try {
     await page.click(`#fresh ${T("reply")}`);
     await page.fill(box, dupText);
     const repliesBefore = Number(await page.textContent(".xh-hud [data-k=replies] b"));
-    await page.click('[data-testid="tweetButton"]');
+    await page.click(sendBtn);
     await page.waitForFunction((n) => Number(document.querySelector(".xh-hud [data-k=replies] b")?.textContent) === n, repliesBefore + 1, { timeout: 5000 });
 
     // 3. Pause 1.6 s between identical sends (guard against < 1.5 s de-dupe)
@@ -1259,7 +1507,7 @@ try {
     assert.strictEqual(await page.$(".xh-dup:not([hidden])"), null);
 
     // 6. Send the duplicate anyway
-    await page.click('[data-testid="tweetButton"]');
+    await page.click(sendBtn);
     await page.waitForFunction((n) => Number(document.querySelector(".xh-hud [data-k=replies] b")?.textContent) === n, repliesBefore + 2, { timeout: 5000 });
 
     // 7. Verify both sends are recorded in storage even with dupWarn off
@@ -1582,18 +1830,23 @@ try {
     await setStoredPart("keys", {});
     await page.waitForSelector("#narrow .xh-badge.xh-badge-row", { timeout: 5000 });
     // Like X's virtual list: the same element now shows a post by alice, with room for the badge.
-    await page.evaluate(() => {
+    await page.evaluate(({ isModern, id }) => {
       const a = document.querySelector("#narrow");
       a.style.width = "";
       const name = a.querySelector(E2E.q("User-Name"));
       name.querySelector("a").setAttribute("href", "/alice");
       const link = document.createElement("a");
-      link.href = "/alice/status/113";
-      const time = document.createElement("time");
-      time.setAttribute("datetime", new Date(Date.now() - 3600e3).toISOString());
-      link.append(time);
+      link.href = `/alice/status/${id}`;
+      if (isModern) {
+        link.setAttribute("data-base-ui-tooltip-trigger", "");
+        link.textContent = "1h";
+      } else {
+        const time = document.createElement("time");
+        time.setAttribute("datetime", new Date(Date.now() - 3600e3).toISOString());
+        link.append(time);
+      }
       name.querySelector('a[href*="/status/"]').replaceWith(link);
-    });
+    }, { isModern: LAYOUT === "modern", id: PID("113") });
     await page.waitForFunction(() => {
       const b = document.querySelector("#narrow .xh-badge");
       return b && b.closest(E2E.q("User-Name")) && !b.classList.contains("xh-badge-row");
@@ -1672,7 +1925,7 @@ try {
 
   await step("Alt+S toggles the selected post's author", async () => {
     await setStoredPart("keys", {});
-    await page.focus("#old");
+    await focusPost(page, LAYOUT, "old");
     await page.keyboard.press("Alt+KeyS");
     await page.waitForFunction(
       () => /Added @bob to key accounts|已将 @bob 设为重点账号/.test(document.querySelector(".xh-toast")?.textContent || ""),
@@ -1697,8 +1950,7 @@ try {
     await page.waitForSelector('#old .xh-star[aria-pressed="false"]', { timeout: 3000 });
 
     // Alt+S does nothing while typing in composer
-    const boxSel = '[data-testid="tweetTextarea_0"]';
-    await page.click(boxSel);
+    await page.click(box);
     await page.keyboard.press("Alt+KeyS");
     await page.waitForTimeout(500);
     k = await storedPart("keys");
@@ -2317,7 +2569,10 @@ try {
     await page.goBack();
     await page.waitForSelector("button.xh-top", { timeout: 5000 });
     assert.strictEqual(page.url(), "https://x.com/eve");
-    const followLabel = await page.$eval('[data-testid$="-unfollow"], [data-testid$="-follow"]', (el) => el.getAttribute("aria-label"));
+    const followSel = LAYOUT === "modern"
+      ? 'button[aria-label^="Follow @"], button[aria-label^="Following @"]'
+      : '[data-testid$="-unfollow"], [data-testid$="-follow"]';
+    const followLabel = await page.$eval(followSel, (el) => el.getAttribute("aria-label"));
     assert.ok(followLabel);
     assert.match(followLabel, /Follow @eve/);
   });
@@ -2333,7 +2588,7 @@ try {
   await step("Alt+B opens top posts for the selected post's author", async () => {
     await page.goto("https://x.com/home");
     await page.waitForSelector("#fresh .xh-badge", { timeout: 5000 });
-    await page.focus("#fresh");
+    await focusPost(page, LAYOUT, "fresh");
     await Promise.all([
       page.waitForURL((url) => /from%3Aalice/.test(url.href || String(url))),
       page.keyboard.press("Alt+KeyB"),
@@ -2372,7 +2627,7 @@ try {
   await step("typing in the note editor does not trigger X shortcuts", async () => {
     await page.goto("https://x.com/home");
     await page.waitForSelector("#fresh .xh-badge", { timeout: 5000 });
-    await page.focus("#fresh");
+    await focusPost(page, LAYOUT, "fresh");
     const likesBefore = await page.$eval(".xh-hud-likes", (el) => el.textContent).catch(() => "0");
     await page.keyboard.press("Alt+KeyN");
     await page.waitForSelector("div.xh-note", { timeout: 3000 });
@@ -2397,7 +2652,7 @@ try {
   await step("editor saves status, tags and text", async () => {
     await page.goto("https://x.com/home");
     await page.waitForSelector("#fresh .xh-badge", { timeout: 5000 });
-    await page.focus("#fresh");
+    await focusPost(page, LAYOUT, "fresh");
     await page.keyboard.press("Alt+KeyN");
     await page.waitForSelector("div.xh-note", { timeout: 3000 });
     // Pick status 'reach'
@@ -2435,7 +2690,7 @@ try {
   await step("Alt+N opens the editor for the selected post's author", async () => {
     await page.goto("https://x.com/home");
     await page.waitForSelector("#fresh .xh-badge", { timeout: 5000 });
-    await page.focus("#fresh");
+    await focusPost(page, LAYOUT, "fresh");
     await page.keyboard.press("Alt+KeyN");
     await page.waitForSelector("div.xh-note", { timeout: 3000 });
     const user = await page.$eval("div.xh-note-user", (el) => el.textContent);
@@ -2461,7 +2716,7 @@ try {
     assert.strictEqual(title, "Met at conference");
 
     // Edit note via Alt+N and verify chip updates
-    await page.focus("#fresh");
+    await focusPost(page, LAYOUT, "fresh");
     await page.keyboard.press("Alt+KeyN");
     await page.waitForSelector("div.xh-note", { timeout: 3000 });
     await page.fill("textarea.xh-note-text", "Updated conference note");
@@ -2516,7 +2771,7 @@ try {
     const noteChips = await page.$$("#fresh .xh-badge .xh-note");
     assert.strictEqual(noteChips.length, 0);
 
-    await page.focus("#fresh");
+    await focusPost(page, LAYOUT, "fresh");
     await page.keyboard.press("Alt+KeyN");
     await page.waitForTimeout(500);
     const pop = await page.$("div.xh-note");
@@ -2933,26 +3188,25 @@ try {
 
     // 1. Sending a reply creates a record with to, pt, pf, ph
     // Make sure we have follower count in relMeta.me for me_test
-    await page.evaluate(() => {
+    await page.evaluate((id) => {
       window.dispatchEvent(
         new CustomEvent("xh-relations", {
           detail: JSON.stringify({
             u: [{ handle: "me_test", followers: 3800 }],
-            v: [{ id: "111", views: 30000, replies: 10, author: "alice", authorFollowers: 5000, at: 1762855200000 }],
+            v: [{ id, views: 30000, replies: 10, author: "alice", authorFollowers: 5000, at: 1762855200000 }],
             f: [],
             at: Date.now(),
           }),
         })
       );
-    });
+    }, PID("111"));
 
     await page.waitForTimeout(500);
 
     // Send a reply to #fresh (alice, post 111)
     await page.click(`#fresh ${T("reply")}`);
-    const box = '[data-testid="tweetTextarea_0"]';
     await page.fill(box, "Interesting insight on automation");
-    await page.click('[data-testid="tweetButton"]');
+    await page.click(sendBtn);
 
     // Wait for the 10-second batch to persist to storage
     let mine = null;
@@ -2977,18 +3231,18 @@ try {
 
     // 2. A later response with views and likes updates v, l, u and leaves context untouched
     const resTime = Date.now();
-    await page.evaluate((at) => {
+    await page.evaluate(({ at, inReplyTo }) => {
       window.dispatchEvent(
         new CustomEvent("xh-relations", {
           detail: JSON.stringify({
             u: [],
-            v: [{ id: "555", author: "me_test", views: 340, likes: 2, inReplyTo: "111" }],
+            v: [{ id: "555", author: "me_test", views: 340, likes: 2, inReplyTo }],
             f: [],
             at,
           }),
         })
       );
-    }, resTime);
+    }, { at: resTime, inReplyTo: PID("111") });
 
     // Wait for batch write (at most 10s)
     const startWaitUpdate = Date.now();
@@ -3009,7 +3263,7 @@ try {
     assert.strictEqual(updated555.to, "alice", "to untouched");
 
     // 3. An own reply never seen being sent gets a record without ph
-    await page.evaluate(() => {
+    await page.evaluate((inReplyTo) => {
       window.dispatchEvent(
         new CustomEvent("xh-relations", {
           detail: JSON.stringify({
@@ -3018,7 +3272,7 @@ try {
               {
                 id: "888",
                 author: "me_test",
-                inReplyTo: "111",
+                inReplyTo,
                 to: "alice",
                 text: "reply written elsewhere",
                 views: 50,
@@ -3031,7 +3285,7 @@ try {
           }),
         })
       );
-    });
+    }, PID("111"));
 
     const startWait888 = Date.now();
     while (Date.now() - startWait888 < 15000) {
@@ -3072,19 +3326,19 @@ try {
 
     // 5. With review off nothing is written
     await updateSettings({ review: false });
-    await page.evaluate(() => {
+    await page.evaluate((inReplyTo) => {
       window.dispatchEvent(
         new CustomEvent("xh-relations", {
           detail: JSON.stringify({
             u: [],
             v: [{ id: "777", author: "me_test", views: 100, likes: 5 }],
-            c: [{ ok: true, id: "778", at: Date.now(), kind: "reply", text: "off", to: "alice", inReplyTo: "111" }],
+            c: [{ ok: true, id: "778", at: Date.now(), kind: "reply", text: "off", to: "alice", inReplyTo }],
             f: [],
             at: Date.now(),
           }),
         })
       );
-    });
+    }, PID("111"));
 
     await page.waitForTimeout(1000);
     mine = await storedPart("mine");
@@ -3235,8 +3489,7 @@ try {
     await setStoredPart("mine", seededMine);
 
     // 1. Alt+R while typing in composer does nothing
-    const boxSel = '[data-testid="tweetTextarea_0"]';
-    await page.click(boxSel);
+    await page.click(box);
     await page.keyboard.press("Alt+KeyR");
     await page.waitForTimeout(400);
     let isOpen = await page.evaluate(() => {
@@ -3247,7 +3500,7 @@ try {
 
     // Click outside to unfocus composer
     await page.keyboard.press("Escape");
-    await page.focus("#fresh");
+    await focusPost(page, LAYOUT, "fresh");
 
     // 2. Alt+R opens the Review view
     await page.keyboard.press("Alt+KeyR");
@@ -3480,8 +3733,9 @@ try {
     // Restore setting
     await updateSettings({ review: true, lang: "en" });
   });
-  await aiE2e(ctx, extId, step, LAYOUT);
-  await cloudE2e(ctx, extId, step, cloud, LAYOUT);
+  // A failure in their setup (outside their own steps) counts as one failed step and the rest of the run goes on.
+  await step("AI scenarios ran to the end", () => aiE2e(ctx, extId, step, LAYOUT));
+  await step("cloud scenarios ran to the end", () => cloudE2e(ctx, extId, step, cloud, LAYOUT));
 
   // ---------- finding posts without X's post mark (src/lib/posts.js), on hand-made pages ----------
 
@@ -3630,16 +3884,21 @@ try {
   }
 
   await step("popup says when X's page changed and Xhandy can't find posts, with a report to copy", async () => {
-    // A timeline where X moved each post's time out of its link: Xhandy finds no posts on it.
-    const blind = fixture.replace(/<a href="\/(\w+)\/status\/(\d+)"><time id="([^"]+)"><\/time><\/a>/g, '<a href="/$1/status/$2">link</a> <time id="$3"></time>');
+    // A timeline where X changed post permalinks so Xhandy finds no posts on it.
+    const blind = LAYOUT === "modern"
+      ? fixture
+          .replace(/<a data-base-ui-tooltip-trigger href="\/(\w+)\/status\/(\d+)">[^<]*<\/a>/g, '<a href="/$1/post/$2">link</a> <time></time>')
+          .replace(/\/status\/\d+\/analytics/g, "/post/0/analytics")
+      : fixture.replace(/<a href="\/(\w+)\/status\/(\d+)"><time id="([^"]+)"><\/time><\/a>/g, '<a href="/$1/status/$2">link</a> <time id="$3"></time>');
     assert.notStrictEqual(blind, fixture);
     const blindUrl = /^https:\/\/x\.com\/home\?blind$/;
     await ctx.route(blindUrl, (r) => r.fulfill({ status: 200, contentType: "text/html", body: blind }));
-    const ext = await ctx.newPage();
-    await ext.goto(`chrome-extension://${extId}/src/options/options.html`);
-    const x = await openTab(ext, "https://x.com/home?blind");
-    const normal = await openTab(ext, "https://x.com/home");
+    let ext, x, normal;
     try {
+      ext = await ctx.newPage();
+      await ext.goto(`chrome-extension://${extId}/src/options/options.html`);
+      x = await openTab(ext, "https://x.com/home?blind");
+      normal = await openTab(ext, "https://x.com/home");
       await normal.p.waitForSelector("#fresh .xh-badge", { timeout: 5000 });
       // Only after a while: a page still loading is not "changed".
       const early = await popupFor(x.id);
@@ -3681,9 +3940,9 @@ try {
       }
     } finally {
       await updateSettings({ lang: "en" });
-      await x.p.close();
-      await normal.p.close();
-      await ext.close();
+      await x?.p?.close();
+      await normal?.p?.close();
+      await ext?.close();
       await ctx.unroute(blindUrl);
     }
   });
@@ -3708,8 +3967,299 @@ try {
       await p.close();
     }
   });
+
+  if (LAYOUT === "modern") {
+    await step("modern: home shows exact visible heat and preserved mutuals for the outer post", async () => {
+      await updateSettings({ lang: "en", showAge: true, showHeat: true, showRel: true });
+      const t = Date.now();
+      await setStoredPart("rel", {
+        modernfriend: { f: true, fb: true, t },
+        me_test: { f: true, fb: true, t },
+      });
+      await page.goto("https://x.com/home?layout=modern");
+      await page.waitForSelector("#modern .xh-rel-mutual", { timeout: 4000 });
+      assert.match(await page.locator("#modern .xh-rel-mutual").innerText(), /mutual/);
+      assert.match(await page.locator("#modern .xh-hot").innerText(), /26K\/h/);
+      assert.strictEqual(await page.locator("#modern .xh-badge-row").count(), 1);
+      assert.match(await page.locator("#modern .xh-replies").innerText(), /2/);
+      assert.strictEqual(await page.locator("#quoted .xh-badge").count(), 0);
+      await page.waitForSelector("#modern-own .xh-age", { timeout: 5000 });
+      assert.strictEqual(await page.locator("#modern-own .xh-rel-mutual").count(), 0);
+      assert.strictEqual(await page.locator("#no-permalink .xh-badge").count(), 0);
+
+      await page.evaluate(() => {
+        const group = document.querySelector("#modern [role=group]");
+        group.setAttribute("aria-label", "14,000 views");
+        group.append(document.createElement("i"));
+      });
+      await page.waitForFunction(() => document.querySelector("#modern .xh-hot")?.textContent.includes("28K"), null, { timeout: 5000 });
+      await updateSettings({ showRel: false });
+      await page.locator("#modern .xh-rel-mutual").waitFor({ state: "detached", timeout: 5000 });
+      assert.strictEqual(await page.locator("#modern .xh-hot").count(), 1);
+      await updateSettings({ showRel: true });
+    });
+
+    await step("modern: manual like, unlike, and reply update interaction counts and post tint", async () => {
+      await updateSettings({ showTint: true, showSeen: true, showInbound: true });
+      const t = Date.now();
+      await setStoredPart("people", {
+        modernfriend: { likes: 0, replies: 0, last: 0, in: { likes: 4, replies: 0, quotes: 0, mentions: 0, last: t } },
+      });
+      const like = page.locator("#modern-like");
+      await like.click();
+      await page.locator("#modern[data-xh-tint]").waitFor({ timeout: 5000 });
+      assert.match(await page.locator("#modern").evaluate((e) => getComputedStyle(e).backgroundImage), /linear-gradient/);
+      assert.strictEqual((await storedPart("people")).modernfriend.likes, 1);
+
+      await like.click();
+      await page.locator("#modern[data-xh-tint]").waitFor({ state: "detached", timeout: 5000 });
+      assert.strictEqual((await storedPart("people")).modernfriend.likes, 0);
+
+      await page.locator("#modern-wrapper").press("l");
+      await page.locator("#modern[data-xh-tint]").waitFor({ timeout: 5000 });
+      assert.strictEqual((await storedPart("people")).modernfriend.likes, 1);
+      await page.locator("#modern-wrapper").press("l");
+      await page.locator("#modern[data-xh-tint]").waitFor({ state: "detached", timeout: 5000 });
+
+      await page.locator("#modern-reply").click();
+      const draft = "A modern reply for the original post";
+      await page.locator("#compose textarea").fill(draft);
+      await page.locator("#compose button").click();
+      await page.locator("#modern[data-xh-tint]").waitFor({ timeout: 5000 });
+      assert.strictEqual((await storedPart("people")).modernfriend.replies, 1);
+      assert.strictEqual((await storedSent()).at(-1).text, draft);
+    });
+
+    await step("modern: own reply listed before its parent in one payload still lands in reply review with pt/pf/mf", async () => {
+      await updateSettings({ review: true });
+      await setStoredPart("mine", {});
+      await setStoredPart("replied", {});
+      await setStoredPart("people", {});
+      await setStoredPart("inSeen", {});
+      await setStoredPart("relMeta", { last: 0, scan: 0, me: { handle: null, followers: 0, id: null, t: 0 } });
+      await page.goto("https://x.com/home?layout=modern-preload");
+      const options = await ctx.newPage();
+      try {
+        await options.goto(`chrome-extension://${extId}/src/options/options.html`);
+        await evalUntil(options, async () => {
+          const saved = await chrome.storage.local.get(["xh:mine", "xh:replied", "xh:people", "xh:relMeta"]);
+          return saved["xh:mine"]?.["1001"]?.v === 320 &&
+            saved["xh:replied"]?.["1002"] === 1795505000123 &&
+            saved["xh:people"]?.modernfriend?.in?.replies === 1 &&
+            saved["xh:relMeta"]?.me?.followers === 100;
+        }, null, 16000);
+        const stored = await options.evaluate(() => chrome.storage.local.get("xh:mine"));
+        assert.deepStrictEqual(
+          Object.fromEntries(Object.entries(stored["xh:mine"]["1001"]).filter(([k]) => ["k", "v", "l", "r", "pt", "pf", "mf"].includes(k))),
+          { k: "r", v: 320, l: 9, r: 3, pt: 1795504800123, pf: 500, mf: 100 }
+        );
+      } finally {
+        await options.close();
+      }
+    });
+
+    await step("modern: preload script streamed in two chunks after DOMContentLoaded is still read", async () => {
+      await updateSettings({ review: true });
+      await setStoredPart("mine", {});
+      await setStoredPart("replied", {});
+      await setStoredPart("people", {});
+      await setStoredPart("inSeen", {});
+      await setStoredPart("relMeta", { last: 0, scan: 0, me: { handle: null, followers: 0, id: null, t: 0 } });
+      // Executing the truncated first half on insertion produces an expected SyntaxError;
+      // exclude only that expected SyntaxError and fail on any other pageerror.
+      const unexpectedErrors = [];
+      const onErr = (e) => {
+        if (e.name === "SyntaxError" || /SyntaxError|Invalid or unexpected token|Unexpected end of input/.test(e.message)) return;
+        unexpectedErrors.push(e.message);
+      };
+      page.on("pageerror", onErr);
+      let options;
+      try {
+        await page.goto("https://x.com/home?layout=modern-preload-chunked");
+        options = await ctx.newPage();
+        await options.goto(`chrome-extension://${extId}/src/options/options.html`);
+        await evalUntil(options, async () => {
+          const saved = await chrome.storage.local.get(["xh:mine", "xh:replied", "xh:people", "xh:relMeta"]);
+          return saved["xh:mine"]?.["1001"]?.v === 320 &&
+            saved["xh:replied"]?.["1002"] === 1795505000123 &&
+            saved["xh:people"]?.modernfriend?.in?.replies === 1 &&
+            saved["xh:relMeta"]?.me?.followers === 100;
+        }, null, 16000);
+        assert.deepStrictEqual(unexpectedErrors, []);
+      } finally {
+        page.off("pageerror", onErr);
+        await options?.close();
+      }
+    });
+
+    await step("modern: broken and non-JSON requestId scripts are ignored without page errors while valid preload data is still read", async () => {
+      // pageerror catches uncaught errors in the page's MAIN world (including src/page-hook.js);
+      // console "error" also captures error logs from the extension's isolated world (content scripts).
+      const errors = [];
+      const consoleErrors = [];
+      const onErr = (e) => errors.push(e.message);
+      const onConsole = (msg) => {
+        if (msg.type() === "error") consoleErrors.push(msg.text());
+      };
+      page.on("pageerror", onErr);
+      page.on("console", onConsole);
+      let options;
+      try {
+        await updateSettings({ review: true });
+        await setStoredPart("mine", {});
+        await setStoredPart("replied", {});
+        await setStoredPart("people", {});
+        await setStoredPart("inSeen", {});
+        await setStoredPart("relMeta", { last: 0, scan: 0, me: { handle: null, followers: 0, id: null, t: 0 } });
+        await page.goto("https://x.com/home?layout=modern-bad-preload");
+        await page.waitForSelector("#modern .xh-badge", { timeout: 5000 });
+        options = await ctx.newPage();
+        await options.goto(`chrome-extension://${extId}/src/options/options.html`);
+        await evalUntil(options, async () => {
+          const saved = await chrome.storage.local.get("xh:mine");
+          return saved["xh:mine"]?.["1001"]?.v === 320;
+        }, null, 16000);
+        assert.deepStrictEqual(errors, []);
+        assert.deepStrictEqual(consoleErrors, []);
+        const mine = (await options.evaluate(() => chrome.storage.local.get("xh:mine")))["xh:mine"];
+        assert.strictEqual(mine?.["1001"]?.v, 320);
+      } finally {
+        page.off("pageerror", onErr);
+        page.off("console", onConsole);
+        await options?.close();
+      }
+    });
+
+    await step("modern: reloading notifications twice does not raise inbound counts", async () => {
+      modernNotifLoad = 0;
+      await setStoredPart("people", {});
+      await setStoredPart("inSeen", {});
+      await page.goto("https://x.com/notifications");
+      const options = await ctx.newPage();
+      try {
+        await options.goto(`chrome-extension://${extId}/src/options/options.html`);
+        const readInbound = () => options.evaluate(async () => {
+          const people = (await chrome.storage.local.get("xh:people"))["xh:people"] || {};
+          const out = {};
+          for (const [h, rec] of Object.entries(people)) {
+            if (h === "probe_preload" || h === "probe_fetch") continue;
+            if (rec?.in) {
+              out[h] = {
+                likes: rec.in.likes || 0,
+                replies: rec.in.replies || 0,
+                quotes: rec.in.quotes || 0,
+                mentions: rec.in.mentions || 0,
+              };
+            }
+          }
+          return out;
+        });
+        // Current src/content.js writes every newly seen inbound key (L:<likerId>:<postId>) into
+        // xh:inSeen in the same flushInbound store.update(["people", "inSeen"], ...) batch as
+        // xh:people (on old layouts too), and skips keys already in xh:inSeen. Each /notifications
+        // load appends one fresh modern like to both preload and NotificationsTimeline, so waiting
+        // for those two keys in xh:inSeen proves both payloads of this load were processed and fails
+        // on unadapted src/ instead of mistaking unchanged pre-reload counts for stability.
+        const waitProcessed = async (load, timeoutMs = 15000) => {
+          const keys = [`L:801:${8000 + load}`, `L:802:${8100 + load}`];
+          await evalUntil(options, async (expected) => {
+            const seen = (await chrome.storage.local.get("xh:inSeen"))["xh:inSeen"] || {};
+            return expected.every((k) => typeof seen[k] === "number");
+          }, keys, timeoutMs);
+        };
+        const waitStableInbound = async (timeoutMs = 20000) => {
+          const deadline = Date.now() + timeoutMs;
+          let prev = JSON.stringify(await readInbound());
+          let stableSince = Date.now();
+          let stableReads = 0;
+          while (Date.now() < deadline) {
+            const delay = Math.min(1000, Math.max(0, deadline - Date.now()));
+            await new Promise((r) => setTimeout(r, delay));
+            const curObj = await readInbound();
+            const cur = JSON.stringify(curObj);
+            if (cur === prev) {
+              stableReads++;
+              if (stableReads >= 3 && Date.now() - stableSince >= 3000) return curObj;
+            } else {
+              prev = cur;
+              stableSince = Date.now();
+              stableReads = 0;
+            }
+          }
+          throw new Error(`inbound counts did not stabilize within ${timeoutMs} ms: ${prev}`);
+        };
+        await waitProcessed(1);
+        const first = await waitStableInbound(20000);
+        assert.strictEqual(first.liker_bob?.likes, 1);
+        assert.strictEqual(first.liker_carol?.likes, 2);
+        assert.strictEqual(first.replier_frank?.replies, 1);
+        assert.strictEqual(first.replier_grace?.replies, 1);
+
+        // Reload twice: wait for each load's preload + fetch signal before checking stability.
+        await page.reload();
+        await waitProcessed(2);
+        assert.deepStrictEqual(await waitStableInbound(20000), first);
+        await page.reload();
+        await waitProcessed(3);
+        const after = await waitStableInbound(20000);
+        assert.deepStrictEqual(after, first);
+      } finally {
+        await options.close();
+      }
+    });
+
+    await step("modern: detail page shows one floating badge and preserves native height on view updates", async () => {
+      await updateSettings({ showRel: true, lang: "en" });
+      await setStoredPart("rel", { modernfriend: { f: true, fb: true, t: Date.now() } });
+      await page.goto("https://x.com/modernfriend/status/2000000000000000000");
+      const focal = page.locator("#modern-focal");
+      const badge = page.locator('.xh-detail-badge[data-post="2000000000000000000"]');
+      await badge.locator(".xh-rel-mutual").waitFor({ timeout: 5000 });
+      assert.match(await badge.locator(".xh-replies").innerText(), /14/);
+      assert.match(await badge.locator(".xh-age").innerText(), /6\d{2}\/h/);
+      const detailLayout = () => focal.evaluate((article) => ({
+        count: article.querySelectorAll(".xh-badge").length,
+        height: article.scrollHeight,
+      }));
+      const native = { count: 0, height: Number(await focal.getAttribute("data-native-height")) };
+      assert.deepStrictEqual(await detailLayout(), native);
+
+      await page.locator("#modern-detail-views").evaluate((link) => { link.textContent = "1,700 views"; });
+      await badge.locator(".xh-age").getByText(/8\d{2}\/h/).waitFor({ timeout: 5000 });
+      await page.waitForTimeout(750);
+      assert.deepStrictEqual(await detailLayout(), native, "updating X's view count changed the native post height");
+      assert.strictEqual(await page.locator(".xh-detail-badge").count(), 1);
+      await focal.locator("#modern-detail-quote").focus();
+      await page.locator('.xh-detail-badge[data-post="1900000000000000000"]').waitFor({ timeout: 5000 });
+      assert.deepStrictEqual(await detailLayout(), native);
+    });
+
+    await step("modern: shallow detail routes clear their floating badge when the timeline returns via SPA navigation", async () => {
+      await page.goto("https://x.com/modernfriend/status/2000000000000000000?layout=flat");
+      await page.locator('body > .xh-detail-badge[data-post="2000000000000000000"]').waitFor({ timeout: 5000 });
+      assert.strictEqual(await page.locator("article .xh-badge").count(), 0);
+      await page.evaluate(() => history.pushState({}, "", "/home?layout=modern"));
+      await page.locator("#modern .xh-badge").waitFor({ timeout: 5000 });
+      assert.strictEqual(await page.locator(".xh-detail-badge").count(), 0);
+    });
+
+    await step("modern: profiles show Notes and Top posts, and the assistant only focuses Follow", async () => {
+      await updateSettings({ localNotes: true, topPosts: true });
+      await setStoredPart("rel", { modernfriend: { f: false, fb: false, t: Date.now() } });
+      await page.goto("https://x.com/home?layout=modern");
+      await page.locator("#modern-wrapper").press("Shift+F");
+      await page.waitForURL("https://x.com/modernfriend", { timeout: 5000 });
+      await page.waitForSelector('button[aria-label="Follow @modernfriend"].xh-follow-focus', { timeout: 5000 });
+      assert.strictEqual(await page.evaluate(() => window.profileFollowClicks), 0);
+      await page.keyboard.press("Escape");
+      await page.locator("button.xh-note-btn").click();
+      await page.waitForSelector("div.xh-note", { timeout: 5000 });
+      await page.keyboard.press("Escape");
+      await page.locator("button.xh-top").click();
+      await page.waitForURL((url) => url.pathname === "/search" && url.searchParams.get("q").includes("from:modernfriend"), { timeout: 5000 });
+    });
+  }
 } finally {
-  await ctx.close();
-  await cloud.close();
+  await cleanup();
 }
 process.exit(failed ? 1 : 0);

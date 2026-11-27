@@ -1,0 +1,81 @@
+# modern layout baseline (before groups 2 and 3)
+
+Commit: group 1.1, src/ as of e3a19f3 (0.9.0 before this change). `npm run e2e` on 2026-11-26: old 144, a 138, b 137, c 137 all pass; modern 54 ok, 75 failed. Groups 2 and 3 should turn these into passes; any step still failing after group 3 needs a reason here.
+
+## Failing in modern
+
+- badges show views per hour, old post is marked stale
+- views per hour colour the age chip: hot, warm, normal, none without data
+- follow relationships from fetch and XHR responses show on badges
+- liking counts in the HUD and the author's badge
+- a remounted post has its badge in the first frame and doesn't grow later
+- a post shown again keeps its badge where it was, even if the badge no longer fits there
+- sending a reply counts as a reply to that author
+- typing a near-duplicate shows the warning
+- an unrelated reply hides the warning
+- X keyboard shortcuts: r then send counts as a reply to the focused author
+- nested composer text is recorded once
+- a confirmed reply counts once, to X's named author
+- a rejected send is not recorded or counted
+- the third identical short reply warns
+- with no post request, the send is recorded from the composer after 3 s
+- a forged confirmation without a send is ignored
+- Shift+F on someone you already follow just says so
+- Shift+F focuses Follow in the hover card the user opened; Enter follows
+- Esc cancels the follow assistant without following
+- following from a post's ⋯ menu counts too; other menu items don't
+- no hover card: Shift+F falls back to the author's profile, Enter follows there
+- an idle profile page doesn't keep rewriting our buttons
+- Alt+U on your Following page lists only who doesn't follow you back
+- a confirmed reply marks the post as replied
+- a reply from another device (in a response) marks the post
+- post replies and author size badge chip shows all data, no own count, and switches off
+- your own posts show no relationship or interaction chips; liking them only counts for the day
+- a notifications response counts likes and replies from others
+- two-direction interaction chip shows both sides, author-only, and honors showInbound
+- age chip switch hides the age chip and empty badges are removed
+- interaction chip switch hides both forms
+- interaction tint colours posts by two-way interaction and updates live
+- duplicate warning switch turns the warning off
+- 11th follow within the window shows the pace toast
+- daily limit toast wins over pace
+- HUD follow count is warn when followWarn is on and the daily limit or the pace is passed
+- star adds and removes a key account on all of its posts
+- clicking the star does not open the post or click anything on X
+- a badge that doesn't fit in the name row moves above the post text, with nothing cut off
+- a post with no text whose badge doesn't fit gets its own row below the name row
+- when X reuses a post's element for another post, the badge starts over and the star stars the new author
+- on a status page the focal post badge stays in its name row when it fits, like a reply
+- key accounts switch hides star and highlight
+- Alt+S toggles the selected post's author
+- switching language in storage turns x.com badges and stats bar to the other language without reload
+- own profile has no top posts button
+- Alt+B opens top posts for the selected post's author
+- typing in the note editor does not trigger X shortcuts
+- editor saves status, tags and text
+- Alt+N opens the editor for the selected post's author
+- own profile has no note button
+- note chip appears on all of the account's posts and updates after editing
+- a relation with a known id moves the note to the new handle
+- notes switch off hides notes and keeps them
+- deleting a note in settings removes its chip on x.com
+- recording own posts from confirmations and responses with 10s batching (reply-review 4.1)
+- storing daily follower snapshots and replacing same-day count (growth-record 4.2)
+- review panel mode opens, displays summary, groups, top replies, and handles empty state (reply-review 5.1)
+- growth figures and SVG chart with line split at gaps (growth-record 5.2)
+- AI scenarios ran to the end
+- unconfigured AI offers cloud login and own-key setup without networking
+- cloud candidates preserve composer until selected and never click or send on X
+- cloud Draft About me: button on your own profile, one request only after the press, nothing saved before Save
+- cloud quota error shows reset date and upgrade link without changing draft
+- cloud failures preserve account controls and quota actions; 204 logout clears the session
+- popup says when X's page changed and Xhandy can't find posts, with a report to copy
+- modern: home shows exact visible heat and preserved mutuals for the outer post
+- modern: manual like, unlike, and reply update interaction counts and post tint
+- modern: own reply listed before its parent in one payload still lands in reply review with pt/pf/mf
+- modern: preload script streamed in two chunks after DOMContentLoaded is still read
+- modern: broken and non-JSON requestId scripts are ignored without page errors while valid preload data is still read
+- modern: reloading notifications twice does not raise inbound counts
+- modern: detail page shows one floating badge and preserves native height on view updates
+- modern: shallow detail routes clear their floating badge when the timeline returns via SPA navigation
+- modern: profiles show Notes and Top posts, and the assistant only focuses Follow

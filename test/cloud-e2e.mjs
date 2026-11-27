@@ -1,6 +1,6 @@
 import { openReply } from './ai-e2e.mjs';
 import { createServer } from 'node:http';
-import assert from 'node:assert/strict';
+import { strict as assert } from './safe-assert.mjs';
 import { evalUntil } from './poll.mjs';
 
 export async function cloudFixture() {
@@ -38,10 +38,13 @@ export async function cloudFixture() {
 }
 
 export async function cloudE2e(ctx, extId, step, fixture, layout) {
-  const options = await ctx.newPage(), page = await ctx.newPage();
-  let login;
-  const editor = '[data-testid="tweetTextarea_0"][contenteditable="true"]';
+  let options, page, login;
+  const isModern = layout === 'modern';
+  const editor = isModern ? 'form textarea[aria-multiline="true"]' : '[data-testid="tweetTextarea_0"][contenteditable="true"]';
+  const editorText = () => isModern ? page.locator(editor).inputValue() : page.locator(editor).innerText();
   try {
+    options = await ctx.newPage();
+    page = await ctx.newPage();
     await options.goto(`chrome-extension://${extId}/src/options/options.html#account`);
     const backup = await options.evaluate(() => chrome.storage.local.get(['xh:settings', 'xh:account', 'xh:aiKey']));
     try {
@@ -80,20 +83,21 @@ export async function cloudE2e(ctx, extId, step, fixture, layout) {
         await options.waitForFunction(() => document.querySelector('#aiStatus').textContent === 'AI settings saved.');
       });
       await step('cloud candidates preserve composer until selected and never click or send on X', async () => {
-        await page.evaluate(() => {
+        await page.evaluate((modern) => {
           window.cloudClicks = 0; window.cloudSends = 0;
-          document.addEventListener('click', e => { if (!e.isTrusted) window.cloudClicks++; if (e.target.closest('[data-testid="tweetButton"]')) window.cloudSends++; }, true);
-        });
+          const sendSel = modern ? 'button[data-slot="xds-button"]' : '[data-testid="tweetButton"]';
+          document.addEventListener('click', e => { if (!e.isTrusted) window.cloudClicks++; if (e.target.closest(sendSel)) window.cloudSends++; }, true);
+        }, isModern);
         await page.fill(editor, ''); await openReply(page, layout, 'fresh');
         await page.click('.xh-ai-draft'); await page.waitForSelector('.xh-ai-candidate');
-        assert.equal(await page.locator(editor).innerText(), '');
+        assert.equal(await editorText(), '');
         assert.match(await page.locator('.xh-ai-panel').innerText(), /29 cloud AI uses remaining/);
         const request = fixture.requests.find(r => r.path.endsWith('/x-draft'));
         assert.equal(request.body.mode, 'reply'); assert.equal(request.body.postText, 'fresh post');
         assert.equal(request.body.author.handle, 'alice'); assert.equal(request.body.n, 3);
         assert.equal(request.body.messages, undefined);
         await page.locator('.xh-ai-candidate').first().click();
-        assert.equal(await page.locator(editor).innerText(), 'Cloud draft one.');
+        assert.equal(await editorText(), 'Cloud draft one.');
         assert.deepEqual(await page.evaluate(() => [window.cloudClicks, window.cloudSends]), [0, 0]);
       });
       await step('cloud Draft About me: button on your own profile, one request only after the press, nothing saved before Save', async () => {
@@ -128,7 +132,7 @@ export async function cloudE2e(ctx, extId, step, fixture, layout) {
         await page.waitForFunction(() => document.querySelector('.xh-ai-panel').textContent.includes('quota is used up'));
         assert.match(await page.locator('.xh-ai-panel').innerText(), /2099/);
         assert.equal(await page.locator('.xh-ai-panel a').getAttribute('href'), fixture.origin + '/en/pricing');
-        assert.equal(await page.locator(editor).innerText(), 'Cloud draft one.');
+        assert.equal(await editorText(), 'Cloud draft one.');
         assert.deepEqual(await page.evaluate(() => [window.cloudClicks, window.cloudSends]), [0, 0]);
         await page.keyboard.press('Escape');
       });
@@ -174,5 +178,5 @@ export async function cloudE2e(ctx, extId, step, fixture, layout) {
     } finally {
       await options.evaluate(async backup => { await chrome.storage.local.remove(['xh:account', 'xh:aiKey']); await chrome.storage.local.set(backup); }, backup);
     }
-  } finally { await login?.close(); await page.close(); await options.close(); }
+  } finally { await login?.close(); await page?.close(); await options?.close(); }
 }

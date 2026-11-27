@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Modern X home timeline</title>
+<nav><a href="/me_test" aria-label="Profile">Profile</a></nav>
+<main>
+  <div role="link" id="modern-wrapper" tabindex="0">
+    <article id="modern">
+      <div>
+        <div>
+          <div class="x-middot-group">
+            <a href="/modernfriend">Modern Friend</a>
+            <span><a data-base-ui-tooltip-trigger data-kind="timestamp">12m</a></span>
+          </div>
+        </div>
+      </div>
+      <p>Outer post</p>
+      <div id="quoted" role="link">
+        <div class="x-middot-group"><a data-base-ui-tooltip-trigger href="/other/status/1234567890123456789">1d</a></div>
+      </div>
+      <div role="group" aria-label="2 replies, 13,000 views">
+        <a id="modern-reply" aria-label="2 replies. Reply">2</a>
+        <button id="modern-like" aria-pressed="false" aria-label="0 Likes. Like">Like</button>
+        <a data-kind="analytics" aria-label="View post analytics">13K</a>
+      </div>
+    </article>
+  </div>
+  <div role="link">
+    <article id="modern-own">
+      <div><div><div class="x-middot-group"><a href="/me_test">Me</a><a data-base-ui-tooltip-trigger data-kind="timestamp">12m</a></div></div></div>
+      <div role="group" aria-label="60 views"><a data-kind="analytics" aria-label="View post analytics">60</a></div>
+    </article>
+  </div>
+  <article id="no-permalink">
+    <div role="link"><div class="x-middot-group"><a data-base-ui-tooltip-trigger href="/other/status/1234567890123456789">1d</a></div></div>
+  </article>
+</main>
+<div id="compose" role="dialog" hidden>
+  <form>
+    <textarea aria-label="Post your reply" aria-multiline="true" aria-autocomplete="list"></textarea>
+    <button type="button" data-slot="xds-button">Reply</button>
+  </form>
+</div>
+<script>
+  function setPermalink(article, handle, offset) {
+    const created = BigInt(Date.now() - 12 * 60000 - offset);
+    const id = (created - 1288834974657n) << 22n;
+    const path = "/" + handle + "/status/" + id;
+    article.querySelector('[data-kind="timestamp"]').href = path;
+    article.querySelector('[data-kind="analytics"]').href = path + "/analytics";
+  }
+  setPermalink(document.querySelector("#modern"), "modernfriend", 0);
+  setPermalink(document.querySelector("#modern-own"), "me_test", 10);
+  const like = document.querySelector("#modern-like");
+  like.addEventListener("click", () => {
+    const pressed = like.getAttribute("aria-pressed") === "false";
+    like.setAttribute("aria-pressed", String(pressed));
+    like.setAttribute("aria-label", pressed ? "1 Like. Liked" : "0 Likes. Like");
+  });
+  const wrapper = document.querySelector("#modern-wrapper");
+  wrapper.addEventListener("keydown", e => {
+    if (e.key === "l" && e.target === wrapper) like.click();
+  });
+  const reply = document.querySelector("#modern-reply");
+  const postId = document.querySelector("#modern [data-kind=timestamp]").pathname.split("/").at(-1);
+  reply.href = "/compose/post?in_reply_to=" + postId;
+  const compose = document.querySelector("#compose");
+  reply.addEventListener("click", e => {
+    e.preventDefault();
+    compose.hidden = false;
+  });
+  compose.querySelector("button").addEventListener("click", () => {
+    const text = compose.querySelector("textarea").value;
+    compose.hidden = true;
+    fetch("/i/api/graphql/test/CreateTweet", {
+      method: "POST",
+      body: JSON.stringify({ text, to: "modernfriend" }),
+    });
+  });
+</script>
+</html>
