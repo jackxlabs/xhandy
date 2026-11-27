@@ -11,9 +11,15 @@ Branch `feat/contrib-ffcclabs` (worktree `../x-helper-contrib`). Every commit ca
 - [x] 2.2 AI drafts on textarea via `insertText`. Check: modern layout's AI steps pass, including "extension never clicks anything by itself".
 
 ## 3. Data, preload, ordering
-- [ ] 3.1 Field readers and viewer (`me` field). Check: his `test/modern-data.test.js`; relations never contain the viewer.
-- [ ] 3.2 Preload reader with streaming re-read, caps, DOMContentLoaded stop, buffer timeout. Check: unit tests for a script split in two chunks, a 3 MB script skipped, an unrelated `requestId` script.
-- [ ] 3.3 Ordering and de-duplication (xh-ready after load, viewer first, two passes, inSeen re-check, like author). Check: unit or e2e: reloading notifications twice does not raise counts; own reply before its parent in one payload still lands in reply review; likes on modern posts count per author.
+- [x] 3.1 Field readers and viewer (`me` field). Check: his `test/modern-data.test.js`; relations never contain the viewer.
+- [x] 3.2 Preload reader with streaming re-read, caps, DOMContentLoaded stop, buffer timeout. Check: unit tests for a script split in two chunks, a 3 MB script skipped, an unrelated `requestId` script.
+- [x] 3.3 Ordering and de-duplication (xh-ready after load, viewer first, two passes, inSeen re-check, like author). Check: unit or e2e: reloading notifications twice does not raise counts; own reply before its parent in one payload still lands in reply review; likes on modern posts count per author.
+
+Follow-ups from the last review (2026-11-27; not hit by a normal page load, decide when a real sample shows them):
+- A User node with `rest_id` but no screen_name is no longer taken as the viewer, so its follower count is not used (it blocks a stale id after an account switch).
+- After an account switch without a full reload, `getMe()` may refill the old id from `window.__INITIAL_DATA__`.
+- `xh-ready` with no handle drops the stored id until a viewer response refills it.
 
 ## 4. Docs and check
-- [ ] 4.1 PRIVACY.md, README (both languages, credits), config.yaml rule, release notes line. Check: `npm test`, `CHROMIUM=/usr/bin/chromium npm run e2e` on old, a, b, c, modern; review.
+- [x] 4.1 PRIVACY.md, README (both languages, credits), config.yaml rule, release notes line. Check: `npm test`, `CHROMIUM=/usr/bin/chromium npm run e2e` on old, a, b, c, modern; review.
+  0.9.0 release notes must thank @ffcclabs (pass the line to `scripts/release-notes.sh`).

@@ -1,6 +1,6 @@
 # Xhandy privacy policy
 
-Last updated: 2026-11-26
+Last updated: 2026-11-27
 
 Xhandy is a browser extension that shows hints while you use X (x.com). It works offline by default; optional AI assistance sends selected text directly to your chosen provider.
 
@@ -39,7 +39,10 @@ It is not synced to other devices. Account requests and optional AI inputs leave
 - The data X's own website already sends to your browser while you use it. Xhandy reads copies of these
   responses (follow relationships, view counts, reply and follower counts, your notifications, and X's answers to your own follows, unfollows, likes, posts and
   replies; a post or reply is recorded only once X confirms it was created; for a like, Xhandy also reads which post X's own like request named).
-  It never changes them or sends extra requests to X. Optional AI uses selected text as described below.
+  On X's newer pages part of this data arrives inside the first page itself (as text in the page's scripts) instead of a
+  separate response; Xhandy reads that text as data only (it never runs it) and treats it the same way. It also reads
+  the signed-in account's id and handle that X puts on the page, only to tell your own posts and replies apart.
+  It never changes any of this or sends extra requests to X. Optional AI uses selected text as described below.
 
 ## Optional AI assistance
 

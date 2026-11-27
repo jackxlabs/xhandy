@@ -105,7 +105,9 @@ Keep the folder where it is: the extension ID, and with it your data, is tied to
 - In tab session storage (`sessionStorage`): panel open state (view, search text, scroll position) across reloads within the same tab, cleared when the panel or tab is closed.
 - `src/page-hook.js` runs in the page so it can read X's own API responses (follow relationships,
   view counts, and X's answers to your own follows, unfollows, likes, posts and replies; for a like, also which
-  post X's own request named). It clones responses and never changes or sends anything. A reply or post is recorded only after X confirms it was created.
+  post X's own request named). It clones responses and never changes or sends anything. On X's newer pages it also reads
+  the same kind of data from the first page's inline scripts (as text, with `JSON.parse`; it never runs them) and the
+  signed-in account's id and handle X puts on the page. A reply or post is recorded only after X confirms it was created.
 - No network requests by default, no analytics, no remote code. AI is optional: after enabling it and granting the selected provider origin, the background worker sends original post text and author, your composer text, and (if enabled) up to five style-example replies directly from your browser to your selected provider, without passing through Xhandy when using your own key. The provider processes that text under its own policy.
 - AI preferences are stored in settings, including About me, Avoid and Extra instructions, which go with each AI request you start (to your own provider or Xhandy Cloud) and with nothing else. Draft About me sends your bio and up to 20 of your own posts already shown on the page (4,000 characters in all), only when you press it. The API key is stored locally under a separate `xh:aiKey`, bound to the API base URL, excluded from exports and untouched by imports. Import leaves AI disabled; clearing all data also deletes the key. With your own provider, connection testing sends only a tiny synthetic prompt. Custom endpoints require HTTPS, except local loopback HTTP (Ollama).
 - Export, import or delete everything from the Options page.
@@ -119,6 +121,13 @@ Account login requests optional access to xhandy.app. Account details and usage 
 Ideas, bugs, things that feel off: message me on X at [@JackHuang47](https://x.com/JackHuang47), no GitHub account needed.
 A screenshot and the page you were on help most, since X changes its pages often.
 If you use GitHub, [issues](https://github.com/jackxlabs/xhandy/issues) work too.
+
+## Credits
+
+Support for X's newer page format (posts without time marks, the new reply box, data in the first page) builds on a fix
+by [@ffcclabs](https://github.com/ffcclabs), who also sent the first real samples of those pages. Thank you.
+
+（中文：X 新版页面的适配，基于 [@ffcclabs](https://github.com/ffcclabs) 的修复和他提供的第一批真实页面样本，谢谢他。）
 
 ## Roadmap
 
@@ -137,6 +146,8 @@ X changes its markup often. Selectors live at the top of `src/content.js` (`SEL`
 ## 中文说明
 
 Xhandy 是给“手动玩 X”的人用的浏览器插件：标出帖子每小时浏览量（每小时 1000 以上标橙，1 万以上标红 🔥，一眼看出哪条正火、值得跟进；旧帖标灰）、你和作者是否互关、互动过几次，双方来回互动的作者帖子带淡紫色底色（来回互动越多底色越深，以较少一方为准，无互动每 30 天淡化一半，无需悬停直接显示，互动数来自本浏览器内 X 显示过的数据；可在设置中调节或关闭），在帖子上点击 ☆ 或按 Alt+S 将作者设为重点账号（帖子显示蓝色边线，星星变成实心 ★，再点一次取消），按 Alt+K 打开重点账号面板（按最久未互动排序并标出沉寂账号），在别人主页点击「备注」或按 Alt+N 打开账号备注编辑器（设置待破冰、已破冰、常互动、合作中 4 种状态，添加标签和 500 字私密备忘，并在帖子上显示状态或标签角标），选中帖子按 Shift+F 选中作者的「关注」按钮（页面上有就直接选中，比如你自己把鼠标移到作者头像上弹出的资料卡；没有就跳到作者主页再选中。你按 Enter 才会关注，插件不模拟鼠标），按 Alt+U 在右侧列出「我关注了、但没回关我」的账号（只读，没有取关按钮，X 有提供时显示对方的粉丝数与关注数，在同标签页内跳转主页、刷新或后退保持展开并记住滚动位置，取关要自己去对方主页点，超过每日软上限或短时间内取关过快会提醒；原来互关、后来取关你的人排在最上面「最近取关了你」一栏），打字时提醒“这条回复和你刚发过的很像”，关注太快或超过每日上限时提醒防限流，右下角统计条记录今天的点赞、回复、发帖、关注、取关数和在线时长（可自由拖拽，位置随窗口调整自适应，设置页可重置；关注和取关以 X 确认成功为准，从关注按钮、帖子「⋯」菜单等任何入口操作都算），在别人主页点击「高赞帖」或按 Alt+B 一键搜索该博主的高赞原创推文（在当前页打开，按浏览器的后退回到主页）。每个功能都可以在设置页对应的分区里开启或关闭（普通功能默认开启、AI 默认关闭），普通设置改动自动保存。
+
+数据都来自 X 本来就发给你浏览器的内容：X 的接口返回，以及新版页面里直接写在首屏的同类数据（Xhandy 只把它当文字读，不运行它）和当前登录账号的编号、用户名（只用来分辨哪些是你自己的帖子和回复）。不额外向 X 发请求。
 
 它不点击、不发送、不点赞、不关注，也不做批量动作。**只有你点选 AI 候选后才会填入文字，发送始终由你自己按。** AI 默认关闭；开启并授权后，原帖及作者、框内文字、可选的好回复样例和「草稿的口吻」里的设置会从浏览器直接发给你选择的服务商，自带密钥时不经过 Xhandy。「生成关于我」只在你点按钮时发送你的简介和本页已显示的你的最多 20 条帖子（合计不超过 4000 字）。密钥只存在本机，不进导出，导入不覆盖密钥且关闭 AI，清空数据会删除密钥。
 
