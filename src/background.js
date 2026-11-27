@@ -55,7 +55,7 @@ async function generate(message, sender) {
     const s = stored['xh:settings'] || {};
     if (s.aiEnabled !== true) throw new Error('disabled');
     const test = message.type === 'xh-ai-test', about = message.type === 'xh-ai-about';
-    if (s.aiProvider === 'cloud') return await XH.account.generate(message, s, controller);
+    if (s.aiProvider === 'cloud' && ai.CLOUD_ENABLED) return await XH.account.generate(message, s, controller);
     const c = ai.config(s), credential = stored['xh:aiKey'];
     const key = c.provider === 'ollama' ? '' : credential?.base === c.base && typeof credential.key === 'string' ? credential.key : '';
     if (c.provider !== 'ollama' && !key) throw new Error('key');
@@ -97,8 +97,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (!message || !['xh-ai-generate', 'xh-ai-test', 'xh-ai-about', 'xh-ai-options', 'xh-ai-cancel', 'xh-account-status', 'xh-account-logout', 'xh-account-options'].includes(message.type)) return;
   if (!allowed(sender)) { reply({ error: 'sender' }); return; }
-  if (message.type === 'xh-account-options') { chrome.tabs.create({ url: chrome.runtime.getURL('src/options/options.html#account') }); reply({}); return; }
   if (message.type.startsWith('xh-account-')) {
+    if (!ai.CLOUD_ENABLED) { reply({ error: 'disabled' }); return; }
+    if (message.type === 'xh-account-options') { chrome.tabs.create({ url: chrome.runtime.getURL('src/options/options.html#account') }); reply({}); return; }
     if (allowed(sender) !== 'options') { reply({ error: 'sender' }); return; }
     const task = message.type === 'xh-account-logout' ? XH.account.logout() : XH.account.status(message.refresh === true);
     task.then(reply, () => reply({ error: 'network' })); return true;

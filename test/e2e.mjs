@@ -225,11 +225,16 @@ for (const sig of ["SIGINT", "SIGTERM"]) {
 }
 cpSync(root, extRoot, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git|dist|openspec)([\\/]|$)/.test(src.slice(root.length)) });
 cloud = await cloudFixture();
-// Only the disposable test copy accepts a local origin; no production runtime override exists.
+// Only the disposable test copy enables cloud against the local test server; no production runtime override exists.
 const aiPath = join(extRoot, "src/lib/ai.js");
-writeFileSync(aiPath, readFileSync(aiPath, "utf8").replace("const CLOUD_ORIGIN = 'https://xhandy.app';", `const CLOUD_ORIGIN = ${JSON.stringify(cloud.origin)};`));
+writeFileSync(
+  aiPath,
+  readFileSync(aiPath, "utf8")
+    .replace("const CLOUD_ENABLED = false;", "const CLOUD_ENABLED = true;")
+    .replace("const CLOUD_ORIGIN = 'https://xhandy.app';", `const CLOUD_ORIGIN = ${JSON.stringify(cloud.origin)};`)
+);
 const testManifest = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8"));
-testManifest.externally_connectable.matches = ["http://127.0.0.1/*"];
+testManifest.externally_connectable = { matches: ["http://127.0.0.1/*"] };
 testManifest.host_permissions = [...(testManifest.host_permissions || []), "http://127.0.0.1/*"];
 // The test copy's content scripts also get test/fixtures/clipboard-shim.js (see there), so the e2e can make the Clipboard
 // API reject or be missing where Xhandy's content script runs.

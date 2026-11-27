@@ -9,7 +9,8 @@
     select.value = value;
   }
   function translate() {
-    options('aiProvider', Object.keys(ai.PRESETS), v => v === 'cloud' ? XH.t('ai_cloud') : v === 'custom' ? XH.t('ai_lang_custom') : ai.PRESETS[v].name);
+    const providers = Object.keys(ai.PRESETS).filter(v => ai.CLOUD_ENABLED || v !== 'cloud');
+    options('aiProvider', providers, v => v === 'cloud' ? XH.t('ai_cloud') : v === 'custom' ? XH.t('ai_lang_custom') : ai.PRESETS[v].name);
     options('aiLanguage', ai.LANGUAGES, ai.languageLabel);
     options('aiTone', ai.TONES, v => XH.t('ai_tone_' + v));
   }
@@ -26,21 +27,27 @@
     translate();
     const all = await XH.store.get();
     const s = all.settings;
-    for (const key of fields) $(key)[$(key).type === 'checkbox' ? 'checked' : 'value'] = s[key];
+    // When Xhandy Cloud is switched off, display the default own-key preset instead of a blank dropdown.
+    const view = !ai.CLOUD_ENABLED && s.aiProvider === 'cloud'
+      ? { ...s, aiProvider: 'openrouter', aiBase: ai.PRESETS.openrouter.base, aiModel: ai.PRESETS.openrouter.model, aiEnabled: false }
+      : s;
+    for (const key of fields) $(key)[$(key).type === 'checkbox' ? 'checked' : 'value'] = view[key];
     loadPrefs(s, all.relMeta?.me?.bio ?? null);
-    currentBase = s.aiBase;
+    currentBase = view.aiBase;
     const saved = (await chrome.storage.local.get('xh:aiKey'))['xh:aiKey'];
     $('aiKey').value = saved?.base === currentBase ? saved.key : '';
     dependencies();
     await cloudAvailability();
   }
   async function cloudAvailability() {
+    if (!ai.CLOUD_ENABLED) return;
     const result = await chrome.runtime.sendMessage({ type: 'xh-account-status' }).catch(() => ({}));
     for (const option of $('aiProvider').children) if (option.value === 'cloud') option.disabled = !result?.connected;
   }
-  document.addEventListener('xh-account-changed', cloudAvailability);
+  if (ai.CLOUD_ENABLED) document.addEventListener('xh-account-changed', cloudAvailability);
   $('aiProvider').addEventListener('change', () => {
     const preset = ai.PRESETS[$('aiProvider').value];
+    if (!preset) return;
     $('aiBase').value = preset.base; $('aiModel').value = preset.model;
     $('aiKey').value = ''; $('aiEnabled').checked = false; dependencies();
   });

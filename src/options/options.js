@@ -43,7 +43,12 @@
   ];
 
   const SECTION_KEY = "xh:opt_section";
-  const VALID_SECTIONS = ["general", "badges", "rel", "dup", "keys", "notes", "account", "ai", "data"];
+  const CLOUD_ENABLED = !!XH.ai?.CLOUD_ENABLED;
+  const VALID_SECTIONS = ["general", "badges", "rel", "dup", "keys", "notes", ...(CLOUD_ENABLED ? ["account"] : []), "ai", "data"];
+
+  const accountNav = document.querySelector('.opt-nav-item[data-section="account"]');
+  if (accountNav) accountNav.hidden = !CLOUD_ENABLED;
+  if (!CLOUD_ENABLED && $("sec-account")) $("sec-account").hidden = true;
 
   let lastRelMeta = null;
   let lastRelCount = 0;
@@ -72,6 +77,7 @@
   }
 
   function switchSection(secName) {
+    if (!VALID_SECTIONS.includes(secName)) secName = "general";
     const targetId = "sec-" + secName;
     const targetEl = $(targetId);
     if (!targetEl) return;
@@ -97,20 +103,26 @@
 
   function checkHash() {
     const hash = (location.hash || "").replace(/^#/, "");
-    if (!hash) return;
+    if (!hash) return false;
     const secName = hash.replace(/^sec-/, "");
     if (VALID_SECTIONS.includes(secName)) {
       switchSection(secName);
-      return;
+      return true;
+    }
+    if (secName === "account" || $("sec-" + secName)) {
+      switchSection("general");
+      return true;
     }
     const target = document.getElementById(hash);
     if (target) {
       const parentSec = target.closest(".opt-section");
       if (parentSec) {
         const sName = parentSec.id.replace(/^sec-/, "");
-        if (VALID_SECTIONS.includes(sName)) switchSection(sName);
+        switchSection(VALID_SECTIONS.includes(sName) ? sName : "general");
+        return true;
       }
     }
+    return false;
   }
 
   document.querySelectorAll(".opt-nav-item").forEach((btn) => {
@@ -409,8 +421,7 @@
     renderRelStatus();
 
     document.dispatchEvent(new Event("xh-options-loaded"));
-    checkHash();
-    if (!location.hash) {
+    if (!checkHash()) {
       switchSection(getStoredSection());
     }
   }

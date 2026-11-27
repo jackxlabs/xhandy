@@ -121,7 +121,7 @@
     return { warning: revoked ? null : 'revoke' };
   }
   chrome.runtime.onMessageExternal.addListener((message, sender, reply) => {
-    if (sender.origin !== ai.CLOUD_ORIGIN) { reply({ success: false }); return; }
+    if (!ai.CLOUD_ENABLED || sender.origin !== ai.CLOUD_ORIGIN) { reply({ success: false }); return; }
     const value = session(message);
     if (!value) { reply({ success: false }); return; }
     serial(async () => {

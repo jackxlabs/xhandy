@@ -8,7 +8,7 @@ const usage = { used: 1, limit: 30, resetsAt: expiry };
 const input = { action: 'reply', parent: 'A topic', text: '', tone: 'friendly', language: 'English' };
 const json = (data, status = 200) => ({ ok: status < 400, status, text: async () => JSON.stringify(data) });
 const plain = obj => JSON.parse(JSON.stringify(obj));
-function worker({ permission = true, fetcher, enabled = true, origin, deadline = false } = {}) {
+function worker({ permission = true, fetcher, enabled = true, origin, deadline = false, cloudEnabled = true } = {}) {
   const data = { 'xh:settings': { aiEnabled: enabled, aiProvider: 'cloud', aiBase: 'https://evil.test', aiExamples: false } };
   const requests = [], changes = [];
   let internal, external;
@@ -25,7 +25,10 @@ function worker({ permission = true, fetcher, enabled = true, origin, deadline =
   });
   ctx.importScripts = (...paths) => paths.forEach(p => {
     let source = fs.readFileSync('src/' + p, 'utf8');
-    if (origin && p === 'lib/ai.js') source = source.replace("const CLOUD_ORIGIN = 'https://xhandy.app';", `const CLOUD_ORIGIN = ${JSON.stringify(origin)};`);
+    if (p === 'lib/ai.js') {
+      if (cloudEnabled) source = source.replace('const CLOUD_ENABLED = false;', 'const CLOUD_ENABLED = true;');
+      if (origin) source = source.replace("const CLOUD_ORIGIN = 'https://xhandy.app';", `const CLOUD_ORIGIN = ${JSON.stringify(origin)};`);
+    }
     vm.runInContext(source, ctx);
   });
   vm.runInContext(fs.readFileSync('src/background.js', 'utf8'), ctx);
@@ -257,4 +260,27 @@ test('reads the real xhandy-web shapes: { error: { code } } errors and { meters:
   assert.equal(w.ai.usage({ meters: [] }), null);
   const long = w.ai.cloudBody({ ...input, name: '😀'.repeat(50), handle: 'alice' });
   assert.ok(long.author.name.length <= 80, 'display name fits the server limit of 80');
+});
+
+test('shipped build (CLOUD_ENABLED = false) treats cloud provider as unconfigured and disables account messages', async () => {
+  const w = worker({ cloudEnabled: false });
+  assert.equal(w.ai.CLOUD_ENABLED, false);
+  assert.throws(() => w.ai.config({ aiProvider: 'cloud', aiBase: 'https://xhandy.app', aiModel: '' }), /^Error: config$/);
+  // External login handoff is rejected without storing a session.
+  assert.equal((await w.login()).success, false);
+  assert.equal(w.data['xh:account'], undefined);
+  // Even with a pre-existing stored cloud session and aiProvider: "cloud", no request is sent.
+  w.data['xh:account'] = auth;
+  assert.equal((await w.send({ type: 'xh-ai-generate', input }, true)).error, 'config');
+  assert.equal((await w.send({ type: 'xh-ai-test' }, false)).error, 'config');
+  assert.equal((await w.send({ type: 'xh-ai-about', input: { bio: 'Bio', posts: ['Post'], language: 'English' } }, true)).error, 'config');
+  for (const msg of [
+    { type: 'xh-account-status' },
+    { type: 'xh-account-status', refresh: true },
+    { type: 'xh-account-logout' },
+    { type: 'xh-account-options' },
+  ]) {
+    assert.equal((await w.send(msg, false)).error, 'disabled', msg.type);
+  }
+  assert.equal(w.requests.length, 0);
 });

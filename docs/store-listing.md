@@ -115,7 +115,7 @@ Show hints next to posts and in small panels while the user reads and replies on
 `storage`:
 
 ```
-Keeps the user's settings, daily counts, follow relationships, interaction counts, key accounts, notes and recent reply text in chrome.storage.local on the user's device. Nothing is synced or sent anywhere.
+Keeps the user's settings, daily counts, follow relationships, interaction counts, key accounts, notes, recent reply text, the user's own X bio (to pre-fill the AI "About me") and AI settings in chrome.storage.local on the user's device. The AI API key the user enters is stored there too and is sent only to the AI provider the user chose. Nothing is sent to the developer.
 ```
 
 `unlimitedStorage`:
@@ -124,10 +124,18 @@ Keeps the user's settings, daily counts, follow relationships, interaction count
 A long follow list (up to 30,000 accounts) plus notes and recent replies can exceed the default 10 MB limit. Without this permission, saving would fail for users who follow many accounts. Data stays on the device.
 ```
 
-Host access (content scripts on `https://x.com/*` and `https://twitter.com/*`):
+Host access (content scripts on `https://x.com/*` and `https://twitter.com/*`, plus optional host permissions):
 
 ```
-Every feature works on X's pages: the extension adds hints next to posts and reads the user's own actions there. A script in the page world clones X's own API responses to read follow relationships, view counts and the results of the user's own actions. It never changes a response, never sends a request of its own and sends nothing anywhere. The extension runs on no other site.
+Content scripts run only on x.com and twitter.com: the extension adds hints next to posts, reads the user's own actions there, and places an optional "AI draft" button in X's reply boxes. A script in the page world clones X's own API responses to read follow relationships, view counts and the results of the user's own actions; it never changes a response and never sends a request to X of its own.
+
+Optional host permissions only: when the user turns on AI drafts and picks a provider (for example OpenRouter, Google Gemini, OpenAI, Anthropic, DeepSeek, a local Ollama server or a custom OpenAI-compatible URL), the extension asks Chrome for that one provider's origin, so its background service worker can send the post text, the user's draft and About me to that provider. Nothing is requested while AI is off.
+```
+
+Service worker / background (if shown as a separate field):
+
+```
+The background service worker only sends the user's own AI requests to the provider the user configured, after the user asks for a draft. It loads no remote code.
 ```
 
 ### Remote code
@@ -136,14 +144,15 @@ Every feature works on X's pages: the extension adds hints next to posts and rea
 
 ### Data usage
 
-Chrome requires disclosure even when data stays on the device (user data FAQ 3), so tick these three:
+Chrome requires disclosure even when data stays on the device (user data FAQ 3), so tick these four:
 
-| Category | Tick | What Xhandy handles, on the device only |
+| Category | Tick | What Xhandy handles |
 |---|---|---|
-| Personally identifiable information | Yes | Handles, display names and user IDs of accounts X shows; the user's own handle and ID |
+| Personally identifiable information | Yes | Handles, display names and user IDs of accounts X shows; the user's own handle, ID and bio |
+| Authentication information | Yes | The AI API key the user enters, stored locally on the device and sent only to the AI provider the user chose |
 | User activity | Yes | The user's clicks on like, reply, send and follow, keyboard shortcuts, text typed in the reply box (for the duplicate warning) |
-| Website content | Yes | The user's last 300 replies and posts, view and reply counts, post IDs |
-| Health, financial, authentication, location | No | Not handled |
+| Website content | Yes | The user's last 300 replies and posts, view and reply counts and post IDs, kept on the device. When the user turns on AI and asks for a draft, the post text, the user's draft and the user's About me are sent to the AI provider the user chose, and only to it. |
+| Health, financial, location | No | Not handled |
 | Personal communications | No | Direct messages are not read or stored. API responses are only searched for account objects and post data |
 | Web history | No | Visited pages are not recorded. Time on X is a single daily number |
 
@@ -155,10 +164,10 @@ https://github.com/jackxlabs/xhandy/blob/main/PRIVACY.md
 
 ## Test instructions tab (for the reviewer)
 
-Leave the username and password empty. The notes field holds 500 characters.
+Leave the username and password empty. The notes field holds 500 characters (this text is 478 characters).
 
 ```
-No test account: works with any X account, nothing of its own. Sign in to x.com, open Home: posts show chips by the author's name, stats bar bottom-right. Alt+U: not-following-back panel. Alt+K: key accounts. Select a post with j/k, press Shift+F: focus moves to Follow; the extension never clicks. Toolbar icon: popup. Options: switches, export, import, delete. src/page-hook.js (MAIN world) only reads clones of X's API responses; it changes nothing and makes no requests.
+No test account: works with any X account. Sign in to x.com, open Home: posts show chips by the author's name, stats bar bottom-right. Alt+U: not-following-back panel. Alt+K: key accounts. j/k then Shift+F: focus moves to Follow; it never clicks. AI is off by default: Options > AI, pick a provider, paste your own key, Apply; then click Reply on a post and press Alt+G. Drafts are inserted only when clicked; the user sends. page-hook.js only reads clones of X's API responses.
 ```
 
 ## Screenshots

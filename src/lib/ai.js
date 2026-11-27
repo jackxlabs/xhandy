@@ -1,6 +1,9 @@
 // Pure AI contracts, shared by the worker, options, content and Node tests.
 (function () {
   const XH = globalThis.XH = globalThis.XH || {};
+  // Off until xhandy.app's extension login and cloud API are live. Turning it on also needs
+  // "https://xhandy.app/*" back in optional_host_permissions and externally_connectable back in manifest.json.
+  const CLOUD_ENABLED = false;
   const CLOUD_ORIGIN = 'https://xhandy.app';
   const cloudOrigin = new URL(CLOUD_ORIGIN);
   const CLOUD_PERMISSION = `${cloudOrigin.protocol}//${cloudOrigin.hostname}/*`;
@@ -27,7 +30,10 @@
   }
   function config(s) {
     if (!s || !Object.hasOwn(PRESETS, s.aiProvider)) fail('config');
-    if (s.aiProvider === 'cloud') return { provider: 'cloud', base: CLOUD_ORIGIN, model: '', permission: CLOUD_PERMISSION };
+    if (s.aiProvider === 'cloud') {
+      if (!CLOUD_ENABLED) fail('config');
+      return { provider: 'cloud', base: CLOUD_ORIGIN, model: '', permission: CLOUD_PERMISSION };
+    }
     const base = bounded(s.aiBase, 500, true, 'config').replace(/\/+$/, '');
     if (base.includes('?') || base.includes('#')) fail('config');
     let url;
@@ -250,5 +256,5 @@
     // shortcut: approximate X weights; full URL/emoji normalization needs twitter-text if exact limits become a product requirement.
     return [...text.normalize('NFC')].reduce((n, c) => { const p = c.codePointAt(0); return n + (p <= 0x10ff || (p >= 0x2000 && p <= 0x200d) || (p >= 0x2010 && p <= 0x201f) || (p >= 0x2032 && p <= 0x2037) ? 1 : 2); }, 0);
   }
-  XH.ai = { CLOUD_ORIGIN, CLOUD_PERMISSION, AVOID, PREF_LIMITS, ABOUT_LANGUAGES, prefs, aboutInput, aboutPrompt, aboutResponse, clip, cloudBody, cloudAboutBody, cloudAbout, cloudError, cloudCandidates, cloudUrl, usage, PRESETS, LANGUAGES, languageLabel, TONES, ACTIONS, config, input, examples, postLanguage, prompt, request, response, count };
+  XH.ai = { CLOUD_ENABLED, CLOUD_ORIGIN, CLOUD_PERMISSION, AVOID, PREF_LIMITS, ABOUT_LANGUAGES, prefs, aboutInput, aboutPrompt, aboutResponse, clip, cloudBody, cloudAboutBody, cloudAbout, cloudError, cloudCandidates, cloudUrl, usage, PRESETS, LANGUAGES, languageLabel, TONES, ACTIONS, config, input, examples, postLanguage, prompt, request, response, count };
 })();

@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 require('../src/lib/ai.js');
 const ai = globalThis.XH.ai;
 const sample = { action: 'reply', text: '', parent: 'Solar panels reduce grid demand at noon.', name: 'Alice', handle: 'alice', language: 'English', tone: 'insightful' };
@@ -207,4 +209,25 @@ test('cloudBody sends prefs only when the user set something or edited the Avoid
   assert.deepEqual(ai.cloudBody(sample, [], ai.prefs({ aiExtra: 'Short.', aiAvoidCustom: true, aiAvoid: 'Hashtags' })).prefs, { about: '', avoid: ['Hashtags'], extra: 'Short.' });
   const big = ai.cloudBody(sample, [], ai.prefs({ aiAbout: 'a'.repeat(900), aiExtra: 'e'.repeat(900) })).prefs;
   assert.equal(big.about.length, 600); assert.equal(big.extra.length, 500);
+});
+
+test('manifest.json cloud entries match CLOUD_ENABLED in src/lib/ai.js', () => {
+  const root = path.join(__dirname, '..');
+  const aiSource = fs.readFileSync(path.join(root, 'src/lib/ai.js'), 'utf8');
+  const match = aiSource.match(/^\s*const CLOUD_ENABLED = (true|false);$/m);
+  assert.ok(match, 'src/lib/ai.js must declare const CLOUD_ENABLED = true|false;');
+  const cloudEnabled = match[1] === 'true';
+  assert.equal(ai.CLOUD_ENABLED, cloudEnabled);
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  const optionalHosts = manifest.optional_host_permissions || [];
+  const hasCloudHost = optionalHosts.some(h => h.includes('xhandy.app'));
+  const hasExternallyConnectable = Object.hasOwn(manifest, 'externally_connectable');
+  if (!cloudEnabled) {
+    assert.equal(hasExternallyConnectable, false, 'manifest.json must not have externally_connectable while CLOUD_ENABLED is false');
+    assert.equal(hasCloudHost, false, 'manifest.json optional_host_permissions must not include xhandy.app while CLOUD_ENABLED is false');
+    assert.throws(() => conf('cloud'), /^Error: config$/);
+  } else {
+    assert.equal(hasExternallyConnectable, true, 'manifest.json needs externally_connectable when CLOUD_ENABLED is true');
+    assert.equal(hasCloudHost, true, 'manifest.json optional_host_permissions needs https://xhandy.app/* when CLOUD_ENABLED is true');
+  }
 });

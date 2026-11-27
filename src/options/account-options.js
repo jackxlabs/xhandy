@@ -1,5 +1,6 @@
 (function () {
   const XH = globalThis.XH, ai = XH.ai, $ = id => document.getElementById(id);
+  if (!ai?.CLOUD_ENABLED) return;
   let generation = 0, busy = false, logoutNotice = null, loginGeneration = 0;
   const message = type => chrome.runtime.sendMessage({ type });
   function links() {

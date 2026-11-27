@@ -327,9 +327,9 @@
         results.replaceChildren(); remaining.textContent = "";
         show(); entry.sync();
         if (!state().settings.aiEnabled) {
-          status.textContent = XH.t('ai_setup');
-          results.append(button(XH.t('ai_cloud_login'), () => chrome.runtime.sendMessage({ type: 'xh-account-options' })),
-            button(XH.t('ai_own_key'), () => chrome.runtime.sendMessage({ type: 'xh-ai-options' })));
+          status.textContent = XH.t(XH.ai.CLOUD_ENABLED ? 'ai_setup' : 'ai_setup_key');
+          if (XH.ai.CLOUD_ENABLED) results.append(button(XH.t('ai_cloud_login'), () => chrome.runtime.sendMessage({ type: 'xh-account-options' })));
+          results.append(button(XH.t('ai_own_key'), () => chrome.runtime.sendMessage({ type: 'xh-ai-options' })));
           results.querySelector('button')?.focus(); return;
         }
         status.textContent = XH.t('ai_loading');
@@ -356,13 +356,13 @@
           if (response?.error || !response?.candidates) {
             const code = response?.error || 'network';
             status.textContent = XH.t('ai_error_' + code) + (response?.status ? ` (HTTP ${response.status})` : '');
-            if (['key', 'config'].includes(code)) results.append(button(XH.t('ai_cloud_login'), () => chrome.runtime.sendMessage({ type: 'xh-account-options' })));
+            if (XH.ai.CLOUD_ENABLED && ['key', 'config'].includes(code)) results.append(button(XH.t('ai_cloud_login'), () => chrome.runtime.sendMessage({ type: 'xh-account-options' })));
             if (code === 'quota') {
               const reset = response.resetsAt || response.usage?.resetsAt;
               if (reset && Number.isFinite(Date.parse(reset))) status.textContent += ' ' + XH.t('ai_reset', { date: new Date(reset).toLocaleDateString(XH.lang === 'zh' ? 'zh-CN' : 'en-US') });
-              results.append(link(XH.t('account_upgrade'), XH.ai.cloudUrl('pricing', XH.lang)));
+              if (XH.ai.CLOUD_ENABLED) results.append(link(XH.t('account_upgrade'), XH.ai.cloudUrl('pricing', XH.lang)));
             }
-            if (code === 'login') results.append(button(XH.t('ai_cloud_login'), () => chrome.runtime.sendMessage({ type: 'xh-account-options' })));
+            if (XH.ai.CLOUD_ENABLED && code === 'login') results.append(button(XH.t('ai_cloud_login'), () => chrome.runtime.sendMessage({ type: 'xh-account-options' })));
             if (['disabled', 'key', 'config', 'permission', 'cloud_unavailable'].includes(code)) results.append(button(XH.t('ai_settings'), () => chrome.runtime.sendMessage({ type: 'xh-ai-options' })));
             return;
           }

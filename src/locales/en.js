@@ -18,6 +18,7 @@
     "account_revoke_warning": "Signed out on this device. Server revocation was not confirmed; revoke the session on the website Account page.",
     "ai_cloud": "Xhandy Cloud",
     "ai_setup": "Choose how to set up AI. No text has been sent.",
+    "ai_setup_key": "Turn on AI drafts with your own API key. Nothing has been sent.",
     "ai_cloud_login": "Use free cloud AI (sign in)",
     "ai_own_key": "Use my own key (settings)",
     "ai_error_login": "Please sign in to xhandy.app again to use cloud AI.",

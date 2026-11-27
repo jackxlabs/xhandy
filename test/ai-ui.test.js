@@ -18,7 +18,9 @@ class El {
   getBoundingClientRect() { return { left: 0, right: 0, top: 0, bottom: 0 }; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return this.attrs[k] ?? null; }
+  removeAttribute(k) { delete this.attrs[k]; }
   append(...nodes) { for (const n of nodes) { if (n.parentElement) n.remove(); n.parentElement = this; this.children.push(n); } }
+  appendChild(node) { this.append(node); return node; }
   replaceChildren(...nodes) { for (const c of this.children) c.parentElement = null; this.children = []; this.append(...nodes); }
   remove() { if (this.parentElement) { this.parentElement.children = this.parentElement.children.filter(c => c !== this); this.parentElement = null; } }
   contains(node) { for (let p = node; p; p = p.parentElement) if (p === this) return true; return false; }
@@ -84,13 +86,20 @@ function createDoc() {
   doc.doc = doc; doc.activeElement = null;
   doc.createElement = tag => new El(tag, doc);
   doc.getElementById = id => byId.get(id) || null;
-  doc.register = (id, tag = 'input', type = '') => { const el = new El(tag, doc); el.type = type; byId.set(id, el); return el; };
+  doc.register = (id, tag = 'input', type = '') => { const el = new El(tag, doc); el.id = id; el.type = type; byId.set(id, el); return el; };
   doc.dispatchEvent = event => doc.dispatch(event.type, event);
   return doc;
 }
 
-function loadScripts(ctx, files) {
-  for (const f of files) vm.runInContext(fs.readFileSync(f, 'utf8'), ctx);
+function loadScripts(ctx, files, { cloudEnabled = false, origin } = {}) {
+  for (const f of files) {
+    let source = fs.readFileSync(f, 'utf8');
+    if (f === 'src/lib/ai.js') {
+      if (cloudEnabled) source = source.replace('const CLOUD_ENABLED = false;', 'const CLOUD_ENABLED = true;');
+      if (origin) source = source.replace("const CLOUD_ORIGIN = 'https://xhandy.app';", `const CLOUD_ORIGIN = ${JSON.stringify(origin)};`);
+    }
+    vm.runInContext(source, ctx);
+  }
 }
 
 test('ai-options updates dropdowns on xh-lang-changed, clears key on provider switch, and saves in safe order', async () => {
@@ -130,7 +139,7 @@ test('ai-options updates dropdowns on xh-lang-changed, clears key on provider sw
       runtime: { sendMessage: async () => ({ candidates: [] }) },
     },
   });
-  loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js']);
+  loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js'], { cloudEnabled: true });
   ctx.XH.store = {
     get: async () => ({ settings: { ...state.settings }, relMeta: { ...state.relMeta, me: { ...state.relMeta.me } } }),
     update: async (_parts, fn) => { fn(state); trace.push(['update', state.settings.aiEnabled]); },
@@ -503,7 +512,7 @@ test('unconfigured composer offers both setup choices without generating, quota 
   let response = { error: 'quota', resetsAt: '2099-01-01T12:00:00Z' };
   const ctx = vm.createContext({ URL, ...layoutStub, document: doc, location: { href: 'https://x.com/home', pathname: '/home' },
     window: { getSelection: () => ({ rangeCount: 0 }) }, chrome: { runtime: { sendMessage: async msg => { messages.push(msg); return response; } } } });
-  loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js', 'src/lib/ai-composer.js']);
+  loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js', 'src/lib/ai-composer.js'], { cloudEnabled: true });
   ctx.XH.setLang('en');
   const composer = ctx.XH.createAiComposer({ ...fakePosts(doc), selectors: { editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]', textarea: '[data-testid^="tweetTextarea_"]', dialog: '[role="dialog"]', reply: '[data-testid="reply"]' },
     state: () => ({ settings }), context: () => ({ parent: 'topic' }), checkDup() {} });
@@ -553,7 +562,7 @@ test('account login requests permission before opening localized URL; denial ope
     chrome: { permissions: { request: async p => { trace.push(['permission', p.origins[0]]); return granted; } },
       runtime: { id: 'fixture-id', sendMessage: async () => reply }, tabs: { create: async p => trace.push(['tab', p.url]) },
       storage: { onChanged: { addListener: f => changed = f } } } });
-  loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js']); ctx.XH.setLang('zh');
+  loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js'], { cloudEnabled: true }); ctx.XH.setLang('zh');
   loadScripts(ctx, ['src/options/account-options.js']); await new Promise(r => setImmediate(r));
   doc.getElementById('accountLogin').dispatch('click'); await new Promise(r => setImmediate(r));
   assert.deepEqual(trace, [['permission', 'https://xhandy.app/*']]);
@@ -577,10 +586,8 @@ function accountUi(sendMessage, origin) {
     chrome: { runtime: { id: 'fixture', sendMessage },
       permissions: { request: async p => { permissions.push(p.origins[0]); return true; } },
       tabs: { create: async p => tabs.push(p.url) }, storage: { onChanged: { addListener: f => changed = f } } } });
-  loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js']);
-  let source = fs.readFileSync('src/lib/ai.js', 'utf8');
-  if (origin) source = source.replace("const CLOUD_ORIGIN = 'https://xhandy.app';", `const CLOUD_ORIGIN = ${JSON.stringify(origin)};`);
-  vm.runInContext(source, ctx); ctx.XH.setLang('en'); loadScripts(ctx, ['src/options/account-options.js']);
+  loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js'], { cloudEnabled: true, origin });
+  ctx.XH.setLang('en'); loadScripts(ctx, ['src/options/account-options.js']);
   return { doc, ctx, permissions, tabs, changed: value => changed({ 'xh:account': value }, 'local') };
 }
 const settle = () => new Promise(r => setImmediate(r));
@@ -1197,4 +1204,164 @@ test('ai-composer replyIntent: survives route change at mount, cancelled by quot
   assert.equal(find(page, 'xh-ai-draft'), null, 'a composer outside the dialog stays without the button while in_reply_to is in the address');
   page.remove();
   composer.refresh();
+});
+
+test('shipped build (CLOUD_ENABLED = false): options hides Account and cloud provider, skips account requests, and composer offers own-key only', async () => {
+  // 1) Options page with unmodified src/lib/ai.js, options.js, ai-options.js and account-options.js.
+  const doc = createDoc();
+  doc.documentElement = new El('html', doc);
+  const nav = {};
+  for (const name of ['general', 'account', 'ai']) {
+    const btn = new El('button', doc);
+    btn.classList.add('opt-nav-item');
+    btn.dataset.section = name;
+    doc.append(btn);
+    nav[name] = btn;
+    const sec = doc.register('sec-' + name, 'section');
+    sec.classList.add('opt-section');
+    sec.hidden = name !== 'general';
+    doc.append(sec);
+  }
+  for (const [id, tag, type] of [
+    ['lang', 'select'], ['keySearch', 'input'], ['keyAddBtn', 'button'], ['export', 'button'], ['import-btn', 'button'], ['import', 'input'],
+    ['accountLogin', 'button'], ['accountLogout', 'button'], ['accountRefresh', 'button'], ['accountUpgrade', 'a'], ['accountManage', 'a'], ['accountStatus', 'p'],
+    ['aiProvider', 'select'], ['aiBase', 'input'], ['aiModel', 'input'], ['aiLanguage', 'select'],
+    ['aiCustomLanguage', 'input'], ['aiTone', 'select'], ['aiExamples', 'input', 'checkbox'],
+    ['aiEnabled', 'input', 'checkbox'], ['aiKey', 'input'], ['aiStatus', 'p'], ['aiSave', 'button'], ['aiTest', 'button'],
+    ['aiAbout', 'textarea'], ['aiAvoid', 'textarea'], ['aiExtra', 'textarea'],
+    ['aiAboutCount', 'span'], ['aiAvoidCount', 'span'], ['aiExtraCount', 'span'],
+    ['aiAboutStatus', 'p'], ['aiAboutRestore', 'button'], ['aiAvoidRestore', 'button'], ['aiPrefsStatus', 'p'],
+  ]) doc.register(id, tag, type);
+  doc.getElementById('sec-account').append(doc.getElementById('accountLogin'));
+  Object.assign(doc.getElementById('aiAbout'), { maxLength: 600 });
+  Object.assign(doc.getElementById('aiAvoid'), { maxLength: 800 });
+  Object.assign(doc.getElementById('aiExtra'), { maxLength: 500 });
+
+  const messages = [];
+  const ss = { 'xh:opt_section': 'account' };
+  const location = { hash: '#account' };
+  const win = new El('#window', doc);
+  class FakeEvent { constructor(type, opts = {}) { this.type = type; this.detail = opts.detail; } }
+  const state = {
+    settings: {
+      lang: 'en', aiProvider: 'cloud', aiBase: 'https://xhandy.app', aiModel: '',
+      aiLanguage: 'same', aiCustomLanguage: '', aiTone: 'friendly', aiExamples: true, aiEnabled: true,
+      aiAbout: '', aiAboutCustom: false,
+    },
+    relMeta: { last: 0, scan: 0, me: { handle: null, followers: 0, id: null, bio: null, t: 0 } },
+  };
+  const origMatches = El.prototype.matches;
+  El.prototype.matches = function (sel) {
+    if (sel === '.opt-nav-item[data-section="account"]') return this.classList.contains('opt-nav-item') && this.dataset.section === 'account';
+    if (sel === '.opt-nav-item') return this.classList.contains('opt-nav-item');
+    if (sel === '.opt-section') return this.classList.contains('opt-section');
+    if (sel === '[data-i18n]') return 'data-i18n' in this.attrs;
+    if (sel === '[data-i18n-ph]') return 'data-i18n-ph' in this.attrs;
+    if (sel === 'title[data-i18n]') return this.tag === 'title' && 'data-i18n' in this.attrs;
+    return origMatches.call(this, sel);
+  };
+  try {
+    const ctx = vm.createContext({
+      URL, document: doc, window: win, location, navigator: { language: 'en-US' },
+      Event: FakeEvent, CustomEvent: FakeEvent, setTimeout, clearTimeout,
+      sessionStorage: { getItem: k => ss[k] ?? null, setItem: (k, v) => { ss[k] = String(v); } },
+      chrome: {
+        storage: { local: { get: async () => ({}) }, onChanged: { addListener() {} } },
+        runtime: { id: 'fixture-id', sendMessage: async msg => { messages.push(msg); return {}; } },
+      },
+    });
+    loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js']);
+    assert.equal(ctx.XH.ai.CLOUD_ENABLED, false);
+    ctx.XH.store = {
+      SETTING_RANGES: {}, isHandle: () => true, dayKey: () => '2026-11-27', onChange() {},
+      get: async () => ({ settings: { ...state.settings }, keys: {}, notes: {}, people: {}, rel: {}, relMeta: { ...state.relMeta, me: { ...state.relMeta.me } } }),
+      update: async (_parts, fn) => { fn(state); },
+    };
+    loadScripts(ctx, ['src/options/options.js', 'src/options/ai-options.js', 'src/options/account-options.js']);
+    for (let i = 0; i < 5; i++) await settle();
+
+    assert.equal(nav.account.hidden, true, 'Account nav item stays hidden');
+    assert.equal(doc.getElementById('sec-account').hidden, true, '#sec-account stays hidden even with #account hash');
+    assert.equal(doc.getElementById('sec-general').hidden, false, '#account falls back to default section');
+    assert.equal(nav.general.getAttribute('aria-current'), 'true');
+    // Hash pointing at #sec-account or a child inside #sec-account also falls back to general.
+    nav.ai.dispatch('click');
+    assert.equal(doc.getElementById('sec-ai').hidden, false);
+    location.hash = '#sec-account'; win.dispatch('hashchange');
+    assert.equal(doc.getElementById('sec-account').hidden, true);
+    assert.equal(doc.getElementById('sec-general').hidden, false);
+    nav.ai.dispatch('click');
+    location.hash = '#accountLogin'; win.dispatch('hashchange');
+    assert.equal(doc.getElementById('sec-account').hidden, true);
+    assert.equal(doc.getElementById('sec-general').hidden, false);
+
+    assert.equal(messages.length, 0, 'account-options and ai-options make no status requests');
+    assert.equal(doc.getElementById('accountUpgrade').href, undefined);
+    assert.equal(doc.getElementById('accountManage').href, undefined);
+    const providerValues = () => doc.getElementById('aiProvider').children.map(o => o.value);
+    assert.ok(!providerValues().includes('cloud'), 'no cloud option in AI provider dropdown (en)');
+    assert.notEqual(doc.getElementById('aiProvider').value, 'cloud', 'stored cloud provider falls back cleanly');
+    assert.equal(doc.getElementById('aiEnabled').checked, false);
+    ctx.XH.setLang('zh'); doc.dispatch('xh-lang-changed');
+    assert.ok(!providerValues().includes('cloud'), 'no cloud option in AI provider dropdown (zh)');
+    assert.equal(messages.length, 0);
+    // options.html CSS must honour [hidden] on .opt-nav-item despite display: flex.
+    assert.match(fs.readFileSync('src/options/options.html', 'utf8'), /\.opt-nav-item\[hidden\]\s*\{[^}]*display:\s*none\s*!important/);
+  } finally {
+    El.prototype.matches = origMatches;
+  }
+
+  // 2) Composer with unmodified src/lib/ai.js (CLOUD_ENABLED = false).
+  const cDoc = createDoc(), dialog = new El('div', cDoc, { role: 'dialog' });
+  const box = new El('div', cDoc, { 'data-testid': 'tweetTextarea_0', contenteditable: 'true' });
+  const tweet = new El('article', cDoc, { 'data-testid': 'tweet' });
+  const replyBtn = new El('button', cDoc, { 'data-testid': 'reply' });
+  tweet.append(replyBtn); dialog.append(tweet, box); cDoc.append(dialog);
+  const cSettings = { aiEnabled: false, aiConfigured: false, aiLanguage: 'English', aiTone: 'friendly' };
+  const cMessages = [];
+  let response = { error: 'config' };
+  const cCtx = vm.createContext({
+    URL, ...layoutStub, document: cDoc, location: { href: 'https://x.com/home', pathname: '/home' },
+    window: { getSelection: () => ({ rangeCount: 0 }) },
+    chrome: { runtime: { sendMessage: async msg => { cMessages.push(msg); return response; } } },
+  });
+  loadScripts(cCtx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js', 'src/lib/ai-composer.js']);
+  cCtx.XH.setLang('en');
+  const composer = cCtx.XH.createAiComposer({
+    ...fakePosts(cDoc),
+    selectors: { editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]', textarea: '[data-testid^="tweetTextarea_"]', dialog: '[role="dialog"]', reply: '[data-testid="reply"]' },
+    state: () => ({ settings: cSettings }), context: () => ({ parent: 'topic' }), checkDup() {},
+  });
+  cDoc.dispatch('click', { target: replyBtn });
+  composer.refresh();
+  const chip = find(cDoc, 'xh-ai-draft');
+  chip.dispatch('click');
+  const panel = find(cDoc, 'xh-ai-panel'), status = panel.children[2], results = panel.children[3];
+  assert.equal(cMessages.length, 0);
+  assert.equal(status.textContent, cCtx.XH.t('ai_setup_key'));
+  assert.equal(results.children.length, 1, 'not-set-up state shows only the own-key button');
+  assert.equal(results.children[0].textContent, cCtx.XH.t('ai_own_key'));
+  results.children[0].dispatch('click');
+  assert.deepEqual(cMessages.map(m => m.type), ['xh-ai-options']);
+
+  cCtx.XH.setLang('zh'); composer.refresh();
+  chip.dispatch('click');
+  assert.equal(status.textContent, cCtx.XH.locales.zh.ai_setup_key);
+  assert.equal(results.children.length, 1);
+
+  // Error states never show ai_cloud_login or a pricing link to xhandy.app.
+  cSettings.aiEnabled = true; cSettings.aiConfigured = true;
+  cCtx.XH.setLang('en'); composer.refresh();
+  for (const code of ['config', 'key']) {
+    response = { error: code };
+    chip.dispatch('click'); await settle();
+    assert.equal(results.children.length, 1, `${code}: only Open settings button`);
+    assert.equal(results.children[0].textContent, cCtx.XH.t('ai_settings'));
+  }
+  response = { error: 'login' };
+  chip.dispatch('click'); await settle();
+  assert.equal(results.children.length, 0, 'login error shows no cloud login button');
+  response = { error: 'quota', resetsAt: '2099-01-01T12:00:00Z' };
+  chip.dispatch('click'); await settle();
+  assert.equal(results.children.length, 0, 'quota error shows no pricing link');
 });

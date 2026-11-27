@@ -18,6 +18,7 @@
     "account_revoke_warning": "已清除本机登录。未能确认服务端会话已撤销，请去网站账号页手动撤销。",
     "ai_cloud": "Xhandy 云端",
     "ai_setup": "请选择 AI 使用方式，当前没有发送任何文字。",
+    "ai_setup_key": "用你自己的 AI 密钥打开 AI 草稿，当前没有发送任何文字。",
     "ai_cloud_login": "用免费云端 AI（登录）",
     "ai_own_key": "用自己的密钥（去设置）",
     "ai_error_login": "请重新登录 xhandy.app 后使用云端 AI。",

@@ -67,15 +67,9 @@
     "service_worker": "src/background.js"
   },
   "optional_host_permissions": [
-    "https://xhandy.app/*",
     "https://*/*",
     "http://localhost/*",
     "http://127.0.0.1/*",
     "http://[::1]/*"
-  ],
-  "externally_connectable": {
-    "matches": [
-      "https://xhandy.app/*"
-    ]
-  }
+  ]
 }

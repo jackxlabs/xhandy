@@ -55,6 +55,8 @@ test("reply chip: compact ratio without author count, only when author is at lea
   assert.strictEqual(loadI18n("en-US").t("follow_pace", { n: 10, m: "an hour" }), "Over 10 follows in an hour. Following fast can get the account limited.");
   assert.strictEqual(loadI18n("zh-CN").t("follow_pace", { n: 10, m: "1 小时内" }), "1 小时内已关注超过 10 个，关注太快可能被限流");
   assert.strictEqual(loadI18n("zh-CN").t("unfollow_pace", { n: 10, m: "15 分钟内" }), "15 分钟内已取关超过 10 个，取关太快可能被限流");
+  assert.strictEqual(loadI18n("en-US").t("ai_setup_key"), "Turn on AI drafts with your own API key. Nothing has been sent.");
+  assert.strictEqual(loadI18n("zh-CN").t("ai_setup_key"), "用你自己的 AI 密钥打开 AI 草稿，当前没有发送任何文字。");
 });
 
 test("resolveLang handles auto (zh-TW, de-DE), unknown codes, and explicit en/zh", () => {

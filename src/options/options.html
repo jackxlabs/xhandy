@@ -106,6 +106,9 @@
         cursor: pointer;
         transition: background 0.12s, color 0.12s;
       }
+      .opt-nav-item[hidden] {
+        display: none !important;
+      }
       .opt-nav-item:hover {
         background: var(--xh-subtle);
         color: var(--xh-fg);
@@ -467,7 +470,7 @@
           <button type="button" class="opt-nav-item" data-section="dup" data-i18n="opt_nav_dup">Duplicate replies</button>
           <button type="button" class="opt-nav-item" data-section="keys" data-i18n="opt_nav_keys">Key accounts</button>
           <button type="button" class="opt-nav-item" data-section="notes" data-i18n="opt_nav_notes">Notes</button>
-          <button type="button" class="opt-nav-item" data-section="account" data-i18n="account_title">Account</button>
+          <button type="button" class="opt-nav-item" data-section="account" data-i18n="account_title" hidden>Account</button>
           <button type="button" class="opt-nav-item" data-section="ai" data-i18n="ai_title">AI</button>
           <button type="button" class="opt-nav-item" data-section="data" data-i18n="opt_nav_data">Data</button>
         </nav>
