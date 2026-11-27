@@ -1,49 +1,164 @@
 // Runs in the page's own JS world (MAIN) so it can see the responses X's web app already
-// receives. It never sends requests of its own and never modifies responses: it clones a
-// response, reads follow relationships, post view counts and the user's own follows/unfollows
-// out of it, and hands them to the content script.
+// receives, including GraphQL payloads X embeds in inline scripts of the first page. It never
+// sends requests of its own, never executes page code, and never modifies responses.
 (function () {
-  // Walk any JSON value and collect User objects that carry relationship info.
-  function collectRelations(root) {
+  function count(value) {
+    if (typeof value === "number") return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      if (!trimmed) return undefined;
+      const n = Number(trimmed);
+      return Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+    }
+    return undefined;
+  }
+
+  function pickCount(oldVal, newVal) {
+    const a = count(oldVal);
+    const b = count(newVal);
+    if (a === undefined || (a === 0 && b !== undefined)) return b;
+    return a;
+  }
+
+  function nonEmptyObject(value) {
+    return value && typeof value === "object" && Object.keys(value).length > 0 ? value : null;
+  }
+
+  function pickObject(oldVal, newVal) {
+    return nonEmptyObject(oldVal) || nonEmptyObject(newVal) || oldVal;
+  }
+
+  function extractViewer(json) {
+    return (
+      nonEmptyObject(json?.data?.viewer_v2?.user_results?.result) ||
+      nonEmptyObject(json?.data?.viewer?.user_results?.result)
+    );
+  }
+
+  function userIdentity(u) {
+    if (!u || typeof u !== "object") return { handle: null, id: null, name: null };
+    const handle = (u.core && u.core.screen_name) || (u.legacy && u.legacy.screen_name) || null;
+    const rawId = u.rest_id != null && u.rest_id !== "" ? u.rest_id : u.legacy?.id_str;
+    const id = rawId != null && rawId !== "" ? String(rawId) : null;
+    const name = (u.core && u.core.name) || (u.legacy && u.legacy.name) || null;
+    return {
+      handle: typeof handle === "string" && handle ? handle : null,
+      id,
+      name: typeof name === "string" && name ? name : null,
+    };
+  }
+
+  // Extract signed-in user info (handle, id, followers) from viewer or matching User nodes in root.
+  function collectMe(root, me) {
+    if (!root || typeof root !== "object") return null;
+    const viewer = extractViewer(root);
+    let handle = null;
+    let id = null;
+    let followers;
+    if (viewer) {
+      const info = userIdentity(viewer);
+      handle = info.handle;
+      id = info.id;
+      const fc = pickCount(viewer.legacy?.followers_count, viewer.relationship_counts?.followers);
+      if (fc !== undefined) followers = fc;
+    }
+    const hasViewerId = Boolean(handle || id);
+    const targetHandle = (handle || (!hasViewerId && me?.handle) || "").toLowerCase() || null;
+    const viewerId = id;
+    const targetId = !targetHandle && (viewerId || (!hasViewerId && me?.id != null ? String(me.id) : null));
+    if (targetHandle || targetId) {
+      const stack = [root];
+      while (stack.length) {
+        const v = stack.pop();
+        if (!v || typeof v !== "object") continue;
+        if (Array.isArray(v)) {
+          for (let i = v.length - 1; i >= 0; i--) stack.push(v[i]);
+          continue;
+        }
+        if (v.__typename === "User") {
+          const info = userIdentity(v);
+          // Keep handle and id from the same User node (or data.viewer), never a stale me.id.
+          const sameHandle = targetHandle && info.handle && info.handle.toLowerCase() === targetHandle;
+          const sameViewerId = viewerId && !info.handle && info.id === viewerId;
+          const sameIdOnly = targetId && info.id && info.id === targetId;
+          if (sameHandle) {
+            if (!handle) handle = info.handle;
+            if (!id && info.id) id = info.id;
+            const fc = pickCount(v.legacy?.followers_count, v.relationship_counts?.followers);
+            if (fc !== undefined && (followers === undefined || fc > followers)) followers = fc;
+          } else if (sameViewerId) {
+            const fc = pickCount(v.legacy?.followers_count, v.relationship_counts?.followers);
+            if (fc !== undefined && (followers === undefined || fc > followers)) followers = fc;
+          } else if (sameIdOnly) {
+            if (!handle && info.handle) {
+              handle = info.handle;
+              id = info.id;
+            } else if (!id) {
+              id = info.id;
+            }
+            if (!handle || !info.handle || info.handle.toLowerCase() === handle.toLowerCase()) {
+              const fc = pickCount(v.legacy?.followers_count, v.relationship_counts?.followers);
+              if (fc !== undefined && (followers === undefined || fc > followers)) followers = fc;
+            }
+          }
+        }
+        for (const k in v) stack.push(v[k]);
+      }
+    }
+    if (!handle && !id) return null;
+    const out = {};
+    if (handle) out.handle = handle;
+    if (id) out.id = id;
+    if (followers !== undefined) out.followers = followers;
+    return out;
+  }
+
+  // Walk any JSON value and collect User objects that carry relationship info (never the viewer).
+  function collectRelations(root, me) {
     const out = new Map();
+    const viewer = extractViewer(root);
+    const vInfo = viewer ? userIdentity(viewer) : { handle: null, id: null };
+    const myHandle = (me?.handle || vInfo.handle || "").toLowerCase() || null;
+    const myId = (me?.id ?? vInfo.id) != null ? String(me?.id ?? vInfo.id) : null;
     const stack = [root];
     while (stack.length) {
       const v = stack.pop();
       if (!v || typeof v !== "object") continue;
       if (Array.isArray(v)) {
-        for (const x of v) stack.push(x);
+        for (let i = v.length - 1; i >= 0; i--) stack.push(v[i]);
         continue;
       }
-      if (v.__typename === "User" && v.relationship_perspectives && v.core && v.core.screen_name) {
+      if (v.__typename === "User") {
+        // Require relationship_perspectives; deprecated legacy booleans can be stale always-false values.
         const r = v.relationship_perspectives;
-        const entry = {
-          handle: v.core.screen_name,
-          name: v.core.name || null,
-          id: v.rest_id || null,
-        };
-        // Only pass a flag X actually sent: an omitted one is unknown, not false.
-        if (typeof r.following === "boolean") entry.following = r.following;
-        if (typeof r.followed_by === "boolean") entry.followedBy = r.followed_by;
-        let rawFo = v.relationship_counts?.followers;
-        if (rawFo == null && v.legacy) rawFo = v.legacy.followers_count;
-        if (rawFo != null) {
-          const fc = Number(rawFo);
-          if (Number.isFinite(fc) && fc >= 0) entry.followers = fc;
-        }
-        let rawFg = v.relationship_counts?.following;
-        if (rawFg == null && v.legacy) rawFg = v.legacy.friends_count;
-        if (rawFg != null) {
-          const fg = Number(rawFg);
-          if (Number.isFinite(fg) && fg >= 0) entry.followingCount = fg;
-        }
-        const key = v.core.screen_name.toLowerCase();
-        const existing = out.get(key);
-        if (existing) {
-          for (const k of ["following", "followedBy", "followers", "followingCount"]) {
-            if (entry[k] == null && existing[k] != null) entry[k] = existing[k];
+        const info = userIdentity(v);
+        if (r && typeof r === "object" && info.handle) {
+          const key = info.handle.toLowerCase();
+          const isMe = (myId && info.id && info.id === myId) || (myHandle && key === myHandle);
+          if (!isMe) {
+            const entry = {
+              handle: info.handle,
+              name: info.name,
+              id: info.id,
+            };
+            // Only pass a flag X actually sent: an omitted one is unknown, not false.
+            if (typeof r.following === "boolean") entry.following = r.following;
+            if (typeof r.followed_by === "boolean") entry.followedBy = r.followed_by;
+            const fc = pickCount(v.legacy?.followers_count, v.relationship_counts?.followers);
+            if (fc !== undefined) entry.followers = fc;
+            const fg = pickCount(v.legacy?.friends_count, v.relationship_counts?.following);
+            if (fg !== undefined) entry.followingCount = fg;
+            const existing = out.get(key);
+            if (existing) {
+              if (!entry.name && existing.name) entry.name = existing.name;
+              if (!entry.id && existing.id) entry.id = existing.id;
+              for (const k of ["following", "followedBy", "followers", "followingCount"]) {
+                if (entry[k] == null && existing[k] != null) entry[k] = existing[k];
+              }
+            }
+            out.set(key, entry);
           }
         }
-        out.set(key, entry);
       }
       for (const k in v) stack.push(v[k]);
     }
@@ -54,6 +169,92 @@
     return s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
   }
 
+  function postTime(tweet) {
+    if (tweet.legacy?.created_at) {
+      const raw = tweet.legacy.created_at;
+      const t = /^\d+$/.test(String(raw)) ? Number(raw) : Date.parse(raw);
+      if (Number.isFinite(t) && t > 0) return t;
+    }
+    const rawMs = tweet.details?.created_at_ms;
+    if (rawMs != null && rawMs !== "") {
+      const ms = typeof rawMs === "number" ? rawMs : (/^\d+$/.test(String(rawMs)) ? Number(rawMs) : NaN);
+      if (Number.isFinite(ms) && ms > 0) return ms;
+    }
+    return NaN;
+  }
+
+  function postReply(tweet) {
+    const legacy = tweet.legacy;
+    const parent = tweet.reply_to_results;
+    const target = tweet.reply_to_user_results;
+    const user = target?.result;
+    const rawId =
+      legacy?.in_reply_to_status_id_str ||
+      parent?.rest_id ||
+      parent?.result?.rest_id ||
+      parent?.result?.tweet?.rest_id ||
+      null;
+    const rawUserId =
+      legacy?.in_reply_to_user_id_str ||
+      user?.rest_id ||
+      target?.rest_id ||
+      null;
+    const handle =
+      legacy?.in_reply_to_screen_name ||
+      user?.core?.screen_name ||
+      user?.legacy?.screen_name ||
+      null;
+    return {
+      id: rawId != null && rawId !== "" ? String(rawId) : null,
+      handle: typeof handle === "string" && handle ? handle : null,
+      userId: rawUserId != null && rawUserId !== "" ? String(rawUserId) : null,
+    };
+  }
+
+  function postText(tweet) {
+    const rawNote = tweet.note_tweet?.note_tweet_results?.result?.text;
+    const noteText =
+      typeof rawNote === "string" && rawNote
+        ? rawNote
+        : typeof tweet.note_tweet?.text === "string" && tweet.note_tweet.text
+          ? tweet.note_tweet.text
+          : "";
+    if (noteText) return decodeEntities(noteText);
+    const legacyText = tweet.legacy?.full_text;
+    const detailsText = tweet.details?.full_text;
+    const useLegacy =
+      typeof legacyText === "string" && (legacyText.length > 0 || typeof detailsText !== "string");
+    const text = useLegacy ? legacyText : detailsText;
+    if (typeof text !== "string") return undefined;
+    const range = useLegacy ? tweet.legacy?.display_text_range : tweet.details?.display_text_range;
+    const display =
+      Array.isArray(range) && range.length === 2 && Number.isInteger(range[0]) && Number.isInteger(range[1])
+        ? Array.from(text).slice(range[0], range[1]).join("")
+        : text;
+    return decodeEntities(display);
+  }
+
+  const COUNT_KEYS = new Set(["views", "replies", "likes", "authorFollowers"]);
+  // Order-independent merge so an earlier or later stub (text: "", views: 0) never overwrites a fuller record.
+  function mergePost(prev, next) {
+    if (!prev) return next;
+    const merged = { ...prev };
+    for (const [k, val] of Object.entries(next)) {
+      if (val === undefined || val === null) continue;
+      const cur = merged[k];
+      if (cur === undefined || cur === null) {
+        merged[k] = val;
+      } else if (typeof val === "string") {
+        if (val !== "" && (cur === "" || (k === "text" && val.length > cur.length))) merged[k] = val;
+      } else if (COUNT_KEYS.has(k)) {
+        if (val > cur) merged[k] = val;
+      } else if (k === "at") {
+        if (cur <= 0 && val > 0) merged[k] = val;
+      }
+    }
+    return merged;
+  }
+
   // Walk any JSON value and collect post stats: [{ id, views?, replies?, likes?, at?, to?, author?, authorFollowers?, inReplyTo?, text? }].
   function collectPosts(root, me) {
     const out = new Map();
@@ -62,42 +263,29 @@
       const v = stack.pop();
       if (!v || typeof v !== "object") continue;
       if (Array.isArray(v)) {
-        for (const x of v) stack.push(x);
+        for (let i = v.length - 1; i >= 0; i--) stack.push(v[i]);
         continue;
       }
       if (v.__typename === "Tweet" && v.rest_id) {
         const post = { id: String(v.rest_id) };
-        if (v.views && v.views.count != null) {
-          const n = Number(v.views.count);
-          if (Number.isFinite(n) && n >= 0) post.views = n;
-        }
-        if (v.legacy && v.legacy.reply_count != null) {
-          const r = Number(v.legacy.reply_count);
-          if (Number.isFinite(r) && r >= 0) post.replies = r;
-        }
-        if (v.legacy && v.legacy.favorite_count != null) {
-          const l = Number(v.legacy.favorite_count);
-          if (Number.isFinite(l) && l >= 0) post.likes = l;
-        }
-        if (v.legacy && v.legacy.created_at) {
-          const t = Date.parse(v.legacy.created_at);
-          if (Number.isFinite(t)) post.at = t;
-        }
+        const views = count(v.views?.count);
+        if (views !== undefined) post.views = views;
+        const replies = pickCount(v.legacy?.reply_count, v.counts?.reply_count);
+        if (replies !== undefined) post.replies = replies;
+        const likes = pickCount(v.legacy?.favorite_count, v.counts?.favorite_count);
+        if (likes !== undefined) post.likes = likes;
+        const at = postTime(v);
+        if (Number.isFinite(at)) post.at = at;
         const user = v.core && v.core.user_results && v.core.user_results.result;
         const author = user && ((user.core && user.core.screen_name) || (user.legacy && user.legacy.screen_name));
         if (typeof author === "string" && author) {
           post.author = author;
         }
-        if (user && user.relationship_counts && user.relationship_counts.followers != null) {
-          const f = Number(user.relationship_counts.followers);
-          if (Number.isFinite(f) && f >= 0) post.authorFollowers = f;
-        }
-        if (v.legacy && typeof v.legacy.in_reply_to_status_id_str === "string" && v.legacy.in_reply_to_status_id_str) {
-          post.inReplyTo = v.legacy.in_reply_to_status_id_str;
-        }
-        if (v.legacy && typeof v.legacy.in_reply_to_screen_name === "string" && v.legacy.in_reply_to_screen_name) {
-          post.to = v.legacy.in_reply_to_screen_name;
-        }
+        const followers = pickCount(user?.legacy?.followers_count, user?.relationship_counts?.followers);
+        if (followers !== undefined) post.authorFollowers = followers;
+        const reply = postReply(v);
+        if (reply.id) post.inReplyTo = reply.id;
+        if (reply.handle) post.to = reply.handle;
         if (me && (me.handle || me.id)) {
           const myHandle = me.handle && typeof me.handle === "string" ? me.handle.toLowerCase() : null;
           const myId = me.id != null ? String(me.id) : null;
@@ -106,24 +294,13 @@
           const isMe = (myId && authorId != null && String(authorId) === myId) ||
                        (myHandle && authorHandle != null && String(authorHandle).toLowerCase() === myHandle);
           if (isMe) {
-            const noteText = v.note_tweet?.note_tweet_results?.result?.text || (typeof v.note_tweet?.text === "string" ? v.note_tweet.text : null);
-            let rawText = null;
-            if (typeof noteText === "string") {
-              rawText = noteText;
-            } else if (v.legacy && typeof v.legacy.full_text === "string") {
-              const range = v.legacy.display_text_range;
-              if (Array.isArray(range) && range.length === 2 && Number.isInteger(range[0]) && Number.isInteger(range[1])) {
-                rawText = Array.from(v.legacy.full_text).slice(range[0], range[1]).join("");
-              } else {
-                rawText = v.legacy.full_text;
-              }
-            }
-            if (typeof rawText === "string") {
-              post.text = Array.from(decodeEntities(rawText)).slice(0, 80).join("");
+            const text = postText(v);
+            if (text) {
+              post.text = Array.from(text).slice(0, 80).join("");
             }
           }
         }
-        out.set(post.id, post);
+        out.set(post.id, mergePost(out.get(post.id), post));
       }
       for (const k in v) stack.push(v[k]);
     }
@@ -167,36 +344,26 @@
     if (!ok) return { ok: false };
     if (!json || typeof json !== "object") return { ok: false };
 
-    let res = json.data?.create_tweet?.tweet_results?.result || json.data?.notetweet_create?.tweet_results?.result;
-    if (res && res.tweet) res = res.tweet;
+    let res = pickObject(
+      json.data?.create_tweet?.tweet_results?.result,
+      json.data?.notetweet_create?.tweet_results?.result
+    );
+    if (res && nonEmptyObject(res.tweet)) res = res.tweet;
 
     if (!res) {
       return json.errors ? { ok: false } : { shape: "unknown" };
     }
 
-    const noteText = res.note_tweet?.note_tweet_results?.result?.text;
-    let rawText = "";
-    if (typeof noteText === "string") {
-      rawText = noteText;
-    } else if (res.legacy && typeof res.legacy.full_text === "string") {
-      const chars = Array.from(res.legacy.full_text);
-      const range = res.legacy.display_text_range;
-      if (Array.isArray(range) && range.length === 2 && Number.isInteger(range[0]) && Number.isInteger(range[1])) {
-        rawText = chars.slice(range[0], range[1]).join("");
-      } else {
-        rawText = res.legacy.full_text;
-      }
-    } else {
-      return { shape: "unknown" };
-    }
-
-    const text = decodeEntities(rawText);
-    const inReplyTo = typeof res.legacy?.in_reply_to_status_id_str === "string" ? res.legacy.in_reply_to_status_id_str : null;
+    const text = postText(res);
+    if (text === undefined) return { shape: "unknown" };
+    const reply = postReply(res);
+    const inReplyTo = reply.id;
     const isReply = Boolean(inReplyTo);
     const kind = isReply ? "reply" : "post";
-    const to = isReply && typeof res.legacy?.in_reply_to_screen_name === "string" ? res.legacy.in_reply_to_screen_name : null;
-    const id = res.rest_id != null ? String(res.rest_id) : (res.legacy?.id_str || null);
-    let at = res.legacy?.created_at ? Date.parse(res.legacy.created_at) : NaN;
+    const to = isReply ? reply.handle : null;
+    const rawId = res.rest_id || res.legacy?.id_str;
+    const id = rawId != null && rawId !== "" ? String(rawId) : null;
+    let at = postTime(res);
     if (!Number.isFinite(at)) at = typeof receiveTime === "number" && Number.isFinite(receiveTime) ? receiveTime : Date.now();
     return { ok: true, id, at, kind, text, to, inReplyTo };
   }
@@ -225,7 +392,7 @@
 
     function getUser(u) {
       if (!u || typeof u !== "object") return null;
-      return u.user_results?.result || u.result || u;
+      return nonEmptyObject(u.user_results?.result) || nonEmptyObject(u.id_results?.result) || nonEmptyObject(u.result) || u;
     }
 
     function getUserHandle(user) {
@@ -255,12 +422,18 @@
       const v = stack.pop();
       if (!v || typeof v !== "object") continue;
       if (Array.isArray(v)) {
-        for (const x of v) stack.push(x);
+        for (let i = v.length - 1; i >= 0; i--) stack.push(v[i]);
         continue;
       }
 
-      // 1. Likes from notifications
-      if (v.notification_icon === "heart_icon") {
+      // 1. Likes from notifications (old notification_icon first when non-empty; icon is new-shape only when a string)
+      const notifIcon =
+        typeof v.notification_icon === "string" && v.notification_icon
+          ? v.notification_icon
+          : typeof v.icon === "string"
+            ? v.icon
+            : undefined;
+      if (notifIcon === "heart_icon") {
         const template = v.template;
         if (template && template.__typename === "TimelineNotificationAggregateUserActions") {
           const element = v.clientEventInfo && v.clientEventInfo.element;
@@ -278,12 +451,17 @@
               if (!likerId || !likerHandle) continue;
 
               for (const rawTarget of targetObjects) {
-                const tweet = rawTarget.tweet_results?.result?.tweet || rawTarget.tweet_results?.result || rawTarget.result || rawTarget;
+                const result =
+                  nonEmptyObject(rawTarget?.tweet_results?.result) ||
+                  nonEmptyObject(rawTarget?.id_results?.result) ||
+                  nonEmptyObject(rawTarget?.result) ||
+                  rawTarget;
+                const tweet = result && typeof result === "object" && nonEmptyObject(result.tweet) ? result.tweet : result;
                 if (!tweet || typeof tweet !== "object") continue;
                 const postId = tweet.rest_id || tweet.legacy?.id_str || tweet.id_str;
                 if (!postId) continue;
 
-                const tweetAuthor = tweet.core?.user_results?.result || tweet.author;
+                const tweetAuthor = pickObject(tweet.core?.user_results?.result, tweet.author);
                 if (tweetAuthor && !isUserMe(tweetAuthor)) continue;
 
                 const key = `L:${likerId}:${postId}`;
@@ -308,7 +486,7 @@
       // 2. Posts: replies, quotes, mentions (priority reply > quote > mention)
       if (v.__typename === "Tweet" && (v.rest_id || v.id_str)) {
         const postId = String(v.rest_id || v.id_str);
-        const author = v.core?.user_results?.result || v.author;
+        const author = pickObject(v.core?.user_results?.result, v.author);
         const authorHandle = getUserHandle(author) || v.legacy?.screen_name;
         const authorId = getUserId(author) || v.legacy?.user_id_str;
         const authorName = getUserName(author);
@@ -318,13 +496,17 @@
           const key = `P:${postId}`;
 
           // Reply
-          const isReply = isTargetMe(legacy.in_reply_to_screen_name, legacy.in_reply_to_user_id_str);
+          const reply = postReply(v);
+          const isReply = isTargetMe(reply.handle, reply.userId);
 
           // Quote
           let isQuote = false;
-          if (!isReply && v.quoted_status_result?.result) {
-            const quoted = v.quoted_status_result.result.tweet || v.quoted_status_result.result;
-            const quotedAuthor = quoted.core?.user_results?.result || quoted.author;
+          const quotedResult =
+            nonEmptyObject(v.quoted_status_result?.result) ||
+            nonEmptyObject(v.quoted_tweet_results?.result);
+          if (!isReply && quotedResult) {
+            const quoted = pickObject(quotedResult.tweet, quotedResult);
+            const quotedAuthor = pickObject(quoted.core?.user_results?.result, quoted.author);
             const quotedHandle = getUserHandle(quotedAuthor) || quoted.legacy?.screen_name;
             const quotedId = getUserId(quotedAuthor) || quoted.legacy?.user_id_str;
             if (isTargetMe(quotedHandle, quotedId)) {
@@ -334,10 +516,20 @@
 
           // Mention
           let isMention = false;
-          if (!isReply && !isQuote && legacy.entities?.user_mentions) {
-            const mentions = Array.isArray(legacy.entities.user_mentions) ? legacy.entities.user_mentions : [];
-            const range = Array.isArray(legacy.display_text_range) ? legacy.display_text_range : null;
-            const textStart = (range && typeof range[0] === "number") ? range[0] : 0;
+          const legacyMentions = legacy.entities?.user_mentions;
+          const useLegacyMentions = Array.isArray(legacyMentions) && legacyMentions.length > 0;
+          const mentions = useLegacyMentions ? legacyMentions : v.mention_entities;
+          if (!isReply && !isQuote && Array.isArray(mentions) && mentions.length > 0) {
+            const legacyRange =
+              Array.isArray(legacy.display_text_range) && legacy.display_text_range.length === 2
+                ? legacy.display_text_range
+                : null;
+            const detailsRange =
+              Array.isArray(v.details?.display_text_range) && v.details.display_text_range.length === 2
+                ? v.details.display_text_range
+                : null;
+            const range = useLegacyMentions ? legacyRange || detailsRange : detailsRange || legacyRange;
+            const textStart = range && typeof range[0] === "number" ? range[0] : 0;
 
             for (const m of mentions) {
               if (!m || typeof m !== "object") continue;
@@ -357,7 +549,8 @@
           else if (isMention) kind = "mention";
 
           if (kind && !out.has(key)) {
-            const at = (legacy.created_at && Date.parse(legacy.created_at)) || Date.now();
+            const t = postTime(v);
+            const at = Number.isFinite(t) ? t : Date.now();
             out.set(key, {
               kind,
               from: {
@@ -377,18 +570,113 @@
     return [...out.values()];
   }
 
+  const MAX_SCRIPT_LEN = 2 * 1024 * 1024;
+  const MAX_LITERAL_LEN = 1 * 1024 * 1024;
+
+  // X embeds first-page GraphQL payloads as JSON strings inside inline scripts.
+  // Scan linearly from fromOffset and parse with JSON.parse only (never eval or execute page code).
+  function extractPreloaded(source, fromOffset = 0) {
+    const startOffset = Number.isInteger(fromOffset) && fromOffset > 0 ? fromOffset : 0;
+    if (typeof source !== "string" || !source || source.length > MAX_SCRIPT_LEN || startOffset >= source.length) {
+      return { items: [], nextOffset: startOffset };
+    }
+    if (source.indexOf('\\"__typename\\"', startOffset) === -1 && source.indexOf('\\"search_by_raw_query\\"', startOffset) === -1) {
+      return { items: [], nextOffset: startOffset };
+    }
+    if (startOffset === 0) {
+      if (source.indexOf("requestId") === -1) return { items: [], nextOffset: 0 };
+      if (!/\brequestId["']?\s*:\s*\d+/.test(source)) return { items: [], nextOffset: 0 };
+    }
+
+    const items = [];
+    let nextOffset = startOffset;
+    const valueRe = /\bvalue["']?\s*:\s*"/g;
+    valueRe.lastIndex = startOffset;
+    let scanBudget = MAX_SCRIPT_LEN * 2;
+    let match;
+    while ((match = valueRe.exec(source)) !== null) {
+      if (scanBudget <= 0) break;
+      const start = match.index + match[0].length - 1;
+      const maxEnd = Math.min(source.length, start + MAX_LITERAL_LEN);
+      let escaped = false;
+      let end = -1;
+      let i = start + 1;
+      for (; i < maxEnd; i++) {
+        if (escaped) {
+          escaped = false;
+          continue;
+        }
+        const ch = source.charCodeAt(i);
+        if (ch === 92) {
+          escaped = true;
+        } else if (ch === 34) {
+          end = i;
+          break;
+        }
+      }
+      scanBudget -= i - start;
+      if (end === -1) continue;
+      const literal = source.slice(start, end + 1);
+      if (literal.length > MAX_LITERAL_LEN) continue;
+      if (!literal.startsWith('"{')) continue;
+      if (literal.indexOf('\\"__typename\\"') === -1 && literal.indexOf('\\"search_by_raw_query\\"') === -1) continue;
+      try {
+        const inner = JSON.parse(literal);
+        if (typeof inner !== "string") continue;
+        const payload = JSON.parse(inner);
+        // Only jump past a fully parsed JSON literal so an unterminated literal cannot hide the next one.
+        valueRe.lastIndex = end + 1;
+        nextOffset = end + 1;
+        if (payload && typeof payload === "object" && payload.data && typeof payload.data === "object") {
+          items.push({ payload, offset: start });
+        }
+      } catch (_) {
+        // Broken literal or unrelated JS string; ignore and keep scanning.
+      }
+    }
+    return { items, nextOffset };
+  }
+
+  function preloadedPayloads(source) {
+    return extractPreloaded(source).items.map((item) => item.payload);
+  }
+
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { collectRelations, collectViews, collectPosts, collectFriendship, collectLike, collectCreated, collectInbound };
+    module.exports = {
+      collectRelations,
+      collectViews,
+      collectPosts,
+      collectFriendship,
+      collectLike,
+      collectCreated,
+      collectInbound,
+      collectMe,
+      preloadedPayloads,
+    };
     return;
   }
 
   const API = /\/i\/api\/|\/graphql\//;
   const EVENT = "xh-relations";
+  const PRELOAD_SAFETY_MS = 10000;
+  const BUFFER_EXPIRE_MS = 30000;
 
   // The content script loads after the first timeline request, so keep payloads until it
-  // says it is ready ("xh-ready"), then replay them.
+  // says it is ready ("xh-ready"), then replay them. Drop the buffer if ready never arrives.
   let ready = false;
+  let bufferExpired = false;
   const buffer = [];
+  let bufferTimer =
+    typeof setTimeout === "function"
+      ? setTimeout(() => {
+          bufferTimer = null;
+          if (!ready) {
+            bufferExpired = true;
+            buffer.length = 0;
+          }
+        }, BUFFER_EXPIRE_MS)
+      : null;
+  if (bufferTimer && typeof bufferTimer.unref === "function") bufferTimer.unref();
 
   function send(detail) {
     window.dispatchEvent(new CustomEvent(EVENT, { detail }));
@@ -398,31 +686,74 @@
 
   function updateMeFromViewer(json) {
     try {
-      const viewer = json?.data?.viewer_v2?.user_results?.result;
+      const viewer = extractViewer(json);
       if (viewer) {
-        if (viewer.rest_id) currentMe.id = String(viewer.rest_id);
-        const h = viewer.core?.screen_name || viewer.legacy?.screen_name;
-        if (h) currentMe.handle = h;
+        const info = userIdentity(viewer);
+        if (info.handle) {
+          if (currentMe.handle && currentMe.handle.toLowerCase() !== info.handle.toLowerCase()) {
+            currentMe.id = null;
+          }
+          currentMe.handle = info.handle;
+        }
+        if (info.id) {
+          if (currentMe.id && currentMe.id !== info.id && !info.handle) {
+            currentMe.handle = null;
+          }
+          currentMe.id = info.id;
+        }
       }
-    } catch (_) {}
+      return viewer;
+    } catch (_) {
+      return null;
+    }
   }
 
   function getMe() {
     try {
-      if (!currentMe.handle && typeof document !== "undefined") {
-        const a = document.querySelector('a[data-testid="AppTabBar_Profile_Link"]');
+      const initial = typeof window !== "undefined" ? window.__INITIAL_DATA__ : null;
+      if (initial && typeof initial === "object") {
+        if (!currentMe.id && initial.viewerId != null && /^\d{1,20}$/.test(String(initial.viewerId))) {
+          currentMe.id = String(initial.viewerId);
+        }
+        if (
+          !currentMe.handle &&
+          typeof initial.viewerScreenName === "string" &&
+          /^[A-Za-z0-9_]{1,15}$/.test(initial.viewerScreenName)
+        ) {
+          currentMe.handle = initial.viewerScreenName;
+        }
+      }
+      if (!currentMe.handle && typeof document !== "undefined" && typeof document.querySelector === "function") {
+        const a =
+          document.querySelector('a[data-testid="AppTabBar_Profile_Link"]') ||
+          document.querySelector('nav a[aria-label="Profile"], nav a[aria-label="个人资料"], nav a[aria-label="個人資料"]');
         const m = a && (a.getAttribute("href") || "").match(/^\/([A-Za-z0-9_]{1,15})$/);
         if (m) currentMe.handle = m[1];
       }
     } catch (_) {}
-    return (currentMe.handle || currentMe.id) ? currentMe : null;
+    return currentMe.handle || currentMe.id ? currentMe : null;
   }
 
   window.addEventListener("xh-ready", (e) => {
     ready = true;
-    if (e && e.detail && typeof e.detail === "object") {
-      if (e.detail.handle) currentMe.handle = e.detail.handle;
-      if (e.detail.id) currentMe.id = e.detail.id;
+    if (bufferTimer && typeof clearTimeout === "function") {
+      clearTimeout(bufferTimer);
+      bufferTimer = null;
+    }
+    let detail = e && e.detail;
+    if (typeof detail === "string") {
+      try {
+        detail = JSON.parse(detail);
+      } catch (_) {
+        detail = null;
+      }
+    }
+    if (detail && typeof detail === "object") {
+      if (detail.handle && !currentMe.handle) currentMe.handle = detail.handle;
+      const sameHandle =
+        !currentMe.handle ||
+        (detail.handle && detail.handle.toLowerCase() === currentMe.handle.toLowerCase());
+      if (detail.id && !currentMe.id && sameHandle) currentMe.id = String(detail.id);
     }
     buffer.splice(0).forEach(send);
   });
@@ -430,7 +761,7 @@
   function dispatch(payload) {
     const detail = JSON.stringify(payload);
     if (ready) send(detail);
-    else if (buffer.length < 50) buffer.push(detail);
+    else if (!bufferExpired && buffer.length < 50) buffer.push(detail);
   }
 
   function emitSeen() {
@@ -443,18 +774,110 @@
     try {
       if (json) updateMeFromViewer(json);
       const me = getMe();
-      const u = ok ? collectRelations(json) : [];
+      const mePayload = ok && json ? collectMe(json, me) : null;
+      const u = ok ? collectRelations(json, me) : [];
       const v = ok ? collectPosts(json, me) : [];
       const f = ok ? collectFriendship(url, json) : [];
       const l = ok ? collectLike(url, body, json) : [];
       const created = collectCreated(url, json, ok);
       const c = created ? [created] : [];
-      const n = (ok && me) ? collectInbound(json, me) : [];
-      if (!u.length && !v.length && !f.length && !l.length && !c.length && !n.length) return;
+      const n = ok && me ? collectInbound(json, me) : [];
+      if (!u.length && !v.length && !f.length && !l.length && !c.length && !n.length && !mePayload) return;
       // Strings cross the MAIN/isolated world boundary reliably; objects may not.
-      dispatch({ u, v, f, l, c, n, at: Date.now() });
+      const payload = { u, v, f, l, c, n, at: Date.now() };
+      if (mePayload) payload.me = mePayload;
+      dispatch(payload);
     } catch (_) {
       // Never let Xhandy break X.
+    }
+  }
+
+  // Streamed inline-script preload reader: tracks per-script offset after the last parsed literal
+  // so scripts split across chunks scan only the new suffix and never JSON.parse a literal twice.
+  if (typeof document !== "undefined") {
+    const scannedLength = new WeakMap();
+    const scannedOffset = new WeakMap();
+
+    function readPreloaded(script) {
+      try {
+        if (!script || script.nodeName !== "SCRIPT") return;
+        if (typeof script.hasAttribute === "function" && script.hasAttribute("src")) return;
+        const source = script.textContent;
+        if (typeof source !== "string" || !source) return;
+        const prevLen = scannedLength.get(script) || 0;
+        if (prevLen === source.length) return;
+        scannedLength.set(script, source.length);
+        if (source.length > MAX_SCRIPT_LEN) return;
+        const prevOffset = source.length < prevLen ? 0 : (scannedOffset.get(script) || 0);
+        if (source.length < prevLen) scannedOffset.set(script, 0);
+        const { items, nextOffset } = extractPreloaded(source, prevOffset);
+        if (nextOffset !== prevOffset) scannedOffset.set(script, nextOffset);
+        for (const { payload } of items) emit(payload, "");
+      } catch (_) {}
+    }
+
+    function sweepPreloaded() {
+      if (document.scripts) {
+        for (let i = 0; i < document.scripts.length; i++) readPreloaded(document.scripts[i]);
+      }
+    }
+
+    let preloadObserver = null;
+    let preloadStopTimer = null;
+    function stopPreload() {
+      if (preloadStopTimer && typeof clearTimeout === "function") {
+        clearTimeout(preloadStopTimer);
+        preloadStopTimer = null;
+      }
+      sweepPreloaded();
+      if (preloadObserver) {
+        preloadObserver.disconnect();
+        preloadObserver = null;
+      }
+    }
+
+    function onDomReady() {
+      sweepPreloaded();
+      if (!preloadStopTimer && typeof setTimeout === "function") {
+        preloadStopTimer = setTimeout(stopPreload, PRELOAD_SAFETY_MS);
+        if (preloadStopTimer && typeof preloadStopTimer.unref === "function") preloadStopTimer.unref();
+      }
+    }
+
+    if (typeof MutationObserver === "function") {
+      try {
+        preloadObserver = new MutationObserver((records) => {
+          for (const record of records) {
+            const target = record.target;
+            if (record.type === "characterData") {
+              if (target?.parentNode?.nodeName === "SCRIPT") readPreloaded(target.parentNode);
+              continue;
+            }
+            if (target?.nodeName === "SCRIPT") {
+              readPreloaded(target);
+            } else if (target?.parentNode?.nodeName === "SCRIPT") {
+              readPreloaded(target.parentNode);
+            }
+            if (record.addedNodes) {
+              // A SCRIPT inside a newly added container is not read here; the DOMContentLoaded sweep of document.scripts covers it.
+              for (let i = 0; i < record.addedNodes.length; i++) {
+                const node = record.addedNodes[i];
+                if (node && node.nodeName === "SCRIPT") readPreloaded(node);
+              }
+            }
+          }
+        });
+        preloadObserver.observe(document, { childList: true, subtree: true, characterData: true });
+      } catch (_) {
+        preloadObserver = null;
+      }
+    }
+
+    sweepPreloaded();
+    if (document.readyState === "loading" && typeof document.addEventListener === "function") {
+      document.addEventListener("DOMContentLoaded", onDomReady, { once: true });
+    } else if (preloadObserver) {
+      onDomReady();
     }
   }
 
@@ -462,8 +885,8 @@
   window.fetch = function (input, init) {
     const p = origFetch.apply(this, arguments);
     try {
-      const url = typeof input === "string" ? input : input && input.url;
-      if (url && API.test(url)) {
+      const url = typeof input === "string" ? input : input?.url ?? input?.href;
+      if (url && (API.test(url) || FRIENDSHIP.test(url))) {
         const isPost = POST_URL.test(url);
         if (isPost) emitSeen();
         // A like's request body names the post (read only, for LIKE_URL; a Request object's body is not read).
@@ -503,7 +926,7 @@
   XMLHttpRequest.prototype.open = function (method, url) {
     try {
       const href = url && String(url);
-      if (href && API.test(href)) {
+      if (href && (API.test(href) || FRIENDSHIP.test(href))) {
         const isPost = POST_URL.test(href);
         if (isPost) emitSeen();
         if (LIKE_URL.test(href)) likeXhrs.set(this, null);

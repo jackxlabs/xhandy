@@ -1605,13 +1605,18 @@
   const flushReplied = batcher(() => {
     const batch = repliedPending;
     repliedPending = {};
+    if (!Object.keys(batch).length) return;
     store.update(["replied"], (s) => {
-      Object.assign(s.replied, batch);
+      for (const [id, t] of Object.entries(batch)) {
+        if ((s.replied[id] || 0) < t) s.replied[id] = t;
+      }
     });
   });
 
   function recordReplied(postId, t = Date.now()) {
     if (!store.isId(postId)) return;
+    // Skip no-op writes so old replies seen again on reload don't rewrite xh:replied.
+    if (Math.max(S?.replied?.[postId] || 0, repliedPending[postId] || 0) >= t) return;
     if (S) {
       if (!S.replied) S.replied = {};
       S.replied[postId] = t;
@@ -1627,11 +1632,28 @@
     const batch = pendingMe;
     pendingMe = null;
     store.update(["relMeta"], (s) => {
-      s.relMeta.me = batch;
+      // shortcut: identity is pinned to navHandle() || stored handle; if SEL.profileLink stops
+      // matching (a UI language or layout not in SEL.profileLink), the stored handle stays on the old account after a switch.
+      const nav = navHandle();
+      const storedMe = s.relMeta?.me;
+      const stored = store.isHandle(storedMe?.handle) ? storedMe.handle : null;
+      const known = nav || stored;
+      if (known && (!batch.handle || batch.handle.toLowerCase() !== known.toLowerCase())) return;
+      const sameStored =
+        !!stored && !!batch.handle && stored.toLowerCase() === batch.handle.toLowerCase();
+      const next = { ...batch };
+      if (sameStored && storedMe?.id) {
+        next.id = storedMe.id;
+      }
+      s.relMeta.me = next;
     });
   });
 
   function scheduleMe(data) {
+    const cur = S?.relMeta?.me;
+    if (cur && cur.t > 0 && cur.handle === data.handle && cur.followers === data.followers && cur.id === data.id) {
+      return;
+    }
     pendingMe = data;
     if (S && S.relMeta) S.relMeta.me = { ...data };
     annotateAll();
@@ -1827,23 +1849,19 @@
     counter.last = Math.max(counter.last, at);
   }
 
-  let inSeenPending = {};
-  let inboundPending = {};
+  let inboundPending = new Map(); // key -> { h, kind, at }
   const flushInbound = batcher(() => {
-    const batchSeen = inSeenPending;
-    const batchInbound = inboundPending;
-    inSeenPending = {};
-    inboundPending = {};
+    if (!inboundPending.size) return;
+    const batch = inboundPending;
+    inboundPending = new Map();
     store.update(["people", "inSeen"], (s) => {
-      Object.assign(s.inSeen, batchSeen);
-      for (const [h, diff] of Object.entries(batchInbound)) {
-        const p = store.person(s, h);
+      // Re-check s.inSeen against storage so preload + request or two open tabs never double-count.
+      for (const [key, item] of batch) {
+        if (s.inSeen[key]) continue;
+        s.inSeen[key] = item.at;
+        const p = store.person(s, item.h);
         if (!p.in) p.in = noInbound();
-        p.in.likes += diff.likes;
-        p.in.replies += diff.replies;
-        p.in.quotes += diff.quotes;
-        p.in.mentions += diff.mentions;
-        p.in.last = Math.max(p.in.last, diff.last);
+        countInbound(p.in, item.kind, item.at);
       }
     });
   });
@@ -1854,13 +1872,12 @@
     for (const c of candidates) {
       if (!c || !c.key || !c.from || !c.from.handle) continue;
       if (isMe(c.from.handle)) continue;
-      if ((S && S.inSeen && S.inSeen[c.key]) || inSeenPending[c.key]) continue;
+      if ((S && S.inSeen && S.inSeen[c.key]) || inboundPending.has(c.key)) continue;
 
       const h = c.from.handle.toLowerCase();
       const at = typeof c.at === "number" ? c.at : Date.now();
 
-      inSeenPending[c.key] = at;
-      countInbound((inboundPending[h] = inboundPending[h] || noInbound()), c.kind, at);
+      inboundPending.set(c.key, { h, kind: c.kind, at });
 
       if (S) {
         if (!S.inSeen) S.inSeen = {};
@@ -1882,6 +1899,57 @@
     // Any script on x.com can send this event, so only well-formed entries get through.
     const payload = store.cleanRelations(e.detail);
     if (!payload) return;
+
+    // Process viewer first so myHandle() and S.relMeta.me.followers are ready for posts and replies.
+    // shortcut: identity is pinned to navHandle() || stored handle; if SEL.profileLink stops
+    // matching (a UI language or layout not in SEL.profileLink), the stored handle stays on the old account after a switch.
+    const initialMe = myHandle();
+    const initialMeLower = initialMe ? initialMe.toLowerCase() : null;
+    const storedMe = S?.relMeta?.me;
+    const storedMatchesKnown =
+      !!initialMeLower &&
+      typeof storedMe?.handle === "string" &&
+      storedMe.handle.toLowerCase() === initialMeLower;
+    const storedId = storedMatchesKnown && storedMe?.id ? storedMe.id : null;
+    let meInfo = null;
+    if (payload.me) {
+      if (!initialMeLower) {
+        // Wait until S is loaded so a page event before store.get() cannot overwrite a stored handle.
+        if (S) meInfo = payload.me;
+      } else if (S && payload.me.handle && payload.me.handle.toLowerCase() === initialMeLower) {
+        const nextId = storedId || payload.me.id || null;
+        const hasFollowers = typeof payload.me.followers === "number";
+        if (hasFollowers || (!storedId && nextId)) {
+          meInfo = {
+            ...(hasFollowers ? { followers: payload.me.followers } : {}),
+            ...(nextId ? { id: nextId } : {}),
+          };
+        }
+      }
+    } else if (initialMeLower) {
+      const legacyMeUser = payload.u.find((u) => u.handle.toLowerCase() === initialMeLower);
+      if (legacyMeUser && typeof legacyMeUser.followers === "number") {
+        meInfo = { followers: legacyMeUser.followers };
+      }
+    }
+    if (meInfo) {
+      const handle = initialMe || meInfo.handle || null;
+      const followers = typeof meInfo.followers === "number"
+        ? meInfo.followers
+        : (storedMatchesKnown ? (storedMe?.followers || 0) : 0);
+      const id = initialMe
+        ? (storedId || meInfo.id || null)
+        : (meInfo.id || storedMe?.id || null);
+      if (handle || id) {
+        scheduleMe({ handle, followers, id, t: Date.now() });
+      }
+      if (typeof meInfo.followers === "number") {
+        recordDailyFollowers(meInfo.followers);
+      }
+    }
+
+    const me = myHandle();
+    const meLower = me ? me.toLowerCase() : null;
     if (Array.isArray(payload.c)) {
       for (const entry of payload.c) {
         if (!pendingSend) continue;
@@ -1901,20 +1969,17 @@
           // Only a confirmation the user's own send is waiting for: a forged one finds no pending send.
           if (entry.id) recordOwnCreated(entry);
           if (entry.inReplyTo) {
-            recordReplied(entry.inReplyTo, Date.now());
+            recordReplied(entry.inReplyTo, entry.at ?? Date.now());
           }
           // Close as soon as X has answered every request, so a forged confirmation has no window.
           if (--pendingSend.inflight <= 0) clearPending();
         }
       }
     }
-    const users = payload.u;
     payload.f.forEach(onFriendship);
-    payload.l.forEach(onLiked);
     if (payload.n && payload.n.length) recordInbound(payload.n);
-    const me = myHandle();
-    const meLower = me ? me.toLowerCase() : null;
     if (payload.v.length) {
+      // Pass 1: record post stats, times, authors, and author followers so parents are indexed first.
       for (const p of payload.v) {
         if (typeof p.views === "number") remember(views, p.id, { n: p.views, at: payload.at });
         if (typeof p.replies === "number") remember(replyCounts, p.id, p.replies);
@@ -1924,8 +1989,12 @@
         }
         if (p.author) remember(postAuthors, p.id, p.author);
         if (typeof p.at === "number") remember(postTimes, p.id, p.at);
-        if (meLower && p.author && p.author.toLowerCase() === meLower) {
-          if (p.inReplyTo) recordReplied(p.inReplyTo, payload.at || Date.now());
+      }
+      // Pass 2: record own replies now that parent times, followers, and viewer followers are populated.
+      if (meLower) {
+        for (const p of payload.v) {
+          if (!p.author || p.author.toLowerCase() !== meLower) continue;
+          if (p.inReplyTo) recordReplied(p.inReplyTo, p.at ?? payload.at ?? Date.now());
           recordOwnResponse(p, payload.at || Date.now());
         }
       }
@@ -1933,19 +2002,9 @@
       clearTimeout(annotateTimer);
       annotateTimer = setTimeout(annotateAll, 250);
     }
-    if (me && users.length) {
-      const meUser = users.find((u) => u.handle.toLowerCase() === meLower);
-      if (meUser) {
-        const followers = typeof meUser.followers === "number"
-          ? meUser.followers
-          : ((S && S.relMeta && S.relMeta.me && S.relMeta.me.followers) || 0);
-        const id = meUser.id || (S && S.relMeta && S.relMeta.me && S.relMeta.me.id) || null;
-        scheduleMe({ handle: meUser.handle, followers, id, t: Date.now() });
-        if (typeof meUser.followers === "number") {
-          recordDailyFollowers(meUser.followers);
-        }
-      }
-    }
+    payload.l.forEach(onLiked);
+    // Viewer never lands in xh:rel, even if a legacy payload included it in u.
+    const users = meLower ? payload.u.filter((u) => u.handle.toLowerCase() !== meLower) : payload.u;
     if (!users.length) return;
     for (const u of users) {
       const k = u.handle.toLowerCase();
@@ -2103,10 +2162,15 @@
     savePanel();
   }
 
-  function myHandle() {
+  function navHandle() {
     const a = document.querySelector(SEL.profileLink);
     const m = a && (a.getAttribute("href") || "").match(/^\/([A-Za-z0-9_]{1,15})$/);
-    if (m) return m[1];
+    return m ? m[1] : null;
+  }
+
+  function myHandle() {
+    const nav = navHandle();
+    if (nav) return nav;
     const saved = S && S.relMeta && S.relMeta.me && S.relMeta.me.handle;
     return store.isHandle(saved) ? saved : null;
   }
@@ -2732,10 +2796,16 @@
     // Arrived here from Shift+F's profile fallback? Arm the Follow button.
     resumePendingFollow();
     restorePanel();
+    // Ask page-hook.js to replay first-page payloads now that S is loaded.
+    const meHandle = myHandle();
+    const storedMe = s?.relMeta?.me;
+    const meId =
+      !meHandle || (storedMe?.handle && storedMe.handle.toLowerCase() === meHandle.toLowerCase())
+        ? (storedMe?.id || null)
+        : null;
+    const me = { handle: meHandle, id: meId };
+    window.dispatchEvent(new CustomEvent("xh-ready", { detail: JSON.stringify(me) }));
   });
-
-  // Ask page-hook.js to replay relationships it saw before this script loaded.
-  window.dispatchEvent(new CustomEvent("xh-ready"));
 
   // Refresh ages once a minute.
   setInterval(annotateAll, 60000);

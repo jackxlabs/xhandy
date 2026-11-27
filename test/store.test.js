@@ -2207,3 +2207,43 @@ test("How drafts sound settings: defaults for old data and old exports, kept on 
   assert.strictEqual(cut.aiAvoidCustom, false);
   assert.strictEqual(chrome.data["xh:v"], 6, "no version bump");
 });
+
+test("cleanRelations validates viewer me field and omits it when absent or invalid", () => {
+  const store = loadStore(fakeChrome());
+
+  // Valid full me
+  const full = store.cleanRelations(JSON.stringify({
+    me: { handle: "me_test", id: "99", followers: 100, extra: "drop" },
+    at: 5,
+  }));
+  assert.deepStrictEqual(full.me, { handle: "me_test", id: "99", followers: 100 });
+
+  // Valid zero followers and partial identity
+  const zero = store.cleanRelations(JSON.stringify({ me: { handle: "me_test", followers: 0 } }));
+  assert.deepStrictEqual(zero.me, { handle: "me_test", followers: 0 });
+  const idOnly = store.cleanRelations(JSON.stringify({ me: { id: "99" } }));
+  assert.deepStrictEqual(idOnly.me, { id: "99" });
+
+  // Absent me is omitted (preserves exact payload shape for existing callers)
+  const absent = store.cleanRelations(JSON.stringify({ u: [], at: 5 }));
+  assert.strictEqual("me" in absent, false);
+
+  // Invalid me fields drop me
+  for (const bad of [
+    "me_test",
+    [],
+    {},
+    { followers: 100 }, // no handle or id
+    { handle: "/evil.com", id: "99", followers: 100 },
+    { handle: "__proto__", id: "99" },
+    { handle: "me_test", id: "not-digits" },
+    { handle: "me_test", id: "1".repeat(21) },
+    { handle: "me_test", followers: -1 },
+    { handle: "me_test", followers: 1.5 },
+    { handle: "me_test", followers: "100" },
+    { handle: "me_test", followers: Number.MAX_SAFE_INTEGER + 1 },
+  ]) {
+    const res = store.cleanRelations(JSON.stringify({ me: bad, at: 5 }));
+    assert.strictEqual("me" in res, false, `expected invalid me to be dropped: ${JSON.stringify(bad)}`);
+  }
+});

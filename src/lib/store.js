@@ -467,7 +467,7 @@
     return out;
   }
 
-  // The "xh-relations" event from page-hook.js. Returns { u, v, f, c, at } with only well-formed entries,
+  // The "xh-relations" event from page-hook.js. Returns { u, v, f, l, c, n, at, me? } with only well-formed entries,
   // or null. A script on x.com can still send believable data; it just can't send links or selectors.
   function cleanRelations(detail) {
     let p;
@@ -477,6 +477,19 @@
       return null;
     }
     if (!isObj(p)) return null;
+    let me = null;
+    if (isObj(p.me)) {
+      const badHandle = p.me.handle != null && !isHandle(p.me.handle);
+      const badId = p.me.id != null && !isId(p.me.id);
+      const badFollowers = p.me.followers != null && !(Number.isSafeInteger(p.me.followers) && p.me.followers >= 0);
+      if (!badHandle && !badId && !badFollowers) {
+        const m = {};
+        if (isHandle(p.me.handle)) m.handle = p.me.handle;
+        if (isId(p.me.id)) m.id = p.me.id;
+        if (Number.isSafeInteger(p.me.followers) && p.me.followers >= 0) m.followers = p.me.followers;
+        if (m.handle || m.id) me = m;
+      }
+    }
     const u = [];
     for (const x of Array.isArray(p.u) ? p.u : []) {
       if (!isObj(x) || !isHandle(x.handle)) continue;
@@ -573,7 +586,9 @@
         at: num(x.at, Date.now()),
       });
     }
-    return { u, v, f, l, c, n, at: num(p.at, Date.now()) };
+    const out = { u, v, f, l, c, n, at: num(p.at, Date.now()) };
+    if (me) out.me = me;
+    return out;
   }
 
   function partWithDefaults(part, v) {
