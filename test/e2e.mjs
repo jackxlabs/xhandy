@@ -1591,6 +1591,8 @@ try {
     // 10. Clean up composer and restore settings
     await page.fill(box, "");
     await page.waitForSelector(".xh-dup[hidden]", { state: "attached", timeout: 2000 });
+    await page.click("#composer-close");
+    await page.waitForFunction(() => location.pathname === "/home");
     await updateSettings({ dupWarn: true });
   });
 

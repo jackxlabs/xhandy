@@ -256,6 +256,8 @@ test('ai-composer mounts one button outside SEL.textarea, keeps tone, language a
     checkDup() {},
   });
   composer.refresh();
+  assert.equal(find(doc, 'xh-ai-draft'), null, 'no button in dialog before reply');
+  doc.dispatch('click', { target: replyBtn });
 
   // 1) One button, in a row of its own after the editor's wrappers (outside every SEL.textarea), and no panel until opened.
   const chip = find(doc, 'xh-ai-draft'), row = find(doc, 'xh-ai-row');
@@ -349,6 +351,9 @@ test('ai-composer mounts one button outside SEL.textarea, keeps tone, language a
 
 test('ai-composer puts the button in X\'s composer toolbar, after the icons, found from the file input', async () => {
   const doc = createDoc();
+  const tweet = new El('article', doc, { 'data-testid': 'tweet' });
+  const replyBtn = new El('button', doc, { 'data-testid': 'reply' });
+  tweet.append(replyBtn);
   const dialog = new El('div', doc, { role: 'dialog' });
   const rowEl = new El('div', doc), label = new El('div', doc, { 'data-testid': 'tweetTextarea_0_label' });
   const box = new El('div', doc, { 'data-testid': 'tweetTextarea_0', contenteditable: 'true' });
@@ -356,7 +361,7 @@ test('ai-composer puts the button in X\'s composer toolbar, after the icons, fou
   const toolbar = new El('div', doc), icons = new El('nav', doc), photo = new El('div', doc), file = new El('input', doc, { type: 'file' });
   const send = new El('button', doc, { 'data-testid': 'tweetButton' }), sendWrap = new El('div', doc);
   photo.append(file); icons.append(photo); sendWrap.append(send); toolbar.append(icons, sendWrap);
-  dialog.append(rowEl, toolbar); doc.append(dialog);
+  dialog.append(rowEl, toolbar); doc.append(tweet, dialog);
   // This fake DOM's matches() knows only a few selectors; teach it the two the toolbar search uses.
   const matches = El.prototype.matches;
   El.prototype.matches = function (sel) {
@@ -370,8 +375,9 @@ test('ai-composer puts the button in X\'s composer toolbar, after the icons, fou
     loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js', 'src/lib/ai-composer.js']);
     ctx.XH.setLang('en');
     const composer = ctx.XH.createAiComposer({ ...fakePosts(doc), state: () => ({ settings: { aiEnabled: true, aiLanguage: 'same', aiTone: 'friendly' } }),
-      selectors: { editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]', textarea: '[data-testid^="tweetTextarea_"]', dialog: '[role="dialog"]', send: '[data-testid="tweetButton"]' },
-      context: () => null, checkDup() {} });
+      selectors: { editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]', textarea: '[data-testid^="tweetTextarea_"]', dialog: '[role="dialog"]', reply: '[data-testid="reply"]', send: '[data-testid="tweetButton"]' },
+      context: a => (a === tweet ? { id: '1', parent: 'post' } : null), checkDup() {} });
+    doc.dispatch('click', { target: replyBtn });
     composer.refresh();
     const chip = find(doc, 'xh-ai-draft');
     assert.equal(chip.parentElement, toolbar); assert.equal(chip.previousElementSibling, icons);
@@ -431,6 +437,8 @@ test('unconfigured composer offers both setup choices without generating, quota 
   const doc = createDoc(), dialog = new El('div', doc, { role: 'dialog' });
   const box = new El('div', doc, { 'data-testid': 'tweetTextarea_0', contenteditable: 'true' });
   const tweet = new El('article', doc, { 'data-testid': 'tweet' });
+  const replyBtn = new El('button', doc, { 'data-testid': 'reply' });
+  tweet.append(replyBtn);
   dialog.append(tweet, box); doc.append(dialog);
   const settings = { aiEnabled: false, aiConfigured: false, aiLanguage: 'English', aiTone: 'friendly' };
   const messages = [];
@@ -439,8 +447,9 @@ test('unconfigured composer offers both setup choices without generating, quota 
     window: { getSelection: () => ({ rangeCount: 0 }) }, chrome: { runtime: { sendMessage: async msg => { messages.push(msg); return response; } } } });
   loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js', 'src/lib/ai-composer.js']);
   ctx.XH.setLang('en');
-  const composer = ctx.XH.createAiComposer({ ...fakePosts(doc), selectors: { editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]', textarea: '[data-testid^="tweetTextarea_"]', dialog: '[role="dialog"]' },
+  const composer = ctx.XH.createAiComposer({ ...fakePosts(doc), selectors: { editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]', textarea: '[data-testid^="tweetTextarea_"]', dialog: '[role="dialog"]', reply: '[data-testid="reply"]' },
     state: () => ({ settings }), context: () => ({ parent: 'topic' }), checkDup() {} });
+  doc.dispatch('click', { target: replyBtn });
   composer.refresh();
   const chip = find(doc, 'xh-ai-draft');
   chip.dispatch('click');
@@ -683,6 +692,7 @@ test('ai-composer on modern <form><textarea>: mounts below row, inserts via exec
       context: a => (a === tweet ? { id: '111', handle: 'alice', name: 'Alice', parent: 'Original post', lang: 'en' } : null),
       checkDup: text => dupChecked.push(text),
     });
+    doc.dispatch('click', { target: replyLink });
     composer.refresh();
 
     // 1) Row sits below the flex row cmpRow (not inside editWrap beside avatar).
@@ -771,7 +781,7 @@ test('ai-composer Draft.js (contenteditable) keeps original lineBelow and .find 
     const ctx = vm.createContext({
       URL,
       getComputedStyle: el => ({ display: el._flex ? 'flex' : 'block', flexDirection: 'row', gridTemplateColumns: 'none', direction: 'ltr' }),
-      document: doc, location: { href: 'https://x.com/home', pathname: '/home' },
+      document: doc, location: { href: 'https://x.com/alice/status/111', pathname: '/alice/status/111' },
       window: { getSelection: () => ({ rangeCount: 0 }) },
       chrome: { runtime: { sendMessage: async () => ({}) } },
     });
@@ -806,6 +816,9 @@ test('ai-composer Draft.js (contenteditable) keeps original lineBelow and .find 
 
     // 2) Old toolbarSlot also uses .find (picks the row containing file and the first send button).
     const doc2 = createDoc();
+    const tweet2 = new El('article', doc2, { 'data-testid': 'tweet' });
+    const replyBtn2 = new El('button', doc2, { 'data-testid': 'reply' });
+    tweet2.append(replyBtn2);
     const dlg = new El('div', doc2, { role: 'dialog' });
     const box2 = new El('div', doc2, { 'data-testid': 'tweetTextarea_0', contenteditable: 'true' });
     const innerRow = new El('div', doc2);
@@ -818,7 +831,7 @@ test('ai-composer Draft.js (contenteditable) keeps original lineBelow and .find 
     const outerTools = new El('div', doc2);
     outerTools.append(innerRow, sendB);
     dlg.append(box2, outerTools);
-    doc2.append(dlg);
+    doc2.append(tweet2, dlg);
 
     const ctx2 = vm.createContext({
       URL, ...layoutStub, document: doc2, location: { href: 'https://x.com/home', pathname: '/home' },
@@ -833,12 +846,14 @@ test('ai-composer Draft.js (contenteditable) keeps original lineBelow and .find 
         editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]',
         textarea: '[data-testid^="tweetTextarea_"]',
         dialog: '[role="dialog"]',
+        reply: '[data-testid="reply"]',
         send: '[data-testid="tweetButton"]',
       },
       state: () => ({ settings: { aiEnabled: true, aiLanguage: 'same', aiTone: 'friendly', aiButton: true } }),
-      context: () => null,
+      context: a => (a === tweet2 ? { id: '1', parent: 'post' } : null),
       checkDup() {},
     });
+    doc2.dispatch('click', { target: replyBtn2 });
     c2.refresh();
     const chip2 = find(doc2, 'xh-ai-draft');
     assert.equal(chip2.parentElement, innerRow, 'toolbarSlot picked innerRow via first send button (.find)');
@@ -846,4 +861,240 @@ test('ai-composer Draft.js (contenteditable) keeps original lineBelow and .find 
   } finally {
     El.prototype.matches = origMatches;
   }
+});
+
+test('ai-composer isReplyComposer: only reply dialogs and status-page inline boxes get the button and Alt+G', async () => {
+  const doc = createDoc();
+  const tweet = new El('article', doc, { 'data-testid': 'tweet' });
+  const replyBtn = new El('button', doc, { 'data-testid': 'reply' });
+  tweet.append(replyBtn);
+  // Home composer (not in a dialog, on /home).
+  const homeWrap = new El('div', doc);
+  const homeBox = new El('div', doc, { 'data-testid': 'tweetTextarea_0', contenteditable: 'true', role: 'textbox' });
+  homeWrap.append(homeBox);
+  // Quote / new-post dialog (in a dialog, with a quoted tweet card inside, opened without a reply click).
+  const quoteDialog = new El('div', doc, { role: 'dialog' });
+  const quotedTweet = new El('article', doc, { 'data-testid': 'tweet' });
+  const quoteBox = new El('div', doc, { 'data-testid': 'tweetTextarea_0', contenteditable: 'true', role: 'textbox' });
+  quoteDialog.append(quotedTweet, quoteBox);
+  doc.append(tweet, homeWrap, quoteDialog);
+
+  const sent = [];
+  const location = { href: 'https://x.com/home', pathname: '/home' };
+  const settings = { aiEnabled: true, aiLanguage: 'same', aiTone: 'friendly', aiCustomLanguage: '', aiButton: true };
+  const ctx = vm.createContext({
+    URL, ...layoutStub, document: doc, location,
+    window: { getSelection: () => ({ rangeCount: 0, removeAllRanges() {}, addRange() {} }) },
+    chrome: { runtime: { sendMessage: async msg => { sent.push(msg); return { candidates: ['A', 'B', 'C'] }; } } },
+  });
+  loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js', 'src/lib/ai-composer.js']);
+  ctx.XH.setLang('en');
+
+  const composer = ctx.XH.createAiComposer({
+    ...fakePosts(doc),
+    selectors: {
+      editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]',
+      textarea: '[data-testid^="tweetTextarea_"]',
+      dialog: '[role="dialog"]',
+      reply: '[data-testid="reply"]',
+    },
+    state: () => ({ settings }),
+    context: a => (a === tweet || a === quotedTweet ? { id: '111', handle: 'alice', name: 'Alice', parent: 'Original post' } : null),
+    checkDup() {},
+  });
+
+  const altG = (target) => {
+    let prevented = false;
+    doc.activeElement = target;
+    doc.dispatch('keydown', { altKey: true, code: 'KeyG', target, preventDefault() { prevented = true; } });
+    return prevented;
+  };
+  const generates = () => sent.filter(m => m.type === 'xh-ai-generate').length;
+
+  composer.refresh();
+  // Neither the home composer nor the quote dialog gets a button.
+  assert.equal(find(homeWrap, 'xh-ai-draft'), null, 'no button in home composer');
+  assert.equal(find(quoteDialog, 'xh-ai-draft'), null, 'no button in quote dialog even with quoted post card');
+  assert.equal(altG(homeBox), false, 'Alt+G does not preventDefault in home composer');
+  assert.equal(altG(quoteBox), false, 'Alt+G does not preventDefault in quote dialog');
+  assert.equal(generates(), 0);
+  assert.equal(find(doc, 'xh-ai-panel'), null);
+
+  // Replace quoteDialog with a reply dialog opened via a reply click.
+  quoteDialog.remove();
+  composer.refresh();
+  const replyDialog = new El('div', doc, { role: 'dialog' });
+  const replyBox = new El('div', doc, { 'data-testid': 'tweetTextarea_0', contenteditable: 'true', role: 'textbox' });
+  replyDialog.append(replyBox);
+  doc.append(replyDialog);
+  composer.refresh();
+  assert.equal(find(replyDialog, 'xh-ai-draft'), null, 'dialog has no button before reply click');
+
+  doc.dispatch('click', { target: replyBtn });
+  assert.ok(find(replyDialog, 'xh-ai-draft'), 'button appears in reply dialog after reply click');
+  assert.equal(find(homeWrap, 'xh-ai-draft'), null, 'home composer still has no button');
+
+  // Alt+G with focus in home composer still does nothing even while a reply dialog is visible.
+  assert.equal(altG(homeBox), false, 'Alt+G in home composer does not hijack to reply dialog');
+  assert.equal(generates(), 0);
+
+  // Alt+G in reply dialog calls preventDefault and opens the panel.
+  assert.equal(altG(replyBox), true);
+  assert.equal(generates(), 1);
+  const panel = find(doc, 'xh-ai-panel');
+  assert.ok(panel && panel._open);
+
+  // Navigating to /compose/post (as X does when Reply opens) keeps the button on a reply dialog.
+  location.href = 'https://x.com/compose/post';
+  location.pathname = '/compose/post';
+  composer.refresh();
+  assert.ok(find(replyDialog, 'xh-ai-draft'), 'reply dialog keeps button after route change to /compose/post');
+
+  // On a status page, a non-dialog composer (inline reply box) gets the button and Alt+G.
+  replyDialog.remove();
+  location.href = 'https://x.com/alice/status/111';
+  location.pathname = '/alice/status/111';
+  composer.refresh();
+  assert.ok(find(homeWrap, 'xh-ai-draft'), 'inline reply on status page gets the button');
+  assert.equal(altG(homeBox), true, 'Alt+G works on status-page inline reply');
+  assert.equal(generates(), 2);
+  const inlinePanel = find(doc, 'xh-ai-panel');
+  assert.ok(inlinePanel && inlinePanel._open);
+
+  // Leaving the status page stops the inline box from being a reply composer: removes button, closes panel and cancels in-flight request.
+  location.href = 'https://x.com/explore';
+  location.pathname = '/explore';
+  composer.refresh();
+  assert.equal(find(homeWrap, 'xh-ai-draft'), null, 'button removed after leaving status page');
+  assert.equal(inlinePanel._open, false, 'open panel closed when composer stops being a reply composer');
+  assert.equal(sent.at(-1).type, 'xh-ai-cancel');
+  assert.equal(altG(homeBox), false, 'Alt+G no longer acts after leaving status page');
+});
+
+test('ai-composer replyIntent: survives route change at mount, cancelled by quote click, and honours in_reply_to', async () => {
+  const doc = createDoc();
+  const tweet = new El('article', doc, { 'data-testid': 'tweet' });
+  const replyBtn = new El('button', doc, { 'data-testid': 'reply' });
+  const quoteBtn = new El('button', doc);
+  tweet.append(replyBtn, quoteBtn);
+  doc.append(tweet);
+
+  let now = 100000;
+  class FakeDate extends Date { static now() { return now; } }
+  const sent = [];
+  const location = { href: 'https://x.com/home', pathname: '/home', search: '' };
+  const setUrl = (pathname, search = '') => {
+    location.pathname = pathname;
+    location.search = search;
+    location.href = `https://x.com${pathname}${search}`;
+  };
+  const settings = { aiEnabled: true, aiLanguage: 'same', aiTone: 'friendly', aiCustomLanguage: '', aiButton: true };
+  const ctx = vm.createContext({
+    URL, URLSearchParams, Date: FakeDate, ...layoutStub, document: doc, location,
+    window: { getSelection: () => ({ rangeCount: 0, removeAllRanges() {}, addRange() {} }) },
+    chrome: { runtime: { sendMessage: async msg => { sent.push(msg); return { candidates: ['A', 'B', 'C'] }; } } },
+  });
+  loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js', 'src/lib/ai-composer.js']);
+  ctx.XH.setLang('en');
+
+  const composer = ctx.XH.createAiComposer({
+    ...fakePosts(doc),
+    selectors: {
+      editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]',
+      textarea: '[data-testid^="tweetTextarea_"]',
+      dialog: '[role="dialog"]',
+      reply: '[data-testid="reply"]',
+    },
+    state: () => ({ settings }),
+    context: a => (a?.attrs?.['data-testid'] === 'tweet' ? { id: '111', handle: 'alice', name: 'Alice', parent: 'Original post' } : null),
+    checkDup() {},
+  });
+
+  const makeDialog = (withParent = false) => {
+    const dlg = new El('div', doc, { role: 'dialog' });
+    if (withParent) dlg.append(new El('article', doc, { 'data-testid': 'tweet' }));
+    const box = new El('div', doc, { 'data-testid': 'tweetTextarea_0', contenteditable: 'true', role: 'textbox' });
+    dlg.append(box);
+    doc.append(dlg);
+    return { dlg, box };
+  };
+  const altG = target => {
+    let prevented = false;
+    doc.activeElement = target;
+    doc.dispatch('keydown', { altKey: true, code: 'KeyG', target, preventDefault() { prevented = true; } });
+    return prevented;
+  };
+
+  // 1) Reply click then route change to /compose/post then dialog mounts -> treated as reply and drafts with dialog parent.
+  doc.dispatch('click', { target: replyBtn });
+  now += 50;
+  setUrl('/compose/post');
+  const d1 = makeDialog(true);
+  composer.refresh();
+  assert.ok(find(d1.dlg, 'xh-ai-draft'), 'reply click followed by route change and mount shows button');
+  assert.equal(altG(d1.box), true, 'Alt+G works in reply dialog mounted after route change');
+  assert.equal(sent.at(-1).type, 'xh-ai-generate');
+  assert.equal(sent.at(-1).input.parent, 'Original post');
+  await settle();
+  // Clicking our own UI does not cancel pending reply intent.
+  const chip1 = find(d1.dlg, 'xh-ai-draft');
+  doc.dispatch('click', { target: replyBtn });
+  doc.dispatch('click', { target: chip1 });
+  d1.dlg.remove();
+  composer.refresh();
+  const d1b = makeDialog(false);
+  composer.refresh();
+  assert.ok(find(d1b.dlg, 'xh-ai-draft'), 'click inside own UI preserves pending reply intent');
+  d1b.dlg.remove();
+  composer.refresh();
+
+  // 2) r key then route change to /compose/post then dialog mounts -> treated as reply.
+  setUrl('/home');
+  now += 6000;
+  doc.dispatch('keydown', { key: 'r', target: tweet });
+  now += 50;
+  setUrl('/compose/post');
+  const d2 = makeDialog(false);
+  composer.refresh();
+  assert.ok(find(d2.dlg, 'xh-ai-draft'), 'r shortcut followed by route change and mount shows button');
+  d2.dlg.remove();
+  composer.refresh();
+
+  // 3) Quote click right after a reply click (< 5 s, even same ms) cancels pending reply intent -> not reply.
+  setUrl('/home');
+  doc.dispatch('click', { target: replyBtn });
+  doc.dispatch('click', { target: quoteBtn });
+  setUrl('/compose/post');
+  const d3 = makeDialog(true);
+  composer.refresh();
+  assert.equal(find(d3.dlg, 'xh-ai-draft'), null, 'quote click after reply click gets no button');
+  assert.equal(altG(d3.box), false, 'Alt+G does not act in quote dialog');
+  d3.dlg.remove();
+  composer.refresh();
+
+  // 4) Reply click older than 5 s does not mark a newly mounted dialog as a reply.
+  setUrl('/home');
+  doc.dispatch('click', { target: replyBtn });
+  now += 5000;
+  setUrl('/compose/post');
+  const d4 = makeDialog(false);
+  composer.refresh();
+  assert.equal(find(d4.dlg, 'xh-ai-draft'), null, 'reply intent expires after 5 s');
+  d4.dlg.remove();
+  composer.refresh();
+
+  // 5) in_reply_to in the address marks a dialog as a reply even without a prior reply click.
+  now += 10000;
+  setUrl('/compose/post', '?in_reply_to=111');
+  const d5 = makeDialog(true);
+  composer.refresh();
+  assert.ok(find(d5.dlg, 'xh-ai-draft'), 'in_reply_to in address shows button');
+  assert.equal(altG(d5.box), true, 'Alt+G works when in_reply_to is in address');
+  await settle();
+  // Dropping in_reply_to without replyIntent removes the button.
+  setUrl('/compose/post', '');
+  composer.refresh();
+  assert.equal(find(d5.dlg, 'xh-ai-draft'), null, 'button removed when in_reply_to leaves address without replyIntent');
+  d5.dlg.remove();
+  composer.refresh();
 });

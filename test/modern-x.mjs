@@ -322,7 +322,47 @@ export function modernHtml(html, kind, idMap = {}) {
       "timeline: </style>"
     );
 
-    // Replace the Draft-style composer with a modern <form><textarea> + xds-button.
+    // Replace the Draft-style composers (reply dialog, home composer, quote dialog) with modern <form><textarea> + xds-button.
+    out = must(
+      out,
+      /<template id="home-composer-tpl">\s*<div id="home-composer" class="cmp">([\s\S]*?)<\/div>\s*<\/template>/,
+      (_, body) => {
+        let modernBody = must(
+          body,
+          /<div data-testid="tweetTextarea_0_label" class="cmp-edit">[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/,
+          '<div class="cmp-edit"><textarea aria-label="Post text" aria-multiline="true" aria-autocomplete="list" placeholder="What\'s happening?"></textarea></div>',
+          "timeline: home composer textarea"
+        );
+        modernBody = must(
+          modernBody,
+          /<button data-testid="tweetButtonInline">Post<\/button>/,
+          '<button type="button" data-slot="xds-button">Post</button>',
+          "timeline: home composer send button"
+        );
+        return `<template id="home-composer-tpl">\n      <form id="home-composer" class="cmp">${modernBody}</form>\n    </template>`;
+      },
+      "timeline: home composer template"
+    );
+    out = must(
+      out,
+      /<template id="quote-dialog-tpl">\s*<div role="dialog" id="quote-composer" class="cmp">([\s\S]*?)<\/div>\s*<\/template>/,
+      (_, body) => {
+        let modernBody = must(
+          body,
+          /<div data-testid="tweetTextarea_0_label" class="cmp-edit">[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/,
+          '<div class="cmp-edit"><textarea aria-label="Add a comment" aria-multiline="true" aria-autocomplete="list" placeholder="Add a comment"></textarea></div>',
+          "timeline: quote dialog textarea"
+        );
+        modernBody = must(
+          modernBody,
+          /<button data-testid="tweetButton">Post<\/button>/,
+          '<button type="button" data-slot="xds-button">Post</button>',
+          "timeline: quote dialog send button"
+        );
+        return `<template id="quote-dialog-tpl">\n      <div role="dialog" id="quote-composer" class="cmp"><form>${modernBody}</form></div>\n    </template>`;
+      },
+      "timeline: quote dialog template"
+    );
     out = must(
       out,
       /<div role="dialog" id="composer" class="cmp">([\s\S]*?)<\/div>\s*<script>/,
@@ -409,6 +449,13 @@ export function modernHtml(html, kind, idMap = {}) {
 
     out = must(
       out,
+      'const replyUrlFor = () => "/compose/post";',
+      'const replyUrlFor = (article) => "/compose/post?in_reply_to=" + (postId(article) || "");',
+      "timeline: modern reply URL with in_reply_to"
+    );
+
+    out = must(
+      out,
       'const article = document.activeElement?.closest(E2E.post);',
       'const article = focusedArticle();',
       "timeline: r shortcut focusedArticle"
@@ -417,8 +464,9 @@ export function modernHtml(html, kind, idMap = {}) {
     // Read and clear textarea.value on send instead of contenteditable.textContent.
     out = must(
       out,
-      `      document.querySelector('[data-testid="tweetButton"]').addEventListener("click", () => {
-        const box = document.querySelector('[data-testid="tweetTextarea_0"]');
+      `      document.addEventListener("click", (e) => {
+        if (!e.target.closest('#composer [data-testid="tweetButton"]')) return;
+        const box = document.querySelector('#composer [data-testid="tweetTextarea_0"]');
         const text = box ? box.textContent : "";
         if (!window.__noCreateTweet) {
           fetch("https://x.com/i/api/graphql/abc/CreateTweet", {
@@ -427,9 +475,11 @@ export function modernHtml(html, kind, idMap = {}) {
             body: JSON.stringify({ text, to: currentReplyTo }),
           });
         }
-        if (box) box.textContent = "";
+        if (replyDialogOpen) closeReplyDialog();
+        else if (box) box.textContent = "";
       });`,
-      `      document.querySelector('#composer button[data-slot="xds-button"]').addEventListener("click", () => {
+      `      document.addEventListener("click", (e) => {
+        if (!e.target.closest('#composer button[data-slot="xds-button"]')) return;
         const box = document.querySelector("#composer textarea");
         const text = box ? box.value : "";
         if (!window.__noCreateTweet) {
@@ -439,7 +489,8 @@ export function modernHtml(html, kind, idMap = {}) {
             body: JSON.stringify({ text, to: currentReplyTo }),
           });
         }
-        if (box) box.value = "";
+        if (replyDialogOpen) closeReplyDialog();
+        else if (box) box.value = "";
       });`,
       "timeline: composer send click handler"
     );

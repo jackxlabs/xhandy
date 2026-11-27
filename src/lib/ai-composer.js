@@ -53,6 +53,7 @@
   XH.createAiComposer = function ({ selectors, state, context, checkDup, postOf, findPosts }) {
     const entries = new Map();
     let selectedContext = null, contextRoute = '', selectedAt = 0, activeEntry = null;
+    let replyActionAt = 0, otherClickAt = 0;
     // Tone and output language picked in a panel stay for this page, until the defaults in settings change.
     const picked = { tone: null, language: null, defaults: '' };
     function button(label, action, cls = '') {
@@ -63,6 +64,28 @@
     function div(cls) { const d = document.createElement('div'); d.className = cls; return d; }
     function showControls(s) { return s && (s.aiEnabled || !s.aiConfigured); }
     function showButton(s) { return showControls(s) && s.aiButton !== false; }
+    function hasPendingReplyIntent() {
+      return replyActionAt > 0 && replyActionAt >= otherClickAt && Date.now() - replyActionAt < 5000;
+    }
+    function hasInReplyTo() {
+      if (typeof URLSearchParams === 'function' && typeof location.search === 'string') {
+        return new URLSearchParams(location.search).has('in_reply_to');
+      }
+      try { return new URL(location.href).searchParams.has('in_reply_to'); } catch { return false; }
+    }
+    function inOwnUi(target) {
+      const node = target?.nodeType === 3 ? target.parentElement : target;
+      if (!node || typeof node.closest !== 'function') return false;
+      for (const entry of entries.values()) {
+        if (entry.chip.contains(node) || entry.row.contains(node) || entry.panel.contains(node)) return true;
+      }
+      return !!node.closest('.xh-hud, .xh-panel, .xh-note, .xh-toast, .xh-about, .xh-badge');
+    }
+    // Drafts need a post to reply to, so only reply dialogs and a status page's inline reply box get them.
+    function isReplyComposer(entry) {
+      if (entry.box.closest(selectors.dialog)) return !!(entry.replyIntent || hasInReplyTo());
+      return /\/status\/\d+/.test(location.pathname);
+    }
     function select(values, chosen, label, translate) {
       const el = document.createElement('select'); el.setAttribute('aria-label', label);
       for (const value of values) { const o = document.createElement('option'); o.value = value; o.textContent = translate(value); el.append(o); }
@@ -237,8 +260,10 @@
       const status = document.createElement('p'); status.setAttribute('role', 'status');
       const results = div('xh-ai-results');
       const remaining = document.createElement('p'); remaining.className = 'xh-ai-remaining';
+      const inDialog = !!box.closest(selectors.dialog);
       const entry = { box, chip, row, panel, selects, rewrites, status, results, remaining, last: 'reply', generation: 0, picks: 0, range: null, sel: null, busy: false, signature: '',
-        replyContext: box.closest(selectors.dialog) && contextRoute === location.href && Date.now() - selectedAt < 5000 ? selectedContext : null, contextRoute };
+        replyIntent: inDialog && hasPendingReplyIntent(),
+        replyContext: inDialog && contextRoute === location.href && Date.now() - selectedAt < 5000 ? selectedContext : null, contextRoute };
       if (entry.replyContext) selectedContext = null;
       const capture = () => {
         if (isTextarea(box)) {
@@ -471,35 +496,55 @@
       if (picked.defaults !== defaults) { picked.defaults = defaults; picked.tone = picked.language = null; }
       for (const box of document.querySelectorAll(selectors.editor)) {
         const entry = entries.get(box) || mount(box);
+        if (box.closest(selectors.dialog) && box.getClientRects().length) {
+          if (!entry.replyIntent && hasPendingReplyIntent()) entry.replyIntent = true;
+          if (!entry.replyContext && selectedContext && contextRoute === location.href && Date.now() - selectedAt < 5000) {
+            entry.replyContext = selectedContext; entry.contextRoute = contextRoute; selectedContext = null;
+          }
+        }
         const signature = JSON.stringify([XH.lang, s.aiLanguage, s.aiTone, s.aiCustomLanguage, s.aiEnabled, s.aiConfigured]);
         if (entry.signature !== signature) { entry.signature = signature; render(entry, s); }
-        place(entry, showButton(s));
+        const reply = isReplyComposer(entry);
+        place(entry, showButton(s) && reply);
+        if (!reply && entry.panel.matches(':popover-open')) close(entry);
       }
+    }
+    function recordReplyAction(el) {
+      selectedContext = context(postOf(el)); contextRoute = location.href; selectedAt = replyActionAt = Date.now();
+      let updated = false;
+      for (const entry of entries.values()) if (entry.box.isConnected && entry.box.closest(selectors.dialog) && entry.box.getClientRects().length) {
+        entry.replyIntent = true;
+        entry.replyContext = selectedContext; entry.contextRoute = contextRoute; selectedContext = null; updated = true;
+      }
+      if (updated) refresh();
     }
     document.addEventListener('click', e => {
       if (!e.isTrusted) return;
-      const reply = e.target.closest?.(selectors.reply);
-      if (reply) { selectedContext = context(postOf(reply)); contextRoute = location.href; selectedAt = Date.now();
-        for (const entry of entries.values()) if (entry.box.closest(selectors.dialog) && entry.box.getClientRects().length) {
-          entry.replyContext = selectedContext; entry.contextRoute = contextRoute; selectedContext = null;
-        }
+      const reply = selectors.reply ? e.target?.closest?.(selectors.reply) : null;
+      if (reply) {
+        recordReplyAction(reply);
+      } else if (!inOwnUi(e.target)) {
+        otherClickAt = Date.now();
+        replyActionAt = 0;
       }
     }, true);
     document.addEventListener('keydown', e => {
       if (!e.isTrusted) return;
       if (e.key === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('input, textarea, [contenteditable="true"], [role="textbox"]')) {
-        selectedContext = context(postOf(e.target)); contextRoute = location.href; selectedAt = Date.now();
-        for (const entry of entries.values()) if (entry.box.closest(selectors.dialog) && entry.box.getClientRects().length) {
-          entry.replyContext = selectedContext; entry.contextRoute = contextRoute; selectedContext = null;
-        }
+        recordReplyAction(e.target);
       }
       if (e.key === 'Escape' && activeEntry?.panel.matches(':popover-open')) { e.stopImmediatePropagation(); close(activeEntry); activeEntry.box.focus(); }
       if (!e.altKey || e.code !== 'KeyG' || !showControls(state()?.settings)) return;
       refresh();
-      const focused = [...entries.values()].find(entry => [entry.box, entry.chip, entry.panel].some(el => el.contains(document.activeElement)));
-      const visible = [...entries.values()].filter(entry => entry.box.getClientRects().length);
-      const entry = focused || (visible.length === 1 ? visible[0] : null);
-      if (entry) { e.preventDefault(); e.stopPropagation(); entry.run('reply'); }
+      const all = [...entries.values()];
+      const focused = all.find(entry => [entry.box, entry.chip, entry.panel].some(el => el.contains(document.activeElement)));
+      if (focused) {
+        if (!isReplyComposer(focused)) return;
+        e.preventDefault(); e.stopPropagation(); focused.run('reply');
+        return;
+      }
+      const visible = all.filter(entry => isReplyComposer(entry) && entry.box.getClientRects().length);
+      if (visible.length === 1) { e.preventDefault(); e.stopPropagation(); visible[0].run('reply'); }
     }, true);
     return { refresh };
   };

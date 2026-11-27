@@ -55,6 +55,8 @@ export async function cloudE2e(ctx, extId, step, fixture, layout) {
       });
       await page.goto('https://x.com/home');
       await step('unconfigured AI offers cloud login and own-key setup without networking', async () => {
+        await page.waitForSelector('.xh-badge');
+        await openReply(page, layout, 'fresh');
         await page.click('.xh-ai-draft');
         assert.match(await page.locator('.xh-ai-panel').innerText(), /Use free cloud AI/);
         assert.match(await page.locator('.xh-ai-panel').innerText(), /Use my own key/);

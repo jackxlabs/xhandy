@@ -65,13 +65,22 @@
   const postId = document.querySelector("#modern [data-kind=timestamp]").pathname.split("/").at(-1);
   reply.href = "/compose/post?in_reply_to=" + postId;
   const compose = document.querySelector("#compose");
+  let pushedCompose = false;
   reply.addEventListener("click", e => {
     e.preventDefault();
+    if (!pushedCompose) {
+      history.pushState({ xhCompose: true }, "", reply.getAttribute("href"));
+      pushedCompose = true;
+    }
     compose.hidden = false;
   });
   compose.querySelector("button").addEventListener("click", () => {
     const text = compose.querySelector("textarea").value;
     compose.hidden = true;
+    if (pushedCompose) {
+      pushedCompose = false;
+      history.back();
+    }
     fetch("/i/api/graphql/test/CreateTweet", {
       method: "POST",
       body: JSON.stringify({ text, to: "modernfriend" }),

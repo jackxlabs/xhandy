@@ -102,6 +102,7 @@ export async function aiE2e(ctx, extId, step, layout) {
         assert.equal(calls, 0);
         await options.check('#aiEnabled'); await options.click('#aiSave');
         await options.waitForFunction(() => document.querySelector('#aiStatus').textContent === 'AI settings saved.');
+        await replyTo('fresh');
         await page.waitForSelector('.xh-ai-draft');
         assert.equal(calls, 0, 'enabling never generates');
         assert.equal(await options.evaluate(() => chrome.permissions.contains({ origins: ['http://127.0.0.1/*'] })), true);
@@ -163,6 +164,115 @@ export async function aiE2e(ctx, extId, step, layout) {
         assert.equal(await page.locator('#composer .xh-ai-draft').getAttribute('aria-label'), 'AI draft (Alt+G)');
         assert.equal(await page.locator('#composer .xh-ai-draft').getAttribute('aria-keyshortcuts'), 'Alt+G');
         assert.equal(await page.locator('.xh-ai-panel').count(), 0, 'the panel is in the page only while open');
+      });
+      await step('AI button and Alt+G stay out of the home new-post composer', async () => {
+        const hp = await ctx.newPage();
+        try {
+          await hp.goto('https://x.com/home?composer=home');
+          await hp.waitForSelector('.xh-badge');
+          const homeBox = isModern
+            ? '#home-composer textarea[aria-multiline="true"]'
+            : '#home-composer [data-testid="tweetTextarea_0"][contenteditable="true"]';
+          await hp.waitForSelector(homeBox);
+          assert.equal(await hp.locator(homeBox).getAttribute(isModern ? 'placeholder' : 'data-placeholder'), "What's happening?");
+          assert.equal(await hp.locator('#home-composer .cmp-tools input[type="file"]').count(), 1);
+          await hp.waitForTimeout(500);
+          assert.equal(await hp.locator('#home-composer .xh-ai-draft').count(), 0, 'no AI button in home composer');
+          const callsBefore = calls;
+          await hp.evaluate(() => {
+            window.__altGPrevented = null;
+            document.addEventListener('keydown', e => { if (e.altKey && e.code === 'KeyG') window.__altGPrevented = e.defaultPrevented; });
+          });
+          await hp.focus(homeBox);
+          await hp.keyboard.press('Alt+KeyG');
+          await hp.waitForTimeout(400);
+          assert.equal(await hp.locator('.xh-ai-panel:popover-open').count(), 0, 'Alt+G opens no panel in home composer');
+          assert.equal(calls, callsBefore, 'Alt+G makes no AI request from home composer');
+          assert.equal(await hp.evaluate(() => window.__altGPrevented), false, 'Alt+G does not call preventDefault in home composer');
+          // Even when a reply dialog is also active on the page, Alt+G focused in the home composer still does nothing.
+          await openReply(hp, layout, 'fresh');
+          await hp.waitForSelector('#composer .xh-ai-draft');
+          await hp.focus(homeBox);
+          await hp.keyboard.press('Alt+KeyG');
+          await hp.waitForTimeout(400);
+          assert.equal(await hp.locator('.xh-ai-panel:popover-open').count(), 0, 'Alt+G in home composer does not open reply dialog panel');
+          assert.equal(calls, callsBefore);
+          assert.equal(await hp.evaluate(() => window.__altGPrevented), false);
+          assert.equal(await hp.locator('#home-composer .xh-ai-draft').count(), 0);
+        } finally { await hp.close(); }
+      });
+      await step('AI button stays out of a quote dialog and appears in a reply dialog only after replying', async () => {
+        const qp = await ctx.newPage();
+        try {
+          await qp.goto('https://x.com/home');
+          await qp.waitForSelector('.xh-badge');
+          await qp.waitForTimeout(500);
+          assert.equal(await qp.locator('#composer .xh-ai-draft').count(), 0, 'no AI button in dialog before reply');
+          // Simulate Repost > Quote (not a reply control): opens #quote-composer with a quoted-post card inside.
+          const repostSel = layout === 'c' || isModern ? '#fresh [data-e2e="retweet"]' : '#fresh [data-testid="retweet"]';
+          await qp.click(repostSel);
+          await qp.click('#mi-quote');
+          const quoteBox = isModern
+            ? '#quote-composer textarea[aria-multiline="true"]'
+            : '#quote-composer [data-testid="tweetTextarea_0"][contenteditable="true"]';
+          await qp.waitForSelector(quoteBox);
+          await qp.waitForSelector('#quote-composer #quoted-in-dialog');
+          const quoteUrl = new URL(qp.url());
+          assert.equal(quoteUrl.pathname, '/compose/post', 'quote dialog changes address to /compose/post');
+          assert.equal(quoteUrl.searchParams.has('in_reply_to'), false, 'quote dialog URL has no in_reply_to');
+          await qp.waitForTimeout(500);
+          assert.equal(await qp.locator('#quote-composer .xh-ai-draft').count(), 0, 'no AI button in quote dialog');
+          const callsBefore = calls;
+          await qp.evaluate(() => {
+            window.__altGPrevented = null;
+            document.addEventListener('keydown', e => { if (e.altKey && e.code === 'KeyG') window.__altGPrevented = e.defaultPrevented; });
+          });
+          await qp.focus(quoteBox);
+          await qp.keyboard.press('Alt+KeyG');
+          await qp.waitForTimeout(400);
+          assert.equal(await qp.locator('.xh-ai-panel:popover-open').count(), 0, 'Alt+G opens no panel in quote dialog');
+          assert.equal(calls, callsBefore);
+          assert.equal(await qp.evaluate(() => window.__altGPrevented), false);
+          // Closing the quote dialog goes back; after replying, the button appears in the reply dialog.
+          await qp.click('#quote-close');
+          await qp.waitForFunction(() => location.pathname === '/home');
+          await openReply(qp, layout, 'fresh');
+          await qp.waitForSelector('#composer .xh-ai-draft');
+          assert.equal(await qp.locator('#composer .xh-ai-draft').count(), 1, 'AI button appears in reply dialog after reply');
+          // Opening a quote dialog right after a reply click (< 5 s) must still get no AI button.
+          await qp.click(repostSel);
+          await qp.click('#mi-quote');
+          await qp.waitForSelector(quoteBox);
+          await qp.waitForTimeout(500);
+          assert.equal(await qp.locator('#quote-composer .xh-ai-draft').count(), 0, 'no AI button in quote dialog opened right after a reply click');
+          await qp.click('#quote-close');
+          await qp.waitForFunction(() => location.pathname === '/home');
+        } finally { await qp.close(); }
+      });
+      await step('reply dialog opened via reply click after route change shows the button and sends parent post text', async () => {
+        const rp = await ctx.newPage();
+        try {
+          await rp.goto('https://x.com/home');
+          await rp.waitForSelector('.xh-badge');
+          assert.equal(new URL(rp.url()).pathname, '/home');
+          await openReply(rp, layout, 'fresh');
+          const opened = new URL(rp.url());
+          assert.equal(opened.pathname, '/compose/post', 'opening reply changes address to /compose/post');
+          if (isModern) assert.ok(opened.searchParams.get('in_reply_to'), 'modern reply URL carries in_reply_to');
+          else assert.equal(opened.searchParams.has('in_reply_to'), false, 'older layout reply URL has no in_reply_to');
+          await rp.waitForSelector('#composer .xh-ai-draft');
+          const callsBefore = calls;
+          await rp.click('#composer .xh-ai-draft');
+          await rp.waitForSelector('.xh-ai-candidate');
+          assert.equal(calls, callsBefore + 1, 'fake AI server recorded the draft request');
+          const payload = JSON.parse(lastBody.messages[1].content);
+          assert.equal(payload.originalPost.handle, 'alice');
+          assert.equal(payload.originalPost.text, 'fresh post');
+          await rp.keyboard.press('Escape');
+          await rp.click('#composer-close');
+          await rp.waitForFunction(() => location.pathname === '/home');
+          await rp.waitForSelector('#composer .xh-ai-draft', { state: 'detached' });
+        } finally { await rp.close(); }
       });
       await step('AI button on a status page\'s inline reply box: its own row under the editor, then the toolbar once X shows it', async () => {
         const sp = await ctx.newPage();
@@ -532,6 +642,7 @@ export async function aiE2e(ctx, extId, step, layout) {
       });
       await step('AI safe HTTP error leaves editor untouched; disabling removes controls', async () => {
         statusCode = 401;
+        await replyTo('fresh');
         await page.click('.xh-ai-draft'); await page.click('.xh-ai-rewrite[data-action="polish"]');
         await page.waitForFunction(() => document.querySelector('.xh-ai-panel').textContent.includes('HTTP 401'));
         assert.equal(await editorText(), candidates[0]);
