@@ -822,7 +822,10 @@ test("content stores relMeta.me.bio, syncs aiAbout when not custom, preserves/re
 
   // 4. Account switch drops old account's bio when new account omits bio.
   const switched = createContentRuntime(
-    { relMeta: { last: 0, scan: 0, me: { handle: "old_me", followers: 500, id: "11", bio: "Old account bio", t: 1 } } },
+    {
+      relMeta: { last: 0, scan: 0, me: { handle: "old_me", followers: 500, id: "11", bio: "Old account bio", t: 1 } },
+      settings: { aiAbout: "Old account bio", aiAboutCustom: false },
+    },
     { navHandle: "new_me" }
   );
   await new Promise((r) => setTimeout(r, 0));
@@ -830,6 +833,7 @@ test("content stores relMeta.me.bio, syncs aiAbout when not custom, preserves/re
   switched.advance(5000);
   assert.equal(switched.storageState.relMeta.me.handle, "new_me");
   assert.equal(switched.storageState.relMeta.me.bio, null);
+  assert.equal(switched.storageState.settings.aiAbout, "", "the old account's bio never stays in About me after a switch");
 
   // 5. Own profile page records bio from profileBio(), even with AI off; missing bio element records nothing.
   const ownProf = createContentRuntime(
@@ -858,6 +862,16 @@ test("content stores relMeta.me.bio, syncs aiAbout when not custom, preserves/re
   otherProf.advance(5000);
   assert.equal(otherProf.storageState.relMeta.me.bio, null);
   assert.equal(otherProf.writes.length, 0);
+
+  // Address already /me_test but the header still shows @me_testing (X switching profiles): not your profile.
+  const prefixProf = createContentRuntime(
+    {},
+    { navHandle: "me_test", pathname: "/me_test", profileHeaderHandle: "me_testing", profileBioText: "Someone else's bio." }
+  );
+  await new Promise((r) => setTimeout(r, 0));
+  prefixProf.advance(5000);
+  assert.equal(prefixProf.storageState.relMeta.me.bio, null);
+  assert.equal(prefixProf.writes.length, 0);
 });
 
 test("shortcut limit: when SEL.profileLink stops matching, stored handle stays pinned to the old account after a switch", async () => {

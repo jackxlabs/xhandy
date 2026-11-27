@@ -147,7 +147,9 @@
     for (const el of list) {
       if (postOf(el)) continue;
       const text = (el.textContent || "").toLowerCase();
-      if (text.includes(expected)) return el;
+      // @jack must not match @jackson (X keeps the old header for a moment after switching profiles).
+      const at = text.indexOf(expected);
+      if (at >= 0 && !/[a-z0-9_]/.test(text.charAt(at + expected.length))) return el;
     }
     return null;
   }
@@ -1691,8 +1693,10 @@
         next.bio = storedMe.bio;
       }
       s.relMeta.me = next;
-      if (syncAbout && typeof next.bio === "string" && s.settings && !s.settings.aiAboutCustom && s.settings.aiAbout !== next.bio) {
-        s.settings.aiAbout = next.bio;
+      if (syncAbout && s.settings && !s.settings.aiAboutCustom) {
+        // Another account whose bio is not known yet: About me empties instead of keeping the last account's bio.
+        const wanted = typeof next.bio === "string" ? next.bio : sameStored ? null : "";
+        if (wanted !== null && s.settings.aiAbout !== wanted) s.settings.aiAbout = wanted;
       }
     });
   });
@@ -1713,8 +1717,10 @@
     }
     pendingMe = { handle: data.handle, followers: data.followers, id: data.id, bio: nextBio, t: data.t };
     if (S && S.relMeta) S.relMeta.me = { ...pendingMe };
-    if (typeof nextBio === "string" && S?.settings && !S.settings.aiAboutCustom && S.settings.aiAbout !== nextBio) {
-      S.settings.aiAbout = nextBio;
+    const switched = !!cur?.handle && !!data.handle && cur.handle.toLowerCase() !== data.handle.toLowerCase();
+    const wantedAbout = typeof nextBio === "string" ? nextBio : switched ? "" : null;
+    if (wantedAbout !== null && S?.settings && !S.settings.aiAboutCustom && S.settings.aiAbout !== wantedAbout) {
+      S.settings.aiAbout = wantedAbout;
       pendingMeSyncAbout = true;
     }
     annotateAll();
