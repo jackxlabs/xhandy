@@ -289,6 +289,7 @@
     opt_reset: "清空数据",
     opt_reset_confirm: "确定清空本浏览器里的全部数据？",
     pop_today: "今日",
+    pop_pace: "今天每 {n} 分钟回复 1 条",
     pop_replies_7d: "近 7 天回复",
     pop_total: "7 天总计",
     pop_avg: "日均",

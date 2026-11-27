@@ -100,6 +100,18 @@
     }
   }
 
+  const paceEl = document.getElementById("today-pace");
+  if (paceEl) {
+    const pace = s.settings && s.settings.countTime === false ? null : store.replyPace(todayData.seconds, todayData.replies);
+    if (pace !== null) {
+      paceEl.textContent = XH.t("pop_pace", { n: pace });
+      paceEl.hidden = false;
+    } else {
+      paceEl.textContent = "";
+      paceEl.hidden = true;
+    }
+  }
+
   // 2. Seven-day replies chart
   const chartBars = document.getElementById("chart-bars");
   const chartLabels = document.getElementById("chart-labels");

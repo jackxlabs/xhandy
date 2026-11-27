@@ -289,6 +289,7 @@
     opt_reset: "Delete all data",
     opt_reset_confirm: "Delete all Xhandy data in this browser?",
     pop_today: "Today",
+    pop_pace: "1 reply every {n} min on X today",
     pop_replies_7d: "7-day replies",
     pop_total: "7-day total",
     pop_avg: "Daily avg",

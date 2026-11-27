@@ -2290,3 +2290,27 @@ test("countTime defaults to true for fresh, old stored, and imported settings, a
   await store.replaceAll({ settings: { countTime: "no" } });
   assert.strictEqual((await store.get()).settings.countTime, true);
 });
+
+test("replyPace computes rounded minutes per reply with thresholds, floor of 1, and input guards", () => {
+  const store = loadStore(fakeChrome());
+  assert.strictEqual(store.replyPace(2160, 6), 6);
+  assert.strictEqual(store.replyPace(2400, 0), null);
+  assert.strictEqual(store.replyPace(299, 3), null);
+  assert.strictEqual(store.replyPace(300, 1), 5);
+  assert.strictEqual(store.replyPace(300, 100), 1);
+  assert.strictEqual(store.replyPace(450, 2), 4);
+  for (const [s, r] of [
+    [NaN, 2],
+    [600, NaN],
+    [Infinity, 2],
+    [600, Infinity],
+    [-600, 2],
+    [600, -1],
+    [undefined, 2],
+    [600, undefined],
+    [null, 2],
+    ["600", 2],
+  ]) {
+    assert.strictEqual(store.replyPace(s, r), null, `expected null for (${String(s)}, ${String(r)})`);
+  }
+});

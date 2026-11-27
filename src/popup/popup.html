@@ -149,6 +149,15 @@
         margin-top: 2px;
         white-space: nowrap;
       }
+      .today-pace {
+        margin: 8px 0 0;
+        padding-top: 7px;
+        border-top: 1px solid var(--xh-line);
+        font-size: 11px;
+        color: var(--xh-muted);
+        font-variant-numeric: tabular-nums;
+        text-align: center;
+      }
 
       /* 7-day chart */
       .chart-summary {
@@ -411,6 +420,7 @@
           <span class="today-label" data-i18n="hud_time">on X</span>
         </div>
       </div>
+      <p id="today-pace" class="today-pace" hidden></p>
     </section>
 
     <!-- 7-day replies chart card -->

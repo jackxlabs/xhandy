@@ -2527,6 +2527,7 @@ try {
     try {
       await p.goto(`chrome-extension://${extId}/src/popup/popup.html`);
       await p.waitForSelector(".today-grid");
+      await p.waitForFunction(() => Boolean(document.getElementById("today-date")?.textContent), null, { timeout: 3000 });
 
       // Verify today's numbers
       assert.strictEqual(await p.textContent("#today-likes"), "12");
@@ -2534,6 +2535,13 @@ try {
       assert.strictEqual(await p.textContent("#today-posts"), "4");
       assert.strictEqual(await p.textContent("#today-follows"), "5");
       assert.strictEqual(await p.textContent("#today-time"), "1:01");
+      assert.strictEqual(await p.$eval("#today-pace", (el) => el.hidden), false);
+      assert.strictEqual(await p.isVisible("#today-pace"), true);
+      assert.strictEqual(await p.textContent("#today-pace"), "1 reply every 3 min on X today");
+      if (process.env.SHOTS) {
+        await p.setViewportSize({ width: 320, height: 600 });
+        await p.screenshot({ path: join(process.env.SHOTS, "popup-pace-en.png"), fullPage: true });
+      }
 
       // Verify Not following back count (7)
       assert.strictEqual(await p.textContent("#nfb-count"), "7");
@@ -2559,6 +2567,73 @@ try {
       await setStoredPart("rel", {});
       await setStoredPart("keys", {});
       await setStoredPart("relMeta", { last: 0, scan: 0, me: { handle: null, followers: 0, id: null, t: 0 } });
+    }
+  });
+
+  await step("popup reply pace hides on zero replies, countTime off, or day one, and localizes in Chinese", async () => {
+    const d = new Date();
+    const todayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const popupUrl = `chrome-extension://${extId}/src/popup/popup.html`;
+    const p = await ctx.newPage();
+    const openPopup = async () => {
+      if (p.url() === popupUrl) await p.reload();
+      else await p.goto(popupUrl);
+      await p.waitForSelector(".today-grid");
+      await p.waitForFunction(() => Boolean(document.getElementById("today-date")?.textContent), null, { timeout: 3000 });
+    };
+    try {
+      // 1. Replies 0: pace line stays hidden
+      await setStoredPart("days", {
+        [todayKey]: { likes: 5, replies: 0, posts: 1, follows: 2, seconds: 3660 },
+      });
+      await openPopup();
+      assert.strictEqual(await p.textContent("#today-replies"), "0");
+      assert.strictEqual(await p.textContent("#today-time"), "1:01");
+      assert.strictEqual(await p.$eval("#today-pace", (el) => el.hidden), true);
+      assert.strictEqual(await p.isVisible("#today-pace"), false);
+
+      // 2. countTime off: pace line stays hidden and time shows en dash
+      await setStoredPart("days", {
+        [todayKey]: { likes: 12, replies: 23, posts: 4, follows: 5, seconds: 3660 },
+      });
+      await updateSettings({ countTime: false });
+      await openPopup();
+      assert.strictEqual(await p.textContent("#today-time"), "–");
+      assert.strictEqual(await p.$eval("#today-pace", (el) => el.hidden), true);
+      assert.strictEqual(await p.isVisible("#today-pace"), false);
+      await updateSettings({ countTime: true });
+
+      // 3. First day (empty xh:days): pace line hidden, zero height, rest of popup as before
+      await setStoredPart("days", {});
+      await openPopup();
+      assert.strictEqual(await p.$eval("#today-pace", (el) => el.hidden), true);
+      assert.strictEqual(await p.isVisible("#today-pace"), false);
+      assert.strictEqual(await p.$eval("#today-pace", (el) => el.getBoundingClientRect().height), 0);
+      assert.strictEqual(await p.textContent("#today-likes"), "0");
+      assert.strictEqual(await p.textContent("#today-replies"), "0");
+      assert.strictEqual(await p.textContent("#today-posts"), "0");
+      assert.strictEqual(await p.textContent("#today-follows"), "0");
+      assert.strictEqual(await p.textContent("#today-time"), "0:00");
+      assert.strictEqual(await p.textContent("#chart-total"), "0");
+      assert.strictEqual(await p.$$eval(".chart-bar", (els) => els.length), 7);
+
+      // 4. Chinese interface language
+      await setStoredPart("days", {
+        [todayKey]: { likes: 12, replies: 23, posts: 4, follows: 5, seconds: 3660 },
+      });
+      await updateSettings({ lang: "zh" });
+      await openPopup();
+      assert.strictEqual(await p.$eval("#today-pace", (el) => el.hidden), false);
+      assert.strictEqual(await p.isVisible("#today-pace"), true);
+      assert.strictEqual(await p.textContent("#today-pace"), "今天每 3 分钟回复 1 条");
+      if (process.env.SHOTS) {
+        await p.setViewportSize({ width: 320, height: 600 });
+        await p.screenshot({ path: join(process.env.SHOTS, "popup-pace-zh.png"), fullPage: true });
+      }
+    } finally {
+      await updateSettings({ countTime: true, lang: "auto" });
+      await setStoredPart("days", {});
+      await p.close();
     }
   });
 
