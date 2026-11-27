@@ -1,20 +1,23 @@
 ## ADDED Requirements
 
-### Requirement: Time split into replying and reading
-The extension SHALL count foreground time on X per local day in five internal categories (reply, home, post, notifications, other), SHALL show it as two buckets (replying and writing; reading) in the popup and on the options page, SHALL keep it only in the browser, and SHALL keep at most 90 days.
+### Requirement: Active time on X
+The extension SHALL count time on X only while an X tab is visible and focused and the user gave input (scroll, key, pointer or touch) within the last 60 seconds, SHALL let the user turn counting off with a "Count time on X" switch (default on), and SHALL store nothing beyond the existing daily seconds.
 
-#### Scenario: Popup card
-- **WHEN** the user spent 72 minutes on X today, 18 of them with a reply box open
-- **THEN** the popup shows 「在 X 上 1 小时 12 分 · 回复 18 分钟（25%）」 (English: "1 h 12 min on X · 18 min replying (25%)") and a two-colour bar
+#### Scenario: User away
+- **WHEN** an X tab stays in front for 10 minutes with no input
+- **THEN** at most 60 seconds of that time are counted
 
-#### Scenario: Two X windows
-- **WHEN** two X windows are in front at the same time for 10 minutes
-- **THEN** those 10 minutes are counted once
+#### Scenario: Switch off
+- **WHEN** the user turns off "Count time on X"
+- **THEN** no time is counted until it is turned on again
 
-#### Scenario: Retention
-- **WHEN** a new day starts
-- **THEN** earlier days are stored as per-category totals and days older than 90 days are removed
+### Requirement: Reply pace line
+The popup SHALL show one line 「今天每 N 分钟回复 1 条」 (English: "1 reply every N min on X today"), N = round(counted minutes / replies) and at least 1, only when today has at least 1 reply and at least 5 counted minutes.
 
-#### Scenario: Pause
-- **WHEN** the user turns on "Pause time tracking"
-- **THEN** no new time is recorded until they turn it off
+#### Scenario: Pace
+- **WHEN** today has 36 counted minutes and 6 replies
+- **THEN** the popup shows 「今天每 6 分钟回复 1 条」
+
+#### Scenario: No replies yet
+- **WHEN** today has 40 counted minutes and 0 replies
+- **THEN** no pace line is shown
