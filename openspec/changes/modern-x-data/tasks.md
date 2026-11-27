@@ -7,8 +7,8 @@ Branch `feat/contrib-ffcclabs` (worktree `../x-helper-contrib`). Every commit ca
   Done: baseline of failing steps in `modern-baseline.md`. Lessons: e2e asserts go through `test/safe-assert.mjs`; run the e2e under a memory cap (a failing assert on a Playwright handle used up all memory).
 
 ## 2. Finding posts, composer, buttons
-- [ ] 2.1 posts.js without `<time>`, tweetInfo time fallbacks, role=link focus, selectors, textarea `composerText`. Check: modern layout's badge, shortcut, duplicate-warning and reply-count steps pass; unit test for snowflake time.
-- [ ] 2.2 AI drafts on textarea via `insertText`. Check: modern layout's AI steps pass, including "extension never clicks anything by itself".
+- [x] 2.1 posts.js without `<time>`, tweetInfo time fallbacks, role=link focus, selectors, textarea `composerText`. Check: modern layout's badge, shortcut, duplicate-warning and reply-count steps pass; unit test for snowflake time.
+- [x] 2.2 AI drafts on textarea via `insertText`. Check: modern layout's AI steps pass, including "extension never clicks anything by itself".
 
 ## 3. Data, preload, ordering
 - [ ] 3.1 Field readers and viewer (`me` field). Check: his `test/modern-data.test.js`; relations never contain the viewer.

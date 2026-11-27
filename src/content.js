@@ -7,18 +7,21 @@
   const { store, sim, t } = XH;
 
   // Posts themselves are found by XH.posts (src/lib/posts.js), which also works when X drops the post's data-testid.
+  const MODERN_TEXTAREA = 'textarea[aria-multiline="true"][aria-autocomplete="list"]';
+  const MODERN_EDITOR = `form ${MODERN_TEXTAREA}`;
   const SEL = {
-    editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]',
+    editor: `[data-testid^="tweetTextarea_"][contenteditable="true"], ${MODERN_EDITOR}`,
     dialog: '[role="dialog"]',
     userName: '[data-testid="User-Name"]',
-    like: '[data-testid="like"]',
-    unlike: '[data-testid="unlike"]',
-    reply: '[data-testid="reply"]',
+    like: '[data-testid="like"], button[aria-pressed="false"]:is([aria-label="Like" i], [aria-label$=" Like" i], [aria-label="点赞"], [aria-label$="。点赞"], [aria-label="喜欢"], [aria-label$="。喜欢"], [aria-label="喜歡"], [aria-label$="。喜歡"], [aria-label="讚"], [aria-label$="。讚"])',
+    unlike: '[data-testid="unlike"], button[aria-pressed="true"]:is([aria-label="Liked" i], [aria-label$=" Liked" i], [aria-label="Unlike" i], [aria-label$=" Unlike" i], [aria-label="已点赞"], [aria-label$="。已点赞"], [aria-label="已喜欢"], [aria-label$="。已喜欢"], [aria-label="已喜歡"], [aria-label$="。已喜歡"], [aria-label="已按讚"], [aria-label$="。已按讚"])',
+    reply: '[data-testid="reply"], a[href^="/compose/post?in_reply_to="]',
+    // Legacy Draft.js send buttons; modern <form><textarea> send buttons are resolved by XH.modernSendButton.
     send: '[data-testid="tweetButton"], [data-testid="tweetButtonInline"]',
-    textarea: '[data-testid^="tweetTextarea_"]',
-    followBtn: '[data-testid$="-follow"]',
-    unfollowBtn: '[data-testid$="-unfollow"]',
-    profileLink: 'a[data-testid="AppTabBar_Profile_Link"]',
+    textarea: `[data-testid^="tweetTextarea_"], ${MODERN_EDITOR}`,
+    followBtn: '[data-testid$="-follow"], button:is([aria-label^="Follow @" i], [aria-label^="关注 @"], [aria-label^="跟隨 @"], [aria-label^="追蹤 @"])',
+    unfollowBtn: '[data-testid$="-unfollow"], button:is([aria-label^="Following @" i], [aria-label^="Unfollow @" i], [aria-label^="正在关注 @"], [aria-label^="取消关注 @"], [aria-label^="正在跟隨 @"], [aria-label^="取消跟隨 @"], [aria-label^="正在追蹤 @"], [aria-label^="取消追蹤 @"])',
+    profileLink: 'a[data-testid="AppTabBar_Profile_Link"], nav a[aria-label="Profile"], nav a[aria-label="个人资料"], nav a[aria-label="個人資料"]',
     profileName: '[data-testid="UserName"]',
     bio: '[data-testid="UserDescription"]', // the profile's bio, read only for Draft About me
     tweetText: '[data-testid="tweetText"]',
@@ -33,6 +36,7 @@
   const authorFollowers = new Map(); // post id -> author followers count; memory only
   const handleFollowers = new Map(); // handle (lowercase) -> author followers count; memory only
   const postTimes = new Map(); // post id -> created_at (ms); memory only
+  const postAuthors = new Map(); // post id -> author handle; memory only
   const MAX_VIEWS = 5000;
   // Memory-only maps stay in arrival order: setting a key moves it to the end, and the oldest go first.
   function remember(map, key, value) {
@@ -52,17 +56,27 @@
   // ---------- helpers ----------
 
   function tweetInfo(article) {
-    const time = XH.posts.ownTime(article);
-    if (!time) return null;
-    const href = time.closest("a").getAttribute("href");
+    const anchor = XH.posts.ownLink(article);
+    if (!anchor) return null;
+    const href = anchor.getAttribute("href");
+    if (!href) return null;
     const parts = new URL(href, location.origin).pathname.split("/");
     const i = parts.indexOf("status");
     if (i < 1 || !store.isHandle(parts[i - 1])) return null;
+    const id = parts[i + 1];
+    const timeEl = anchor.querySelector("time");
+    const markupTime = timeEl ? Date.parse(timeEl.getAttribute("datetime")) : NaN;
+    const hookTime = postTimes.get(id);
+    const time = Number.isFinite(markupTime)
+      ? markupTime
+      : Number.isFinite(hookTime)
+      ? hookTime
+      : XH.posts.snowflakeTime(id);
     return {
       handle: parts[i - 1],
-      id: parts[i + 1],
-      time: Date.parse(time.getAttribute("datetime")),
-      anchor: time.closest("a"),
+      id,
+      time,
+      anchor,
     };
   }
 
@@ -141,7 +155,7 @@
   // The profile owner's own Follow / Following button, never one in a post, hover card or "Who to follow".
   function findProfileFollowButton(handle) {
     const b = findFollowButton(handle);
-    return b && !postOf(b) && !b.closest('[data-testid="HoverCard"]') && !b.closest('[data-testid="sidebarColumn"]') ? b : null;
+    return b && !postOf(b) && !b.closest('[role="tooltip"], [data-testid="HoverCard"], [data-testid="sidebarColumn"], aside') ? b : null;
   }
 
   function findProfileFallbackArea(handle) {
@@ -205,6 +219,8 @@
     // Before X's Follow button when there is one, else before the profile's action buttons or in its header.
     let target = findProfileFollowButton(handle);
     let insertBefore = true;
+    // Modern X wraps the profile Follow button in span.inline-grid; place ours outside that wrapper.
+    if (target?.parentElement?.matches("span.inline-grid")) target = target.parentElement;
     if (!target) {
       const fallback = findProfileFallbackArea(handle);
       if (!fallback) return removeBoth();
@@ -575,7 +591,7 @@
       return;
     }
     const key = JSON.stringify([info.id, chips, isKey, showStar]);
-    const host = article.querySelector(SEL.userName) || info.anchor.parentElement;
+    const host = article.querySelector(SEL.userName) || info.anchor.closest(".x-middot-group") || info.anchor.parentElement;
     let mounted = false;
     if (!badge) {
       badge = document.createElement("span");
@@ -669,10 +685,10 @@
     }
     let name = article.querySelector(SEL.userName);
     if (!name && !legacy) {
-      // No name row mark: the row the post's time link is in.
-      const time = XH.posts.ownTime(article);
-      const anchor = time && time.closest("a");
-      name = anchor && anchor.parentElement !== article ? anchor.parentElement : null;
+      // No name row mark: the header row the post's permalink sits in.
+      const anchor = XH.posts.ownLink(article);
+      const header = anchor && (anchor.closest(".x-middot-group") || anchor.parentElement);
+      name = header && header !== article ? header : null;
     }
     if (!name) return;
     const row = name.parentElement && name.parentElement !== article ? name.parentElement : name;
@@ -895,10 +911,14 @@
 
   // ---------- counting the user's own actions ----------
 
+  function editorValue(el) {
+    return el.tagName === "TEXTAREA" ? el.value : el.innerText;
+  }
+
   function composerText(container) {
     return Array.from(container.querySelectorAll(SEL.textarea))
       .filter((el) => !el.querySelector(SEL.textarea))
-      .map((el) => el.innerText.trim())
+      .map((el) => editorValue(el).trim())
       .filter(Boolean)
       .join("\n");
   }
@@ -934,7 +954,9 @@
   function onSend(button) {
     const now = Date.now();
     const dialog = button.closest('[role="dialog"]');
-    const text = composerText(dialog || document);
+    const form = button.closest("form");
+    const isModern = !button.matches(SEL.send) && !!(form && form.querySelector(MODERN_TEXTAREA));
+    const text = composerText(isModern ? form : dialog || document);
     if (!text) return;
     if (now - lastSendAt < 1500 && text === lastSendText) return; // click + Ctrl+Enter for the same send
     lastSendAt = now;
@@ -945,7 +967,7 @@
     if (dialog && pendingReply && now - pendingReply.t < 10 * 60 * 1000) {
       fallbackKind = "reply";
       fallbackTo = pendingReply.handle;
-    } else if (!dialog && button.matches('[data-testid="tweetButtonInline"]') && pageStatusAuthor()) {
+    } else if (!dialog && (button.matches('[data-testid="tweetButtonInline"]') || isModern) && pageStatusAuthor()) {
       fallbackKind = "reply";
       fallbackTo = pageStatusAuthor();
     }
@@ -964,11 +986,15 @@
       fallbackTimer: null,
       expiryTimer: null,
     };
-    ps.fallbackTimer = setTimeout(() => {
-      if (!pendingSend || pendingSend !== ps || ps.seen) return;
-      recordSend(ps.t, ps.text, ps.kind, ps.to);
-      clearPending();
-    }, 3000);
+    // Modern textarea composers rely on X's CreateTweet confirmation so a non-send click
+    // can never fabricate a reply; Draft.js keeps its 3 s fallback unchanged.
+    if (!isModern) {
+      ps.fallbackTimer = setTimeout(() => {
+        if (!pendingSend || pendingSend !== ps || ps.seen) return;
+        recordSend(ps.t, ps.text, ps.kind, ps.to);
+        clearPending();
+      }, 3000);
+    }
     ps.expiryTimer = setTimeout(() => {
       if (pendingSend === ps) clearPending();
     }, 60000);
@@ -1013,14 +1039,14 @@
     const key = id + ":" + delta;
     if (domLikes.delete(key)) return;
     let handle = null;
-    for (const time of document.querySelectorAll(XH.posts.TIME)) {
-      const parts = new URL(time.closest("a").getAttribute("href"), location.origin).pathname.split("/");
-      const i = parts.indexOf("status");
-      if (i >= 1 && parts[i + 1] === id && store.isHandle(parts[i - 1])) {
-        handle = parts[i - 1];
+    for (const post of findPosts(document)) {
+      const info = tweetInfo(post);
+      if (info && info.id === id) {
+        handle = info.handle;
         break;
       }
     }
+    if (!handle) handle = postAuthors.get(id) || null;
     countLike({ handle, id }, delta, false);
   }
 
@@ -1033,21 +1059,28 @@
     "click",
     (e) => {
       if (!e.isTrusted) return;
-      const el = e.target.closest(
+      const el = e.target.closest?.(
         [SEL.like, SEL.unlike, SEL.reply, SEL.send].join(",")
       );
-      if (!el) return;
-      const article = postOf(el);
-      const info = article && tweetInfo(article);
+      if (el) {
+        const article = postOf(el);
+        const info = article && tweetInfo(article);
 
-      if (el.matches(SEL.like) && info) {
-        countLike(info, +1);
-      } else if (el.matches(SEL.unlike) && info) {
-        countLike(info, -1);
-      } else if (el.matches(SEL.reply) && info) {
-        pendingReply = { handle: info.handle, t: Date.now() };
-      } else if (el.matches(SEL.send)) {
-        onSend(el);
+        if (el.matches(SEL.like) && info) {
+          countLike(info, +1);
+        } else if (el.matches(SEL.unlike) && info) {
+          countLike(info, -1);
+        } else if (el.matches(SEL.reply) && info) {
+          pendingReply = { handle: info.handle, t: Date.now() };
+        } else if (el.matches(SEL.send) && !el.disabled) {
+          onSend(el);
+        }
+        return;
+      }
+      const form = e.target.closest?.("form");
+      const modernSend = form && XH.modernSendButton(form);
+      if (modernSend && modernSend.contains(e.target)) {
+        onSend(modernSend);
       }
     },
     true
@@ -1074,9 +1107,16 @@
         }
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && e.target.closest?.(SEL.editor)) {
-        const scope = e.target.closest('[role="dialog"]') || document;
-        const button = scope.querySelector(SEL.send);
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        const box = e.target.closest?.(SEL.editor);
+        if (!box) return;
+        let button = null;
+        if (box.tagName === "TEXTAREA") {
+          button = XH.modernSendButton(box.closest("form"), box);
+        } else {
+          const scope = box.closest('[role="dialog"]') || document;
+          button = [...scope.querySelectorAll(SEL.send)].find((b) => !b.disabled) || null;
+        }
         if (button) onSend(button);
       }
     },
@@ -1147,7 +1187,7 @@
       const box = e.target.closest && e.target.closest(SEL.editor);
       if (!box) return;
       clearTimeout(dupTimer);
-      dupTimer = setTimeout(() => checkDup(box.innerText), 400);
+      dupTimer = setTimeout(() => checkDup(editorValue(box)), 400);
     },
     true
   );
@@ -1882,13 +1922,14 @@
           remember(authorFollowers, p.id, p.authorFollowers);
           if (p.author) remember(handleFollowers, p.author.toLowerCase(), p.authorFollowers);
         }
+        if (p.author) remember(postAuthors, p.id, p.author);
         if (typeof p.at === "number") remember(postTimes, p.id, p.at);
         if (meLower && p.author && p.author.toLowerCase() === meLower) {
           if (p.inReplyTo) recordReplied(p.inReplyTo, payload.at || Date.now());
           recordOwnResponse(p, payload.at || Date.now());
         }
       }
-      [views, replyCounts, authorFollowers, handleFollowers, postTimes].forEach((m) => trim(m));
+      [views, replyCounts, authorFollowers, handleFollowers, postTimes, postAuthors].forEach((m) => trim(m));
       clearTimeout(annotateTimer);
       annotateTimer = setTimeout(annotateAll, 250);
     }
@@ -2065,7 +2106,9 @@
   function myHandle() {
     const a = document.querySelector(SEL.profileLink);
     const m = a && (a.getAttribute("href") || "").match(/^\/([A-Za-z0-9_]{1,15})$/);
-    return m ? m[1] : null;
+    if (m) return m[1];
+    const saved = S && S.relMeta && S.relMeta.me && S.relMeta.me.handle;
+    return store.isHandle(saved) ? saved : null;
   }
 
   function el(tag, cls, text) {

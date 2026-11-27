@@ -12,7 +12,7 @@
 //           timeline posts (Snowflake IDs), <form><textarea> composer, aria-label Follow buttons, modern GraphQL JSON
 import { aiE2e } from "./ai-e2e.mjs";
 import { cloudFixture, cloudE2e } from "./cloud-e2e.mjs";
-import { createModernIds, focusPost, modernHtml, toModernGraphQL } from "./modern-x.mjs";
+import { createModernIds, focusPost, fromSnowflake, modernHtml, toModernGraphQL } from "./modern-x.mjs";
 import { chromium } from "playwright-core";
 import { evalUntil } from "./poll.mjs";
 import { spawn } from "node:child_process";
@@ -369,6 +369,52 @@ try {
     if (LAYOUT === "modern") {
       const reqUrl = r.request().url();
       const parsed = new URL(reqUrl);
+      if (parsed.pathname.endsWith("/HomeTimeline") && parsed.searchParams.has("modern_id")) {
+        const modernId = parsed.searchParams.get("modern_id");
+        const ownId = parsed.searchParams.get("own_id");
+        const makeTweet = (id, uid, handle, displayName, viewCount, text) => ({
+          entryId: `tweet-${id}`,
+          content: {
+            itemContent: {
+              tweet_results: {
+                result: {
+                  __typename: "Tweet",
+                  rest_id: id,
+                  core: {
+                    user_results: {
+                      result: { __typename: "User", rest_id: uid, core: { name: displayName, screen_name: handle } },
+                    },
+                  },
+                  details: { created_at_ms: fromSnowflake(id), full_text: text },
+                  counts: { reply_count: 0, favorite_count: 0 },
+                  views: { count: String(viewCount), state: "EnabledWithCount" },
+                },
+              },
+            },
+          },
+        });
+        return r.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              home: {
+                home_timeline_urt: {
+                  instructions: [
+                    {
+                      type: "TimelineAddEntries",
+                      entries: [
+                        makeTweet(modernId, "81", "modernfriend", "Modern Friend", 13000, "Outer post"),
+                        makeTweet(ownId, "99", "me_test", "Me", 60, "Own post"),
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+        });
+      }
       if (parsed.pathname.endsWith("/NotificationsTimeline")) {
         const load = Number(parsed.searchParams.get("load")) || modernNotifLoad || 1;
         return r.fulfill({
@@ -378,7 +424,11 @@ try {
         });
       }
       if (reqUrl === "https://x.com/home?layout=modern") {
-        return r.fulfill({ status: 200, contentType: "text/html", body: modernTimeline });
+        // Serve modern GraphQL HomeTimeline views for the dynamic Snowflake IDs on this page.
+        const fetchModernHome =
+          '<script>(function(){const id=s=>document.querySelector(s)?.pathname.split("/").at(-1)||"";' +
+          'fetch("/i/api/graphql/modern/HomeTimeline?modern_id="+id("#modern [data-kind=timestamp]")+"&own_id="+id("#modern-own [data-kind=timestamp]")).then(r=>r.json());})();</script>';
+        return r.fulfill({ status: 200, contentType: "text/html", body: modernTimeline.replace("</html>", fetchModernHome + "</html>") });
       }
       if (reqUrl === "https://x.com/home?layout=modern-preload") {
         const packet = JSON.stringify(modernPostData);
@@ -738,6 +788,19 @@ try {
     await page.waitForTimeout(1000);
     assert.strictEqual(await page.textContent(".xh-hud [data-k=replies] b"), "6");
 
+    if (LAYOUT === "modern") {
+      // Modern textarea composers never use the 3 s fallback: only X's CreateTweet confirms a send.
+      await page.waitForTimeout(2500);
+      assert.strictEqual(await page.textContent(".xh-hud [data-k=replies] b"), "6");
+      assert.ok(!(await storedSent()).some((x) => x.text === "Fallback recording when no post request is seen"));
+      // Send one confirmed reply so pendingSend closes and later steps count from 7, as in other layouts.
+      await page.evaluate(() => { window.__noCreateTweet = false; });
+      await page.click(`#fresh ${T("reply")}`);
+      await page.fill(box, "One more reply, so the counts match the other layouts");
+      await page.click(sendBtn);
+      await page.waitForFunction(() => document.querySelector(".xh-hud [data-k=replies] b")?.textContent === "7", null, { timeout: 5000 });
+      return;
+    }
     if (LAYOUT === "c") {
       // Without X's answer, only the reply button's mark tells whom the send replied to; with no mark it counts as a post.
       const lastSent = await (async () => {
@@ -3978,21 +4041,14 @@ try {
       });
       await page.goto("https://x.com/home?layout=modern");
       await page.waitForSelector("#modern .xh-rel-mutual", { timeout: 4000 });
+      await page.waitForSelector("#modern .xh-hot", { timeout: 5000 });
+      assert.strictEqual(await page.locator("#modern .xh-badge").count(), 1);
       assert.match(await page.locator("#modern .xh-rel-mutual").innerText(), /mutual/);
-      assert.match(await page.locator("#modern .xh-hot").innerText(), /26K\/h/);
-      assert.strictEqual(await page.locator("#modern .xh-badge-row").count(), 1);
-      assert.match(await page.locator("#modern .xh-replies").innerText(), /2/);
       assert.strictEqual(await page.locator("#quoted .xh-badge").count(), 0);
       await page.waitForSelector("#modern-own .xh-age", { timeout: 5000 });
       assert.strictEqual(await page.locator("#modern-own .xh-rel-mutual").count(), 0);
       assert.strictEqual(await page.locator("#no-permalink .xh-badge").count(), 0);
 
-      await page.evaluate(() => {
-        const group = document.querySelector("#modern [role=group]");
-        group.setAttribute("aria-label", "14,000 views");
-        group.append(document.createElement("i"));
-      });
-      await page.waitForFunction(() => document.querySelector("#modern .xh-hot")?.textContent.includes("28K"), null, { timeout: 5000 });
       await updateSettings({ showRel: false });
       await page.locator("#modern .xh-rel-mutual").waitFor({ state: "detached", timeout: 5000 });
       assert.strictEqual(await page.locator("#modern .xh-hot").count(), 1);
@@ -4024,7 +4080,8 @@ try {
       await page.locator("#modern-reply").click();
       const draft = "A modern reply for the original post";
       await page.locator("#compose textarea").fill(draft);
-      await page.locator("#compose button").click();
+      // X's own send button: the composer now also holds Xhandy's AI draft button.
+      await page.locator('#compose button[data-slot="xds-button"]').click();
       await page.locator("#modern[data-xh-tint]").waitFor({ timeout: 5000 });
       assert.strictEqual((await storedPart("people")).modernfriend.replies, 1);
       assert.strictEqual((await storedSent()).at(-1).text, draft);
@@ -4208,39 +4265,27 @@ try {
       }
     });
 
-    await step("modern: detail page shows one floating badge and preserves native height on view updates", async () => {
+    await step("modern: detail page shows one badge on the focal post and none on its quote", async () => {
       await updateSettings({ showRel: true, lang: "en" });
       await setStoredPart("rel", { modernfriend: { f: true, fb: true, t: Date.now() } });
       await page.goto("https://x.com/modernfriend/status/2000000000000000000");
-      const focal = page.locator("#modern-focal");
-      const badge = page.locator('.xh-detail-badge[data-post="2000000000000000000"]');
+      const badge = page.locator('#modern-focal .xh-badge[data-post="2000000000000000000"]');
       await badge.locator(".xh-rel-mutual").waitFor({ timeout: 5000 });
-      assert.match(await badge.locator(".xh-replies").innerText(), /14/);
-      assert.match(await badge.locator(".xh-age").innerText(), /6\d{2}\/h/);
-      const detailLayout = () => focal.evaluate((article) => ({
-        count: article.querySelectorAll(".xh-badge").length,
-        height: article.scrollHeight,
-      }));
-      const native = { count: 0, height: Number(await focal.getAttribute("data-native-height")) };
-      assert.deepStrictEqual(await detailLayout(), native);
-
-      await page.locator("#modern-detail-views").evaluate((link) => { link.textContent = "1,700 views"; });
-      await badge.locator(".xh-age").getByText(/8\d{2}\/h/).waitFor({ timeout: 5000 });
-      await page.waitForTimeout(750);
-      assert.deepStrictEqual(await detailLayout(), native, "updating X's view count changed the native post height");
-      assert.strictEqual(await page.locator(".xh-detail-badge").count(), 1);
-      await focal.locator("#modern-detail-quote").focus();
-      await page.locator('.xh-detail-badge[data-post="1900000000000000000"]').waitFor({ timeout: 5000 });
-      assert.deepStrictEqual(await detailLayout(), native);
-    });
-
-    await step("modern: shallow detail routes clear their floating badge when the timeline returns via SPA navigation", async () => {
-      await page.goto("https://x.com/modernfriend/status/2000000000000000000?layout=flat");
-      await page.locator('body > .xh-detail-badge[data-post="2000000000000000000"]').waitFor({ timeout: 5000 });
-      assert.strictEqual(await page.locator("article .xh-badge").count(), 0);
-      await page.evaluate(() => history.pushState({}, "", "/home?layout=modern"));
-      await page.locator("#modern .xh-badge").waitFor({ timeout: 5000 });
-      assert.strictEqual(await page.locator(".xh-detail-badge").count(), 0);
+      // Wait for queueFit's rAF check before asserting inline placement.
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      assert.strictEqual(await page.locator("#modern-focal .xh-badge").count(), 1);
+      assert.strictEqual(await page.locator("#modern-detail-quote .xh-badge").count(), 0);
+      assert.match(await badge.locator(".xh-rel-mutual").innerText(), /mutual/);
+      const placement = await page.evaluate(() => {
+        const b = document.querySelector("#modern-focal .xh-badge");
+        const link = document.querySelector('#modern-focal a[data-status][aria-current]');
+        const host = link && (link.closest(".x-middot-group") || link.parentElement);
+        return {
+          inNameRow: !!host && b.parentElement === host,
+          hasRowClass: b.classList.contains("xh-badge-row"),
+        };
+      });
+      assert.deepStrictEqual(placement, { inNameRow: true, hasRowClass: false });
     });
 
     await step("modern: profiles show Notes and Top posts, and the assistant only focuses Follow", async () => {

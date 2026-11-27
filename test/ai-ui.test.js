@@ -22,14 +22,30 @@ class El {
   replaceChildren(...nodes) { for (const c of this.children) c.parentElement = null; this.children = []; this.append(...nodes); }
   remove() { if (this.parentElement) { this.parentElement.children = this.parentElement.children.filter(c => c !== this); this.parentElement = null; } }
   contains(node) { for (let p = node; p; p = p.parentElement) if (p === this) return true; return false; }
+  compareDocumentPosition(other) {
+    if (this === other) return 0;
+    if (this.contains(other)) return 4 | 16;
+    if (other.contains(this)) return 2 | 8;
+    const order = [];
+    const walk = n => { order.push(n); for (const c of n.children) walk(c); };
+    walk(this.doc || this);
+    const i = order.indexOf(this), j = order.indexOf(other);
+    if (i === -1 || j === -1) return 1;
+    return i < j ? 4 : 2;
+  }
   get isConnected() { for (let p = this; p; p = p.parentElement) if (p.tag === '#document') return true; return false; }
   set isConnected(_) {}
   matches(sel) {
-    if (sel === 'button' || sel === 'a') return this.tag === sel;
+    if (sel === 'button' || sel === 'a' || sel === 'form' || sel === 'nav') return this.tag === sel;
     if (sel === ':popover-open') return this._open;
     if (sel === '[data-testid^="tweetTextarea_"]') return (this.attrs['data-testid'] || '').startsWith('tweetTextarea_');
     if (sel === '[data-testid^="tweetTextarea_"][contenteditable="true"]') return (this.attrs['data-testid'] || '').startsWith('tweetTextarea_') && this.attrs.contenteditable === 'true';
+    if (sel === 'textarea[aria-multiline="true"][aria-autocomplete="list"]') {
+      return this.tag === 'textarea' && this.attrs['aria-multiline'] === 'true' && this.attrs['aria-autocomplete'] === 'list';
+    }
+    if (sel === 'button[data-slot="xds-button"]') return this.tag === 'button' && this.attrs['data-slot'] === 'xds-button';
     if (sel === '[role="dialog"]') return this.attrs.role === 'dialog';
+    if (sel === '[role="menu"]') return this.attrs.role === 'menu';
     if (sel === 'article[data-testid="tweet"]') return this.tag === 'article' && this.attrs['data-testid'] === 'tweet';
     if (sel === '[data-testid="reply"]') return this.attrs['data-testid'] === 'reply';
     if (sel === 'input, textarea, [contenteditable="true"], [role="textbox"]') {
@@ -568,4 +584,266 @@ test('late pre-logout status cannot replace the notice; a newer login wins over 
   resolveLogout({ warning: 'revoke' }); await settle();
   assert.equal(ui.doc.getElementById('accountStatus').textContent, ui.ctx.XH.t('account_connected'));
   assert.equal(ui.doc.getElementById('accountLogout').hidden, false);
+});
+
+test('ai-composer on modern <form><textarea>: mounts below row, inserts via execCommand, falls back to copy with selection', async () => {
+  const doc = createDoc();
+  const tweet = new El('article', doc, { 'data-testid': 'tweet' });
+  const replyLink = new El('a', doc, { href: '/compose/post?in_reply_to=111' });
+  tweet.append(replyLink);
+
+  const dialog = new El('div', doc, { role: 'dialog' }); dialog.tagName = 'DIV';
+  const form = new El('form', doc); form.tagName = 'FORM';
+  const cmpRow = new El('div', doc); cmpRow.tagName = 'DIV'; cmpRow._flex = true;
+  const av = new El('div', doc); av.tagName = 'DIV';
+  const editWrap = new El('div', doc); editWrap.tagName = 'DIV';
+  const ta = new El('textarea', doc, { 'aria-multiline': 'true', 'aria-autocomplete': 'list' });
+  ta.tagName = 'TEXTAREA';
+  ta.selectionStart = 0; ta.selectionEnd = 0;
+  ta.setSelectionRange = (s, e) => { ta.selectionStart = s; ta.selectionEnd = e; };
+  ta.select = () => { ta.selectionStart = 0; ta.selectionEnd = ta.value.length; };
+  editWrap.append(ta);
+  const sendBtn = new El('button', doc, { 'data-slot': 'xds-button' }); sendBtn.tagName = 'BUTTON';
+  cmpRow.append(av, editWrap, sendBtn);
+  form.append(cmpRow);
+  dialog.append(form);
+  doc.append(tweet, dialog);
+
+  const origCreate = doc.createElement;
+  doc.createElement = tag => {
+    const el = origCreate(tag);
+    el.tagName = tag.toUpperCase();
+    el.selectionStart = 0; el.selectionEnd = 0;
+    el.select = () => { el.selectionStart = 0; el.selectionEnd = el.value.length; };
+    return el;
+  };
+  let execOk = true;
+  const execCalls = [];
+  doc.execCommand = (cmd, _ui, val) => {
+    execCalls.push([cmd, val]);
+    if (cmd === 'copy') return true;
+    if (cmd !== 'insertText' || !execOk) return false;
+    const s = ta.selectionStart, e = ta.selectionEnd;
+    ta.value = ta.value.slice(0, s) + val + ta.value.slice(e);
+    ta.selectionStart = ta.selectionEnd = s + val.length;
+    return true;
+  };
+
+  let syntheticEvents = 0;
+  for (const type of ['input', 'paste', 'click']) {
+    ta.addEventListener(type, e => { if (!e.isTrusted) syntheticEvents++; });
+  }
+  const origMatches = El.prototype.matches;
+  El.prototype.matches = function (sel) {
+    if (sel === 'form textarea[aria-multiline="true"][aria-autocomplete="list"]') {
+      return this.tag === 'textarea' && this.attrs['aria-multiline'] === 'true' && this.attrs['aria-autocomplete'] === 'list' && !!this.closest('form');
+    }
+    if (sel === 'form') return this.tag === 'form';
+    if (sel === 'a[href^="/compose/post?in_reply_to="]') return this.tag === 'a' && (this.attrs.href || '').startsWith('/compose/post?in_reply_to=');
+    if (sel === 'button[data-slot="xds-button"]') return this.tag === 'button' && this.attrs['data-slot'] === 'xds-button';
+    return origMatches.call(this, sel);
+  };
+  try {
+    const sentMessages = [];
+    const dupChecked = [];
+    const copied = [];
+    const settings = { aiEnabled: true, aiLanguage: 'same', aiTone: 'friendly', aiCustomLanguage: '', aiButton: true };
+    const ctx = vm.createContext({
+      URL,
+      getComputedStyle: el => ({ display: el._flex ? 'flex' : 'block', flexDirection: 'row', gridTemplateColumns: 'none', direction: 'ltr' }),
+      navigator: { platform: 'Linux', clipboard: { writeText: async text => { copied.push(text); } } },
+      document: doc, location: { href: 'https://x.com/home', pathname: '/home' },
+      window: { getSelection: () => ({ rangeCount: 0, removeAllRanges() {}, addRange() {} }) },
+      setTimeout: fn => { fn(); return 0; }, clearTimeout() {},
+      chrome: {
+        runtime: {
+          sendMessage: async msg => {
+            sentMessages.push(msg);
+            if (msg.type === 'xh-ai-generate') return { candidates: ['Draft one.', 'Draft two.', 'Draft three.'] };
+            return {};
+          },
+        },
+      },
+    });
+    loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js', 'src/lib/ai-composer.js']);
+    ctx.XH.setLang('en');
+
+    const SEL = {
+      editor: 'form textarea[aria-multiline="true"][aria-autocomplete="list"]',
+      textarea: 'form textarea[aria-multiline="true"][aria-autocomplete="list"]',
+      dialog: '[role="dialog"]',
+      reply: 'a[href^="/compose/post?in_reply_to="]',
+      send: 'button[data-slot="xds-button"]',
+    };
+    const composer = ctx.XH.createAiComposer({
+      postOf: el => el?.closest?.('article[data-testid="tweet"]') || null,
+      findPosts: () => doc.querySelectorAll('article[data-testid="tweet"]'),
+      selectors: SEL,
+      state: () => ({ settings }),
+      context: a => (a === tweet ? { id: '111', handle: 'alice', name: 'Alice', parent: 'Original post', lang: 'en' } : null),
+      checkDup: text => dupChecked.push(text),
+    });
+    composer.refresh();
+
+    // 1) Row sits below the flex row cmpRow (not inside editWrap beside avatar).
+    const chip = find(doc, 'xh-ai-draft'), row = find(doc, 'xh-ai-row');
+    assert.ok(chip && row);
+    assert.equal(row.parentElement, form);
+    assert.equal(row.previousElementSibling, cmpRow);
+
+    // 2) Reply draft inserts at caret in textarea via execCommand('insertText'), reads value not innerText.
+    ta.innerText = 'WRONG_INNERTEXT';
+    ta.value = 'Hi ';
+    ta.focus();
+    ta.setSelectionRange(3, 3);
+    ta.dispatch('input');
+    doc.dispatch('click', { target: replyLink });
+    // Opening with text opens the panel without generating.
+    chip.dispatch('click');
+    assert.equal(sentMessages.length, 0);
+    const panel = find(doc, 'xh-ai-panel');
+    assert.equal(find(panel, 'xh-ai-rewrites').hidden, false);
+    // Click "Draft a reply" (regenerate button) to generate reply candidates.
+    find(panel, 'xh-ai-regenerate').dispatch('click');
+    await settle();
+    assert.equal(sentMessages.at(-1).input.text, 'Hi ');
+    find(panel, 'xh-ai-results').children[0].dispatch('click');
+    assert.equal(ta.value, 'Hi Draft one.');
+    assert.equal(dupChecked.at(-1), 'Hi Draft one.');
+    assert.deepEqual(execCalls.at(-1), ['insertText', 'Draft one.']);
+
+    // 3) Rewrite replaces the entire textarea value.
+    chip.dispatch('click');
+    find(panel, 'xh-ai-rewrites').children[0].dispatch('click');
+    await settle();
+    assert.equal(sentMessages.at(-1).input.action, 'polish');
+    find(panel, 'xh-ai-results').children[1].dispatch('click');
+    assert.equal(ta.value, 'Draft two.');
+    assert.equal(dupChecked.at(-1), 'Draft two.');
+
+    // 4) When execCommand('insertText') returns false, keeps selection and falls back to copied/Ctrl+V.
+    execOk = false;
+    chip.dispatch('click');
+    find(panel, 'xh-ai-rewrites').children[0].dispatch('click');
+    await settle();
+    find(panel, 'xh-ai-results').children[2].dispatch('click');
+    await settle();
+    assert.equal(ta.value, 'Draft two.', 'textarea unchanged until user pastes');
+    assert.equal(ta.selectionStart, 0);
+    assert.equal(ta.selectionEnd, 'Draft two.'.length);
+    assert.equal(copied.at(-1), 'Draft three.');
+    assert.ok(find(panel, 'xh-ai-note'));
+    // Trusted user paste closes panel and runs checkDup on textarea.value.
+    ta.value = 'Draft three.';
+    ta.dispatch('paste', { isTrusted: true });
+    assert.equal(panel._open, false);
+    assert.equal(dupChecked.at(-1), 'Draft three.');
+    assert.equal(syntheticEvents, 0, 'never dispatches synthetic input, paste or click');
+  } finally {
+    El.prototype.matches = origMatches;
+  }
+});
+
+test('ai-composer Draft.js (contenteditable) keeps original lineBelow and .find send-button choice', () => {
+  // 1) Old lineBelow stops at outerOf(box) when its immediate parent is display:block, even if a grandparent is display:flex.
+  const doc = createDoc();
+  const outerFlex = new El('div', doc); outerFlex._flex = true;
+  const blockCol = new El('div', doc);
+  const labelWrap = new El('div', doc, { 'data-testid': 'tweetTextarea_0_label' });
+  const box = new El('div', doc, { 'data-testid': 'tweetTextarea_0', contenteditable: 'true' });
+  labelWrap.append(box);
+  // Two matching send buttons: Draft.js sendNear must pick the FIRST one (.find), not the last (.at(-1)).
+  const firstSend = new El('button', doc, { 'data-testid': 'tweetButton' });
+  const secondSend = new El('button', doc, { 'data-testid': 'tweetButton' });
+  firstSend.getBoundingClientRect = () => ({ left: 200, right: 260, top: 0, bottom: 30, width: 60 });
+  secondSend.getBoundingClientRect = () => ({ left: 400, right: 460, top: 0, bottom: 30, width: 60 });
+  blockCol.append(labelWrap, firstSend, secondSend);
+  outerFlex.append(blockCol);
+  doc.append(outerFlex);
+
+  const origMatches = El.prototype.matches;
+  El.prototype.matches = function (sel) {
+    if (sel === '[data-testid="tweetButton"]') return this.attrs['data-testid'] === 'tweetButton';
+    if (sel === 'input[type="file"]') return this.tag === 'input' && this.attrs.type === 'file';
+    return origMatches.call(this, sel);
+  };
+  try {
+    const ctx = vm.createContext({
+      URL,
+      getComputedStyle: el => ({ display: el._flex ? 'flex' : 'block', flexDirection: 'row', gridTemplateColumns: 'none', direction: 'ltr' }),
+      document: doc, location: { href: 'https://x.com/home', pathname: '/home' },
+      window: { getSelection: () => ({ rangeCount: 0 }) },
+      chrome: { runtime: { sendMessage: async () => ({}) } },
+    });
+    loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js', 'src/lib/ai-composer.js']);
+    ctx.XH.setLang('en');
+
+    const composer = ctx.XH.createAiComposer({
+      ...fakePosts(doc),
+      selectors: {
+        editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]',
+        textarea: '[data-testid^="tweetTextarea_"]',
+        dialog: '[role="dialog"]',
+        send: '[data-testid="tweetButton"]',
+      },
+      state: () => ({ settings: { aiEnabled: true, aiLanguage: 'same', aiTone: 'friendly', aiButton: true } }),
+      context: () => null,
+      checkDup() {},
+    });
+    composer.refresh();
+
+    const row = find(doc, 'xh-ai-row');
+    assert.ok(row);
+    // Must stay inside blockCol right after labelWrap (never climb past display:block to outerFlex).
+    assert.equal(row.parentElement, blockCol);
+    assert.equal(row.previousElementSibling, labelWrap);
+
+    // Verify sendNear aligned paddingInlineEnd against firstSend (left=200 -> 500-200+8 = 308px), not secondSend (left=400 -> 108px).
+    row.getBoundingClientRect = () => ({ left: 0, right: 500, top: 0, bottom: 30, width: 500 });
+    find(doc, 'xh-ai-draft').getBoundingClientRect = () => ({ left: 0, right: 80, top: 0, bottom: 30, width: 80 });
+    composer.refresh();
+    assert.equal(row.style.paddingInlineEnd, '308px');
+
+    // 2) Old toolbarSlot also uses .find (picks the row containing file and the first send button).
+    const doc2 = createDoc();
+    const dlg = new El('div', doc2, { role: 'dialog' });
+    const box2 = new El('div', doc2, { 'data-testid': 'tweetTextarea_0', contenteditable: 'true' });
+    const innerRow = new El('div', doc2);
+    const icons = new El('nav', doc2);
+    const file = new El('input', doc2, { type: 'file' });
+    const sendA = new El('button', doc2, { 'data-testid': 'tweetButton' });
+    const sendB = new El('button', doc2, { 'data-testid': 'tweetButton' });
+    icons.append(file);
+    innerRow.append(icons, sendA);
+    const outerTools = new El('div', doc2);
+    outerTools.append(innerRow, sendB);
+    dlg.append(box2, outerTools);
+    doc2.append(dlg);
+
+    const ctx2 = vm.createContext({
+      URL, ...layoutStub, document: doc2, location: { href: 'https://x.com/home', pathname: '/home' },
+      window: { getSelection: () => ({ rangeCount: 0 }) },
+      chrome: { runtime: { sendMessage: async () => ({}) } },
+    });
+    loadScripts(ctx2, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js', 'src/lib/ai-composer.js']);
+    ctx2.XH.setLang('en');
+    const c2 = ctx2.XH.createAiComposer({
+      ...fakePosts(doc2),
+      selectors: {
+        editor: '[data-testid^="tweetTextarea_"][contenteditable="true"]',
+        textarea: '[data-testid^="tweetTextarea_"]',
+        dialog: '[role="dialog"]',
+        send: '[data-testid="tweetButton"]',
+      },
+      state: () => ({ settings: { aiEnabled: true, aiLanguage: 'same', aiTone: 'friendly', aiButton: true } }),
+      context: () => null,
+      checkDup() {},
+    });
+    c2.refresh();
+    const chip2 = find(doc2, 'xh-ai-draft');
+    assert.equal(chip2.parentElement, innerRow, 'toolbarSlot picked innerRow via first send button (.find)');
+    assert.equal(chip2.previousElementSibling, icons);
+  } finally {
+    El.prototype.matches = origMatches;
+  }
 });

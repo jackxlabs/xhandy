@@ -76,6 +76,9 @@ Commit: group 1.1, src/ as of e3a19f3 (0.9.0 before this change). `npm run e2e` 
 - modern: preload script streamed in two chunks after DOMContentLoaded is still read
 - modern: broken and non-JSON requestId scripts are ignored without page errors while valid preload data is still read
 - modern: reloading notifications twice does not raise inbound counts
-- modern: detail page shows one floating badge and preserves native height on view updates
-- modern: shallow detail routes clear their floating badge when the timeline returns via SPA navigation
+- modern: detail page shows one badge on the focal post and none on its quote
 - modern: profiles show Notes and Top posts, and the assistant only focuses Follow
+
+## Known limits after group 2 (CEO decisions, 2026-11-26)
+- On the new page a send is recorded only when X's CreateTweet confirmation is seen (no 3 s fallback). A composer whose send button sits before the textarea in the DOM (for example a header Post button on the compose page) is not recognised as a send, so that post is not counted. No real sample of such a page yet; revisit when one arrives.
+- Not ported from the fork: views and reply counts scraped from aria-labels, and the floating detail badge. Badges keep main's design.
