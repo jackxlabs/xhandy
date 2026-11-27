@@ -1334,7 +1334,7 @@
       ["replies", replies, t("hud_replies"), goal && d.replies >= goal ? "ok" : ""],
       ["posts", d.posts, t("hud_posts")],
       ["follows", follows, t("hud_follows"), followWarnState],
-      ["time", fmtDuration(d.seconds), t("hud_time")],
+      ["time", S.settings.countTime === false ? "–" : fmtDuration(d.seconds), t("hud_time")],
     ];
     const key = JSON.stringify([items, goal]);
     if (hudEl.dataset.key !== key) {
@@ -1380,9 +1380,23 @@
 
   window.addEventListener("resize", applyHudPosition, { passive: true });
 
+  let lastInput = Date.now();
+  const markInput = () => { lastInput = Date.now(); };
+  for (const type of ["scroll", "wheel", "keydown", "pointerdown", "pointermove", "touchstart"]) {
+    window.addEventListener(type, markInput, { passive: true, capture: true });
+  }
+
   const TICK = 15;
   setInterval(() => {
-    if (document.visibilityState === "visible" && document.hasFocus()) {
+    if (
+      store.countsTime({
+        enabled: !!(S && S.settings && S.settings.countTime !== false),
+        visible: document.visibilityState === "visible",
+        focused: document.hasFocus(),
+        lastInput,
+        now: Date.now(),
+      })
+    ) {
       store.update(["days"], (s) => (store.today(s).seconds += TICK));
     }
   }, TICK * 1000);

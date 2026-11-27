@@ -2113,6 +2113,7 @@ try {
 
       // 3. Verify switches placed per feature-settings delta
       assert.ok(await p.$("#sec-general #hud"), "#hud in general");
+      assert.ok(await p.$("#sec-general #countTime"), "#countTime in general");
       assert.ok(await p.$("#sec-general #topPosts"), "#topPosts in general");
       for (const id of ["showAge", "showHeat", "showSeen", "showInbound", "showTint", "showReplies", "showReplied", "showRel"]) {
         assert.ok(await p.$(`#sec-badges #${id}`), `switch #${id} in badges`);
@@ -2216,6 +2217,59 @@ try {
       });
     } finally {
       await p.close();
+    }
+  });
+
+  await step("countTime switch persists across reload and shows a dash in the popup and HUD", async () => {
+    const prevDays = (await storedPart("days")) || {};
+    const d = new Date();
+    const todayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    await setStoredPart("days", {
+      [todayKey]: { likes: 1, replies: 2, posts: 0, follows: 0, seconds: 3660 },
+    });
+
+    const p = await ctx.newPage();
+    let pop;
+    try {
+      await p.goto(`chrome-extension://${extId}/src/options/options.html`);
+      await p.waitForSelector("#sec-general #countTime");
+      await p.waitForFunction(() => document.getElementById("countTime")?.getAttribute("aria-checked") === "true", null, { timeout: 3000 });
+      assert.strictEqual(await p.isChecked("#countTime"), true);
+
+      // Turn countTime off and wait for autosave
+      await p.uncheck("#countTime");
+      await p.waitForFunction(() => document.getElementById("status")?.textContent.includes("Saved"), null, { timeout: 3000 });
+      assert.strictEqual((await storedPart("settings")).countTime, false);
+
+      // Reload options page and verify it is still off
+      await p.reload();
+      await p.waitForSelector("#sec-general #countTime");
+      await p.waitForFunction(() => document.getElementById("countTime")?.getAttribute("aria-checked") !== null, null, { timeout: 3000 });
+      assert.strictEqual(await p.isChecked("#countTime"), false);
+
+      // HUD time cell shows an en dash while keeping its label
+      await page.waitForFunction(() => document.querySelector(".xh-hud [data-k=time] b")?.textContent === "–", null, { timeout: 3000 });
+      assert.strictEqual(await page.textContent(".xh-hud [data-k=time] .xh-hud-label"), "on X");
+
+      // Popup #today-time shows an en dash instead of 1:01
+      pop = await ctx.newPage();
+      await pop.goto(`chrome-extension://${extId}/src/popup/popup.html`);
+      await pop.waitForFunction(() => Boolean(document.getElementById("today-date")?.textContent), null, { timeout: 3000 });
+      assert.strictEqual(await pop.textContent("#today-time"), "–");
+
+      // Turn countTime back on so later tests are unaffected
+      await p.check("#countTime");
+      await p.waitForFunction(() => document.getElementById("status")?.textContent.includes("Saved"), null, { timeout: 3000 });
+      assert.strictEqual((await storedPart("settings")).countTime, true);
+      await page.waitForFunction(() => document.querySelector(".xh-hud [data-k=time] b")?.textContent === "1:01", null, { timeout: 3000 });
+      await pop.reload();
+      await pop.waitForFunction(() => Boolean(document.getElementById("today-date")?.textContent), null, { timeout: 3000 });
+      assert.strictEqual(await pop.textContent("#today-time"), "1:01");
+    } finally {
+      await pop?.close();
+      await p.close();
+      await updateSettings({ countTime: true });
+      await setStoredPart("days", prevDays);
     }
   });
 

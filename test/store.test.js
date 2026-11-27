@@ -2247,3 +2247,46 @@ test("cleanRelations validates viewer me field and omits it when absent or inval
     assert.strictEqual("me" in res, false, `expected invalid me to be dropped: ${JSON.stringify(bad)}`);
   }
 });
+
+test("countsTime requires enabled, visible, focused, and input within ACTIVE_MS", () => {
+  const store = loadStore(fakeChrome());
+  assert.strictEqual(store.ACTIVE_MS, 60_000);
+
+  const t0 = 1_000_000;
+  // Input 59 s ago counts
+  assert.strictEqual(store.countsTime({ enabled: true, visible: true, focused: true, lastInput: t0, now: t0 + 59_000 }), true);
+  // Exactly 60 s ago no longer counts (ticks every 15 s, so at most 60 s are counted after the last input)
+  assert.strictEqual(store.countsTime({ enabled: true, visible: true, focused: true, lastInput: t0, now: t0 + 60_000 }), false);
+  // Input 61 s ago does not count
+  assert.strictEqual(store.countsTime({ enabled: true, visible: true, focused: true, lastInput: t0, now: t0 + 61_000 }), false);
+  // A new input after being idle counts again
+  const t1 = t0 + 120_000;
+  assert.strictEqual(store.countsTime({ enabled: true, visible: true, focused: true, lastInput: t0, now: t1 }), false);
+  assert.strictEqual(store.countsTime({ enabled: true, visible: true, focused: true, lastInput: t1, now: t1 + 15_000 }), true);
+  // enabled: false never counts
+  assert.strictEqual(store.countsTime({ enabled: false, visible: true, focused: true, lastInput: t0, now: t0 }), false);
+  // Not visible or not focused never counts
+  assert.strictEqual(store.countsTime({ enabled: true, visible: false, focused: true, lastInput: t0, now: t0 }), false);
+  assert.strictEqual(store.countsTime({ enabled: true, visible: true, focused: false, lastInput: t0, now: t0 }), false);
+});
+
+test("countTime defaults to true for fresh, old stored, and imported settings, and keeps boolean type", async () => {
+  const chrome = fakeChrome({ "xh:v": 6, "xh:settings": { hud: false } });
+  const store = loadStore(chrome);
+  assert.strictEqual(store.DEFAULTS.settings.countTime, true);
+
+  // Old saved state without countTime reads back as true
+  const loaded = await store.get();
+  assert.strictEqual(loaded.settings.countTime, true);
+  assert.strictEqual(loaded.settings.hud, false);
+
+  // Can be turned off and persisted
+  await store.update(["settings"], (s) => {
+    s.settings.countTime = false;
+  });
+  assert.strictEqual((await store.get()).settings.countTime, false);
+
+  // Wrong type falls back to default true via cleanSettings/replaceAll
+  await store.replaceAll({ settings: { countTime: "no" } });
+  assert.strictEqual((await store.get()).settings.countTime, true);
+});

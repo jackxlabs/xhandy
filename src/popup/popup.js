@@ -90,10 +90,14 @@
 
   const timeEl = document.getElementById("today-time");
   if (timeEl) {
-    const sec = todayData.seconds || 0;
-    const h = Math.floor(sec / 3600);
-    const m = Math.floor((sec % 3600) / 60);
-    timeEl.textContent = `${h}:${String(m).padStart(2, "0")}`;
+    if (s.settings && s.settings.countTime === false) {
+      timeEl.textContent = "–";
+    } else {
+      const sec = todayData.seconds || 0;
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      timeEl.textContent = `${h}:${String(m).padStart(2, "0")}`;
+    }
   }
 
   // 2. Seven-day replies chart

@@ -25,6 +25,7 @@
       dupWindow: 50, // compare against the last N sent texts
       repeatShort: 3, // warn when the same short text was sent this many times
       hud: true,
+      countTime: true, // count active time on X
       hudRight: 16,
       hudBottom: 16,
       dailyReplyGoal: 0, // 0 = no goal
@@ -102,6 +103,21 @@
   const MAX_TAG_LEN = 20;
   const NOTE_STATUS = ["reach", "touch", "regular", "work"];
   const PACE_WINDOW_MS = 24 * 60 * 60 * 1000;
+  const ACTIVE_MS = 60_000;
+
+  // Whether the 15-second tick counts: switch on, tab visible and focused, and input within ACTIVE_MS.
+  function countsTime({ enabled, visible, focused, lastInput, now } = {}) {
+    return Boolean(
+      enabled &&
+        visible &&
+        focused &&
+        typeof lastInput === "number" &&
+        typeof now === "number" &&
+        Number.isFinite(lastInput) &&
+        Number.isFinite(now) &&
+        now - lastInput < ACTIVE_MS
+    );
+  }
 
   const keyOf = (part) => PREFIX + part;
   const partOf = (key) => (key.startsWith(PREFIX) && PARTS.includes(key.slice(PREFIX.length)) ? key.slice(PREFIX.length) : null);
@@ -869,5 +885,5 @@
     return Math.min(8, Math.max(0, Math.round(depth * fade * 8)));
   }
 
-  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, TEXT_LIMITS, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, dayKey, get, update, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine };
+  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, TEXT_LIMITS, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, ACTIVE_MS, countsTime, dayKey, get, update, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine };
 })();

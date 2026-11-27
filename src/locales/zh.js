@@ -236,6 +236,8 @@
     opt_dupWarn: "防重复回复提醒",
     opt_followWarn: "关注与取关限流提醒",
     opt_hud: "在 X 页面显示统计条",
+    opt_countTime: "统计在 X 上的时间",
+    opt_countTime_desc: "只算你在滚动、打字或点击的时间，标签页开着不动不算",
     opt_keyAccounts: "重点账号（帖子星标、高亮、沉寂名单）",
     opt_topPosts: "高赞帖（主页按钮、Alt+B）",
     opt_review: "效果复盘（侧栏面板，Alt+R）",

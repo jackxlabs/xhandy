@@ -236,6 +236,8 @@
     opt_dupWarn: "Duplicate-reply warning",
     opt_followWarn: "Follow and unfollow reminders",
     opt_hud: "Show the stats bar on X (Alt+H)",
+    opt_countTime: "Count time on X",
+    opt_countTime_desc: "Only while you scroll, type or click; a tab left open doesn't count",
     opt_keyAccounts: "Key accounts (star on posts, highlight, quiet list)",
     opt_topPosts: "Top posts (profile button, Alt+B)",
     opt_review: "Review (panel, Alt+R)",
