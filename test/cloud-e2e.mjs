@@ -54,12 +54,14 @@ export async function cloudE2e(ctx, extId, step, fixture, layout) {
         await chrome.storage.local.set({ 'xh:settings': { ...settings, lang: 'en', aiEnabled: false, aiConfigured: false } });
       });
       await page.goto('https://x.com/home');
-      await step('unconfigured AI offers cloud login and own-key setup without networking', async () => {
+      await step('AI never set up: no AI button and no panel on X, and nothing goes out', async () => {
         await page.waitForSelector('.xh-badge');
         await openReply(page, layout, 'fresh');
-        await page.click('.xh-ai-draft');
-        assert.match(await page.locator('.xh-ai-panel').innerText(), /Use free cloud AI/);
-        assert.match(await page.locator('.xh-ai-panel').innerText(), /Use my own key/);
+        await page.waitForTimeout(500);
+        assert.equal(await page.locator('.xh-ai-draft').count(), 0);
+        await page.keyboard.press('Alt+KeyG');
+        await page.waitForTimeout(300);
+        assert.equal(await page.locator('.xh-ai-panel:popover-open').count(), 0);
         assert.equal(fixture.requests.length, 0);
         await page.keyboard.press('Escape');
       });

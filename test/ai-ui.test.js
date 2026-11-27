@@ -500,7 +500,7 @@ test('ai-composer clips oversized original posts to <=10000 chars with ellipsis 
   assert.doesNotThrow(() => ctx.XH.ai.input(sent[0].input));
 });
 
-test('unconfigured composer offers both setup choices without generating, quota and login failures have actionable controls', async () => {
+test('AI off: no button and Alt+G does nothing, even before AI was ever set up; quota and login failures have actionable controls', async () => {
   const doc = createDoc(), dialog = new El('div', doc, { role: 'dialog' });
   const box = new El('div', doc, { 'data-testid': 'tweetTextarea_0', contenteditable: 'true' });
   const tweet = new El('article', doc, { 'data-testid': 'tweet' });
@@ -518,16 +518,20 @@ test('unconfigured composer offers both setup choices without generating, quota 
     state: () => ({ settings }), context: () => ({ parent: 'topic' }), checkDup() {} });
   doc.dispatch('click', { target: replyBtn });
   composer.refresh();
+  assert.equal(find(doc, 'xh-ai-draft'), null, 'no AI button while AI is off, also before it was ever set up');
+  let prevented = false;
+  doc.activeElement = box;
+  doc.dispatch('keydown', { altKey: true, code: 'KeyG', target: box, preventDefault() { prevented = true; } });
+  assert.equal(prevented, false, 'Alt+G is left to the page while AI is off');
+  assert.equal(find(doc, 'xh-ai-panel'), null);
+  assert.equal(messages.length, 0);
+  settings.aiEnabled = true; settings.aiConfigured = true;
+  doc.dispatch('click', { target: replyBtn });
+  composer.refresh();
   const chip = find(doc, 'xh-ai-draft');
+  assert.ok(chip, 'the button appears once AI is on');
   chip.dispatch('click');
   const panel = find(doc, 'xh-ai-panel'), status = panel.children[2], results = panel.children[3], remaining = find(panel, 'xh-ai-remaining');
-  assert.equal(messages.length, 0);
-  assert.equal(results.children.length, 2);
-  assert.equal(find(panel, 'xh-ai-selects').hidden, true, 'no tone or language before AI is set up');
-  assert.equal(find(panel, 'xh-ai-close').hidden, false);
-  results.children[0].dispatch('click'); assert.equal(messages.at(-1).type, 'xh-account-options');
-  results.children[1].dispatch('click'); assert.equal(messages.at(-1).type, 'xh-ai-options');
-  settings.aiEnabled = true; settings.aiConfigured = true; composer.refresh();
   chip.dispatch('click'); await new Promise(r => setImmediate(r));
   assert.match(status.textContent, /2099/);
   assert.equal(results.children[0].href, 'https://xhandy.app/en/pricing');
@@ -1341,24 +1345,18 @@ test('shipped build (CLOUD_ENABLED = false): options hides Account and cloud pro
   });
   cDoc.dispatch('click', { target: replyBtn });
   composer.refresh();
-  const chip = find(cDoc, 'xh-ai-draft');
-  chip.dispatch('click');
-  const panel = find(cDoc, 'xh-ai-panel'), status = panel.children[2], results = panel.children[3];
+  assert.equal(find(cDoc, 'xh-ai-draft'), null, 'AI off (never set up): no button on X');
   assert.equal(cMessages.length, 0);
-  assert.equal(status.textContent, cCtx.XH.t('ai_setup_key'));
-  assert.equal(results.children.length, 1, 'not-set-up state shows only the own-key button');
-  assert.equal(results.children[0].textContent, cCtx.XH.t('ai_own_key'));
-  results.children[0].dispatch('click');
-  assert.deepEqual(cMessages.map(m => m.type), ['xh-ai-options']);
-
-  cCtx.XH.setLang('zh'); composer.refresh();
-  chip.dispatch('click');
-  assert.equal(status.textContent, cCtx.XH.locales.zh.ai_setup_key);
-  assert.equal(results.children.length, 1);
 
   // Error states never show ai_cloud_login or a pricing link to xhandy.app.
   cSettings.aiEnabled = true; cSettings.aiConfigured = true;
-  cCtx.XH.setLang('en'); composer.refresh();
+  cCtx.XH.setLang('en');
+  cDoc.dispatch('click', { target: replyBtn });
+  composer.refresh();
+  const chip = find(cDoc, 'xh-ai-draft');
+  assert.ok(chip, 'the button appears once AI is on');
+  chip.dispatch('click');
+  const panel = find(cDoc, 'xh-ai-panel'), results = panel.children[3];
   for (const code of ['config', 'key']) {
     response = { error: code };
     chip.dispatch('click'); await settle();

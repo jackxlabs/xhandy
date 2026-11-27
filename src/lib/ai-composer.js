@@ -62,7 +62,8 @@
     }
     function link(label, url) { const a = document.createElement('a'); a.textContent = label; a.href = url; a.target = '_blank'; a.rel = 'noopener'; return a; }
     function div(cls) { const d = document.createElement('div'); d.className = cls; return d; }
-    function showControls(s) { return s && (s.aiEnabled || !s.aiConfigured); }
+    // Nothing of AI shows on X until the user turns AI on in settings (Jack 2026-11-27: off by default means invisible).
+    function showControls(s) { return !!s && s.aiEnabled === true; }
     function showButton(s) { return showControls(s) && s.aiButton !== false; }
     function hasPendingReplyIntent() {
       return replyActionAt > 0 && replyActionAt >= otherClickAt && Date.now() - replyActionAt < 5000;
