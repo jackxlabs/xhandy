@@ -14,7 +14,7 @@ Everything below is kept in your browser's extension storage (`chrome.storage.lo
 It is not synced to other devices. Account requests and optional AI inputs leave the browser only as described below.
 
 - **Settings** you choose on the Options page (feature switches, limits, thresholds, accounts to highlight, and the stats bar position), including whether you have configured AI, so disabled AI controls stay hidden after an upgrade.
-- **Daily counts**: likes, replies, posts, follows, unfollows, time spent on X, and a daily snapshot of your follower count (when X provides it), per day.
+- **Daily counts**: likes, replies, posts, follows, unfollows, time spent on X (counted in 15-second steps only while an X tab is in front and you scrolled, typed or clicked in the last minute; only the daily total is kept, and Options can turn it off), and a daily snapshot of your follower count (when X provides it), per day.
 - **Recent follow and unfollow times**: timestamps of up to 100 recent follows and 100 recent unfollows,
   dropped after 24 hours, used only to remind you when you follow or unfollow too fast within a short window.
 - **Interaction counts per account**: how many times you liked or replied to an account, and when you last did;

@@ -63,7 +63,7 @@ AI is off by default. Local data stays in your browser except the text you choos
 - **Duplicate-reply warning**: while you type, warns if the reply is very similar to one you sent recently,
   or if you are about to send the same short reply ("great!", "加油") for the third time.
   Repetitive replies are what spam filters look for.
-- **Daily stats**: a rounded pill in the bottom-right corner with today's likes, replies, posts, follows and time on X, plus an optional daily reply goal. It sits where it won't cover the reply box, and you can drag it anywhere in the window (clamped inside on resize; position saved locally and can be reset in Options). `Alt+H` hides it, and it fades while you scroll.
+- **Daily stats**: a rounded pill in the bottom-right corner with today's likes, replies, posts, follows and time on X, plus an optional daily reply goal. It sits where it won't cover the reply box, and you can drag it anywhere in the window (clamped inside on resize; position saved locally and can be reset in Options). `Alt+H` hides it, and it fades while you scroll. Time on X counts only while you scroll, type or click (a tab left open doesn't count); Options → General → "Count time on X" turns it off. Once you've replied at least once and spent 5 minutes, the popup adds one line such as "1 reply every 6 min on X today".
 - **Toolbar popup**: today's five numbers, a 7-day replies bar chart with weekly total and daily average, quick-access rows for Review (`Alt+R`), Key accounts (with quiet count and `Alt+K`) and Not following back (with count and `Alt+U`), an Options button, and at the bottom a link to the author's X account for questions and ideas. If X changes its page so that Xhandy can no longer find the posts on it, the popup says so and offers a report to copy and send yourself: only the page's structure (element names and X's layout marks), no text, names or links, and nothing is sent by Xhandy.
 - **Looks at home on X**: post badges use X's own colours and follow its Default, Dim and Lights out themes.
   Xhandy's own surfaces (stats bar, panels, toasts, popup, settings) share one neutral look matching X, stroke SVG icons, and proportional numbers with tabular figures. Toasts ignore the mouse
@@ -125,9 +125,9 @@ If you use GitHub, [issues](https://github.com/jackxlabs/xhandy/issues) work too
 ## Credits
 
 Support for X's newer page format (posts without time marks, the new reply box, data in the first page) builds on a fix
-by [@ffcclabs](https://github.com/ffcclabs), who also sent the first real samples of those pages. Thank you.
+by [@ffcclabs](https://github.com/ffcclabs), who also sent the first real samples of those pages. Counting only active time on X came from his time tracker. Thank you.
 
-（中文：X 新版页面的适配，基于 [@ffcclabs](https://github.com/ffcclabs) 的修复和他提供的第一批真实页面样本，谢谢他。）
+（中文：X 新版页面的适配，基于 [@ffcclabs](https://github.com/ffcclabs) 的修复和他提供的第一批真实页面样本；在线时长只算有操作的时间，来自他做的计时功能。谢谢他。）
 
 ## Roadmap
 
@@ -196,7 +196,7 @@ Xhandy 是独立项目，与 X Corp. 没有任何关联，也未获其认可或�
 - **草稿的口吻**（设置 → AI）：告诉 AI 你是谁（「关于我」，最多 600 字）、要避免什么（「避免」，每行一条；默认列表包括空洞的夸奖和附和开头、AI 腔的词、长破折号、话题标签、一条里超过一个表情、每条都以问句结尾，可以改也可以清空，点「恢复默认」找回），以及其他要求（最多 500 字）。边打边保存，每次生成和改写都会带上，发给你自选的服务商或 Xhandy 云端。Xhandy 的固定规则始终优先：三条草稿、长度上限、不编造事实和经历、不替你声称做过什么、不自称 AI、按要求的语言写。AI 开启后（自己的密钥或 Xhandy 云端都可以），打开自己的主页，简介下方有「生成关于我」按钮：它读取你的简介和本页已显示的你的帖子，请 AI 写一段介绍，显示出来让你修改，点「保存」才会存下。用云端时算一次云端 AI。模型返回的草稿读不出来时，会自动再请求一次，仍不行才报错。
 - **防重复回复**：写回复时如果和你最近发过的某条很像，或者同一句短回复（比如「加油」）要发第三次了，右下角会提醒。重复的回复最容易被当成垃圾内容。
 - **效果复盘**（`Alt+R`，或工具栏弹窗入口）：复盘你的回复效果与粉丝增长。显示近 7 天回复数与中位数浏览量、近 7 天和 30 天粉丝增量、近 30 天每日回复柱状图与粉丝折线图（未打开的日子保留折线缺口，不虚报为 0）、按回复时机/对方粉丝量/原帖热度三个维度的效果对比（有明显优势的标为「最佳」），以及近 30 天最受关注的前 10 条回复，附「回复」页面链接以刷新数据。数据仅保存在本浏览器，可在设置中关闭。
-- **今日统计**：页面右下角的圆角统计条显示今天的点赞、回复、发帖、关注数和在线时长，不遮挡回复框，滚动时会变淡。按住可以随意拖拽到屏幕任何位置（调整窗口大小时始终留在窗口内，设置页可一键重置回默认位置）。
+- **今日统计**：页面右下角的圆角统计条显示今天的点赞、回复、发帖、关注数和在线时长，不遮挡回复框，滚动时会变淡。在线时长只算你在滚动、打字或点击的时间（标签页开着不动不算），设置页「通用」里的「统计在 X 上的时间」可以关掉。当天回复过、在线满 5 分钟后，弹窗会多一行，比如「今天每 6 分钟回复 1 条」。按住可以随意拖拽到屏幕任何位置（调整窗口大小时始终留在窗口内，设置页可一键重置回默认位置）。
 - **工具栏弹窗**：点击工具栏上的 Xhandy 图标可以看今日 5 项数据、近 7 天回复柱状图（含总计与日均），以及「效果复盘」（带 Alt+R 提示）、「重点账号」（带沉寂数和 Alt+K 提示）与「没回关我」（带未回关数和 Alt+U 提示）的快捷入口；最下面有作者的 X 账号链接，有问题或建议可以找我。如果 X 改了页面、Xhandy 找不到上面的帖子，弹窗会说明，并提供一份报告让你复制后自己发给我：报告里只有页面结构（元素名和 X 的页面标记），没有文字、名字和链接，Xhandy 不会自己发送任何东西。
 
 ### 快捷键
