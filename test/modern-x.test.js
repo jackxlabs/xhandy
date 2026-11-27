@@ -38,6 +38,7 @@ test("toModernGraphQL converts all fixture JSONs and drops every legacy object",
 
   // Spot-check key modern fields on home-timeline and notifications.
   const home = toModernGraphQL(JSON.parse(readFileSync(join(__dirname, "fixtures/home-timeline.json"), "utf8")), { idMap, timeMap });
+  assert.equal(home.data.viewer.user_results.result.profile_bio.description, "Building small solar monitoring tools. Notes on batteries and inverters.");
   const t111 = home.data.home.home_timeline_urt.instructions[1].entries[0].content.itemContent.tweet_results.result;
   assert.equal(t111.rest_id, idMap["111"]);
   assert.equal(t111.details.full_text, "post 111");
@@ -67,7 +68,7 @@ test("toModernGraphQL converts mentions, counts, and legacy User fields", async 
         result: {
           __typename: "User",
           rest_id: "1",
-          legacy: { screen_name: "alice", name: "Alice", following: true, followed_by: false, followers_count: 120 },
+          legacy: { screen_name: "alice", name: "Alice", description: "Solar notes", following: true, followed_by: false, followers_count: 120 },
         },
       },
     },
@@ -89,6 +90,7 @@ test("toModernGraphQL converts mentions, counts, and legacy User fields", async 
   assert.equal(modern.core.user_results.result.core.screen_name, "alice");
   assert.equal(modern.core.user_results.result.relationship_perspectives.following, true);
   assert.equal(modern.core.user_results.result.relationship_counts.followers, 120);
+  assert.equal(modern.core.user_results.result.profile_bio.description, "Solar notes");
   assert.deepEqual(modern.counts, { reply_count: 2, favorite_count: 5, retweet_count: 1, quote_count: 0 });
   assert.deepEqual(modern.mention_entities, [{ id_str: "3", screen_name: "carol", indices: [11, 17] }]);
   assert.equal(modern.reply_to_results.rest_id, "111");

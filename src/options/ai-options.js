@@ -22,10 +22,12 @@
     $('aiCustomLanguage').disabled = $('aiLanguage').value !== 'custom';
   }
   async function load() {
+    syncSeq++;
     translate();
-    const s = (await XH.store.get()).settings;
+    const all = await XH.store.get();
+    const s = all.settings;
     for (const key of fields) $(key)[$(key).type === 'checkbox' ? 'checked' : 'value'] = s[key];
-    loadPrefs(s);
+    loadPrefs(s, all.relMeta?.me?.bio ?? null);
     currentBase = s.aiBase;
     const saved = (await chrome.storage.local.get('xh:aiKey'))['xh:aiKey'];
     $('aiKey').value = saved?.base === currentBase ? saved.key : '';
@@ -79,38 +81,90 @@
   });
   // How drafts sound: saved as you type, unlike the provider settings above, which wait for Apply.
   const PREFS = ['aiAbout', 'aiAvoid', 'aiExtra'];
-  let avoidCustom = false, prefsStatusTimer = null;
+  let aboutCustom = false, knownBio = null, avoidCustom = false, prefsStatusTimer = null, syncSeq = 0;
   const prefsTimers = {}; // one per box, so typing in the next box never drops the last one's save
   function counts() { for (const id of PREFS) $(id + 'Count').textContent = `${$(id).value.length}/${$(id).maxLength}`; }
+  function renderAboutMeta() {
+    const statusEl = $('aiAboutStatus'), restoreEl = $('aiAboutRestore');
+    const hasBio = typeof knownBio === 'string' && knownBio.length > 0;
+    if (aboutCustom) {
+      if (statusEl) { statusEl.textContent = ''; statusEl.hidden = true; }
+      if (restoreEl) restoreEl.hidden = !hasBio;
+    } else {
+      const key = knownBio === null ? 'ai_about_bio_unknown' : hasBio ? 'ai_about_from_bio' : 'ai_about_bio_empty';
+      if (statusEl) { statusEl.textContent = XH.t(key); statusEl.hidden = false; }
+      if (restoreEl) restoreEl.hidden = true;
+    }
+  }
+  function showAbout(s, bio) {
+    aboutCustom = s.aiAboutCustom === true;
+    if (bio !== undefined) knownBio = typeof bio === 'string' ? bio : null;
+    $('aiAbout').value = s.aiAbout ?? '';
+    renderAboutMeta();
+  }
   function showAvoid(s) {
     avoidCustom = s.aiAvoidCustom === true;
     $('aiAvoid').value = avoidCustom ? s.aiAvoid ?? '' : XH.t('ai_avoid_default');
   }
-  function loadPrefs(s) {
-    for (const id of PREFS) clearTimeout(prefsTimers[id]);
-    $('aiAbout').value = s.aiAbout ?? ''; $('aiExtra').value = s.aiExtra ?? ''; showAvoid(s); counts();
+  function loadPrefs(s, bio) {
+    for (const id of PREFS) { clearTimeout(prefsTimers[id]); prefsTimers[id] = null; }
+    $('aiExtra').value = s.aiExtra ?? ''; showAbout(s, bio); showAvoid(s); counts();
   }
   async function savePrefs(patch) {
     await XH.store.update(['settings'], s => Object.assign(s.settings, patch));
     $('aiPrefsStatus').textContent = XH.t('opt_saved');
     clearTimeout(prefsStatusTimer); prefsStatusTimer = setTimeout(() => { $('aiPrefsStatus').textContent = ''; }, 1500);
   }
-  // The first edit of the Avoid box makes the list the user's own; until then the built-in list is used.
-  const prefsPatch = id => (id === 'aiAvoid' ? { aiAvoid: $('aiAvoid').value, aiAvoidCustom: avoidCustom = true } : { [id]: $(id).value });
+  // The first edit of About me or Avoid makes it the user's own; until then they follow the X bio / built-in list.
+  const prefsPatch = id => (
+    id === 'aiAvoid' ? { aiAvoid: $('aiAvoid').value, aiAvoidCustom: avoidCustom = true } :
+    id === 'aiAbout' ? { aiAbout: $('aiAbout').value, aiAboutCustom: aboutCustom = true } :
+    { [id]: $(id).value }
+  );
   for (const id of PREFS) {
     $(id).addEventListener('input', () => {
-      counts(); if (id === 'aiAvoid') avoidCustom = true;
-      clearTimeout(prefsTimers[id]); prefsTimers[id] = setTimeout(() => savePrefs(prefsPatch(id)), 500);
+      counts();
+      if (id === 'aiAvoid') avoidCustom = true;
+      if (id === 'aiAbout') { aboutCustom = true; renderAboutMeta(); }
+      clearTimeout(prefsTimers[id]);
+      prefsTimers[id] = setTimeout(() => { prefsTimers[id] = null; savePrefs(prefsPatch(id)); }, 500);
     });
-    $(id).addEventListener('change', () => { clearTimeout(prefsTimers[id]); savePrefs(prefsPatch(id)); });
+    $(id).addEventListener('change', () => {
+      clearTimeout(prefsTimers[id]); prefsTimers[id] = null;
+      if (id === 'aiAbout') { aboutCustom = true; renderAboutMeta(); }
+      savePrefs(prefsPatch(id));
+    });
   }
+  $('aiAboutRestore')?.addEventListener('click', async () => {
+    if (typeof knownBio !== 'string' || !knownBio) return;
+    clearTimeout(prefsTimers.aiAbout); prefsTimers.aiAbout = null;
+    const bio = knownBio;
+    await savePrefs({ aiAboutCustom: false, aiAbout: bio });
+    syncSeq++;
+    showAbout({ aiAboutCustom: false, aiAbout: bio }); counts();
+  });
   $('aiAvoidRestore').addEventListener('click', async () => {
-    clearTimeout(prefsTimers.aiAvoid);
+    clearTimeout(prefsTimers.aiAvoid); prefsTimers.aiAvoid = null;
     await savePrefs({ aiAvoidCustom: false, aiAvoid: '' });
     showAvoid({ aiAvoidCustom: false }); counts();
   });
+  // Refresh About me and its status when x.com records a bio while settings is open, without overwriting active typing.
+  chrome.storage?.onChanged?.addListener(async (changes, area) => {
+    if (area !== 'local' || (!changes['xh:settings'] && !changes['xh:relMeta'])) return;
+    const seq = ++syncSeq;
+    const all = await XH.store.get();
+    if (seq !== syncSeq) return;
+    if (document.activeElement === $('aiAbout')) {
+      knownBio = typeof all.relMeta?.me?.bio === 'string' ? all.relMeta.me.bio : null;
+      if (!prefsTimers.aiAbout) aboutCustom = all.settings.aiAboutCustom === true;
+      renderAboutMeta();
+    } else {
+      clearTimeout(prefsTimers.aiAbout); prefsTimers.aiAbout = null;
+      showAbout(all.settings, all.relMeta?.me?.bio ?? null); counts();
+    }
+  });
   // Existing options load/import/reset drives this event after language and store refresh.
   document.addEventListener('xh-options-loaded', load);
-  document.addEventListener('xh-lang-changed', () => { translate(); cloudAvailability(); if (!avoidCustom) { showAvoid({ aiAvoidCustom: false }); counts(); } });
+  document.addEventListener('xh-lang-changed', () => { translate(); cloudAvailability(); renderAboutMeta(); if (!avoidCustom) { showAvoid({ aiAvoidCustom: false }); counts(); } });
   load();
 })();

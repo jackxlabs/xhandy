@@ -13,8 +13,8 @@
       aiEnabled: false, aiConfigured: false, aiProvider: "openrouter", aiBase: "https://openrouter.ai/api/v1",
       aiModel: "google/gemini-3.1-flash-lite", aiLanguage: "same", aiCustomLanguage: "",
       aiTone: "friendly", aiExamples: true,
-      // How drafts sound: About me, Avoid (aiAvoidCustom false = the built-in list in ai.js), Extra instructions.
-      aiAbout: "", aiAvoidCustom: false, aiAvoid: "", aiExtra: "",
+      // How drafts sound: About me (aiAboutCustom false = follows the user's X bio), Avoid (aiAvoidCustom false = the built-in list in ai.js), Extra instructions.
+      aiAboutCustom: false, aiAbout: "", aiAvoidCustom: false, aiAvoid: "", aiExtra: "",
       aiButton: true, // the AI button in X's reply boxes; off leaves only Alt+G
       lang: "auto", // interface language: "auto" (follow browser), "en", "zh"
       staleHours: 48,
@@ -59,7 +59,7 @@
     relMeta: {
       last: 0,
       scan: 0,
-      me: { handle: null, followers: 0, id: null, t: 0 }, // handle, followers, id, t of the signed-in account
+      me: { handle: null, followers: 0, id: null, bio: null, t: 0 }, // handle, followers, id, bio, t of the signed-in account
     },
     replied: {}, // postId -> timestamp
     inSeen: {}, // key -> timestamp
@@ -170,6 +170,15 @@
     return text === a + "\n" + a + "\n" + a ? a : text;
   }
 
+  // Longest text a setting may hold (the settings page's maxlength); longer stored or imported text is cut.
+  const TEXT_LIMITS = { aiAbout: 600, aiAvoid: 800, aiExtra: 500 };
+  function cutText(text, max) {
+    if (text.length <= max) return text;
+    let out = "";
+    for (const ch of text) { if (out.length + ch.length > max) break; out += ch; }
+    return out;
+  }
+
   // The signed-in account in relMeta.me.
   function cleanMe(m) {
     if (!isObj(m)) return { ...DEFAULTS.relMeta.me };
@@ -177,6 +186,7 @@
       handle: isHandle(m.handle) ? m.handle : null,
       followers: isNonNegInt(m.followers) ? m.followers : 0,
       id: isId(m.id) ? m.id : null,
+      bio: typeof m.bio === "string" ? cutText(m.bio.trim(), TEXT_LIMITS.aiAbout) : null,
       t: num(m.t, 0),
     };
   }
@@ -319,17 +329,6 @@
 
   // Each setting keeps the type of its default; a wrong type falls back to the default.
   // clamp: also pull numbers into SETTING_RANGES. Import does; reading stored settings does not.
-  // Longest text a setting may hold (the settings page's maxlength); longer stored or imported text is cut.
-  const TEXT_LIMITS = { aiAbout: 600, aiAvoid: 800, aiExtra: 500 };
-  function cutText(text, max) {
-    if (text.length <= max) return text;
-    let out = "";
-    for (const ch of text) { if (out.length + ch.length > max) break; out += ch; }
-    return out;
-  }
-
-  // Each setting keeps the type of its default; a wrong type falls back to the default.
-  // clamp: also pull numbers into SETTING_RANGES. Import does; reading stored settings does not.
   function cleanSettings(v, clamp = false) {
     const def = DEFAULTS.settings;
     const out = { ...def };
@@ -341,6 +340,10 @@
       } else if (typeof v[k] === typeof def[k]) {
         out[k] = TEXT_LIMITS[k] ? cutText(v[k], TEXT_LIMITS[k]) : v[k];
       }
+    }
+    // Preserve existing About me text from before aiAboutCustom existed.
+    if (typeof v.aiAboutCustom !== "boolean") {
+      out.aiAboutCustom = out.aiAbout.trim().length > 0;
     }
     return out;
   }
@@ -518,6 +521,8 @@
         if (isHandle(p.me.handle)) m.handle = p.me.handle;
         if (isId(p.me.id)) m.id = p.me.id;
         if (Number.isSafeInteger(p.me.followers) && p.me.followers >= 0) m.followers = p.me.followers;
+        // Non-string bio is dropped without rejecting the rest of me.
+        if (typeof p.me.bio === "string") m.bio = cutText(p.me.bio.trim(), TEXT_LIMITS.aiAbout);
         if (m.handle || m.id) me = m;
       }
     }
@@ -900,5 +905,5 @@
     return Math.min(8, Math.max(0, Math.round(depth * fade * 8)));
   }
 
-  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, TEXT_LIMITS, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, ACTIVE_MS, countsTime, replyPace, dayKey, get, update, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine };
+  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, TEXT_LIMITS, cutText, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, ACTIVE_MS, countsTime, replyPace, dayKey, get, update, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine };
 })();

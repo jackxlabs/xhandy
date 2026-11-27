@@ -498,7 +498,15 @@ function createContentRuntime(initialState = {}, opts = {}) {
       }
       return null;
     },
-    querySelectorAll: () => [],
+    querySelectorAll: (sel) => {
+      if (opts.profileHeaderHandle && sel === '[data-testid="UserName"]') {
+        return [{ nodeType: 1, ownerDocument: doc, textContent: "Me @" + opts.profileHeaderHandle, closest: () => null, matches: () => false }];
+      }
+      if (typeof opts.profileBioText === "string" && sel === '[data-testid="UserDescription"]') {
+        return [{ nodeType: 1, ownerDocument: doc, innerText: opts.profileBioText, closest: () => null, matches: () => false }];
+      }
+      return [];
+    },
   };
 
   const storageState = {
@@ -506,7 +514,7 @@ function createContentRuntime(initialState = {}, opts = {}) {
     people: {},
     sent: [],
     rel: {},
-    relMeta: { last: 0, scan: 0, me: { handle: null, followers: 0, id: null, t: 0 } },
+    relMeta: { last: 0, scan: 0, me: { handle: null, followers: 0, id: null, bio: null, t: 0 } },
     replied: {},
     keys: {},
     notes: {},
@@ -528,6 +536,8 @@ function createContentRuntime(initialState = {}, opts = {}) {
       review: true,
       aiEnabled: false,
       aiConfigured: false,
+      aiAbout: "",
+      aiAboutCustom: false,
       lang: "en",
     },
     ...initialState,
@@ -552,7 +562,7 @@ function createContentRuntime(initialState = {}, opts = {}) {
     requestAnimationFrame: () => 0,
     getComputedStyle: () => ({ backgroundColor: "rgb(255, 255, 255)" }),
     navigator: { language: "en-US" },
-    location: { pathname: "/home", origin: "https://x.com", href: "https://x.com/home" },
+    location: { pathname: opts.pathname || "/home", origin: "https://x.com", href: "https://x.com" + (opts.pathname || "/home") },
     document: doc,
     window: win,
     setTimeout: setTimeoutFn,
@@ -705,7 +715,7 @@ test("known handle drops forged me (from stored relMeta or nav link) without cha
   nav.emitRelations({ me: { id: "1", followers: 5 } });
   nav.advance(5000);
 
-  assert.deepEqual(nav.storageState.relMeta.me, { handle: null, followers: 0, id: null, t: 0 });
+  assert.deepEqual(nav.storageState.relMeta.me, { handle: null, followers: 0, id: null, bio: null, t: 0 });
   assert.deepEqual(nav.storageState.days, {});
   assert.equal(nav.writes.length, 0);
 
@@ -762,6 +772,92 @@ test("viewer id: keeps stored id when matching me omits id, preserves id in flus
   assert.equal(switched.storageState.relMeta.me.handle, "new_me");
   assert.equal(switched.storageState.relMeta.me.id, "22");
   assert.equal(switched.storageState.relMeta.me.followers, 0);
+});
+
+test("content stores relMeta.me.bio, syncs aiAbout when not custom, preserves/replaces/drops on switch, and reads own profile bio", async () => {
+  // 1. Fresh bio records relMeta.me.bio and syncs settings.aiAbout in one update; identical repeat skips writing.
+  const env = createContentRuntime({}, { navHandle: "me_test" });
+  await new Promise((r) => setTimeout(r, 0));
+  env.emitRelations({ me: { handle: "me_test", id: "99", bio: "Building solar tools." } });
+  env.advance(5000);
+  assert.equal(env.storageState.relMeta.me.bio, "Building solar tools.");
+  assert.equal(env.storageState.settings.aiAbout, "Building solar tools.");
+  assert.deepEqual(JSON.parse(JSON.stringify(env.writes)), [["relMeta", "settings"]]);
+
+  env.emitRelations({ me: { handle: "me_test", id: "99", bio: "Building solar tools." } });
+  env.advance(5000);
+  assert.equal(env.writes.length, 1, "identical me + bio must not write again");
+
+  // 2. Later response without bio keeps stored bio; new bio for same account replaces it.
+  env.emitRelations({ me: { handle: "me_test", followers: 120 } });
+  env.advance(5000);
+  assert.equal(env.storageState.relMeta.me.bio, "Building solar tools.");
+  assert.equal(env.storageState.relMeta.me.followers, 120);
+
+  env.emitRelations({ me: { handle: "me_test", bio: "Updated bio." } });
+  env.advance(5000);
+  assert.equal(env.storageState.relMeta.me.bio, "Updated bio.");
+  assert.equal(env.storageState.settings.aiAbout, "Updated bio.");
+
+  // An empty description from a thin user object never replaces a bio already read.
+  env.emitRelations({ me: { handle: "me_test", bio: "" } });
+  env.advance(5000);
+  assert.equal(env.storageState.relMeta.me.bio, "Updated bio.");
+  assert.equal(env.storageState.settings.aiAbout, "Updated bio.");
+
+  // 3. When aiAboutCustom is true, recording a new bio never overwrites settings.aiAbout.
+  const custom = createContentRuntime(
+    {
+      relMeta: { last: 0, scan: 0, me: { handle: "me_test", followers: 10, id: "99", bio: "Old bio", t: 1 } },
+      settings: { aiEnabled: false, aiAbout: "My own text", aiAboutCustom: true, lang: "en" },
+    },
+    { navHandle: "me_test" }
+  );
+  await new Promise((r) => setTimeout(r, 0));
+  custom.emitRelations({ me: { handle: "me_test", bio: "New X bio" } });
+  custom.advance(5000);
+  assert.equal(custom.storageState.relMeta.me.bio, "New X bio");
+  assert.equal(custom.storageState.settings.aiAbout, "My own text");
+  assert.deepEqual(JSON.parse(JSON.stringify(custom.writes)), [["relMeta"]]);
+
+  // 4. Account switch drops old account's bio when new account omits bio.
+  const switched = createContentRuntime(
+    { relMeta: { last: 0, scan: 0, me: { handle: "old_me", followers: 500, id: "11", bio: "Old account bio", t: 1 } } },
+    { navHandle: "new_me" }
+  );
+  await new Promise((r) => setTimeout(r, 0));
+  switched.emitRelations({ me: { handle: "new_me", id: "22" } });
+  switched.advance(5000);
+  assert.equal(switched.storageState.relMeta.me.handle, "new_me");
+  assert.equal(switched.storageState.relMeta.me.bio, null);
+
+  // 5. Own profile page records bio from profileBio(), even with AI off; missing bio element records nothing.
+  const ownProf = createContentRuntime(
+    {},
+    { navHandle: "me_test", pathname: "/me_test", profileHeaderHandle: "me_test", profileBioText: "  Bio from profile DOM.  " }
+  );
+  await new Promise((r) => setTimeout(r, 0));
+  ownProf.advance(5000);
+  assert.equal(ownProf.storageState.relMeta.me.bio, "Bio from profile DOM.");
+  assert.equal(ownProf.storageState.settings.aiAbout, "Bio from profile DOM.");
+
+  const noBioEl = createContentRuntime(
+    {},
+    { navHandle: "me_test", pathname: "/me_test", profileHeaderHandle: "me_test" }
+  );
+  await new Promise((r) => setTimeout(r, 0));
+  noBioEl.advance(5000);
+  assert.equal(noBioEl.storageState.relMeta.me.bio, null);
+  assert.equal(noBioEl.writes.length, 0);
+
+  const otherProf = createContentRuntime(
+    {},
+    { navHandle: "me_test", pathname: "/eve", profileHeaderHandle: "eve", profileBioText: "Eve's bio." }
+  );
+  await new Promise((r) => setTimeout(r, 0));
+  otherProf.advance(5000);
+  assert.equal(otherProf.storageState.relMeta.me.bio, null);
+  assert.equal(otherProf.writes.length, 0);
 });
 
 test("shortcut limit: when SEL.profileLink stops matching, stored handle stays pinned to the old account after a switch", async () => {
@@ -1281,4 +1377,106 @@ test("collectMe never pairs handle and id from different User nodes or a stale m
   assert.equal(rt2.events.length, 2);
   assert.deepEqual(rt2.events[0].me, { handle: "new_me" });
   assert.deepEqual(rt2.events[1].me, { handle: "new_me" });
+});
+
+test("collectMe reads signed-in user bio from legacy.description or profile_bio.description and never another user's", () => {
+  // Viewer with legacy.description (including empty string as a valid empty bio).
+  const viewerLegacy = {
+    data: {
+      viewer_v2: {
+        user_results: {
+          result: {
+            __typename: "User",
+            rest_id: "99",
+            core: { screen_name: "me_test" },
+            legacy: { description: "Building small solar tools." },
+          },
+        },
+      },
+      other: {
+        __typename: "User",
+        rest_id: "5",
+        core: { screen_name: "alice" },
+        legacy: { description: "Alice's bio must never be taken." },
+      },
+    },
+  };
+  assert.deepEqual(collectMe(viewerLegacy), {
+    handle: "me_test",
+    id: "99",
+    bio: "Building small solar tools.",
+  });
+
+  const viewerEmptyBio = {
+    data: {
+      viewer: {
+        user_results: {
+          result: {
+            __typename: "User",
+            rest_id: "99",
+            core: { screen_name: "me_test" },
+            legacy: { description: "" },
+          },
+        },
+      },
+    },
+  };
+  assert.deepEqual(collectMe(viewerEmptyBio), { handle: "me_test", id: "99", bio: "" });
+
+  // User node with profile_bio.description (sameHandle, sameViewerId, sameIdOnly).
+  const byHandle = {
+    users: [
+      { __typename: "User", rest_id: "5", core: { screen_name: "alice" }, profile_bio: { description: "Not me" } },
+      { __typename: "User", rest_id: "99", core: { screen_name: "me_test" }, profile_bio: { description: "Modern bio." } },
+    ],
+  };
+  assert.deepEqual(collectMe(byHandle, { handle: "me_test" }), { handle: "me_test", id: "99", bio: "Modern bio." });
+
+  const byViewerId = {
+    data: {
+      viewer: { user_results: { result: { __typename: "User", rest_id: "99" } } },
+      node: { __typename: "User", rest_id: "99", profile_bio: { description: "Via viewer id." } },
+      other: { __typename: "User", rest_id: "5", profile_bio: { description: "Other user." } },
+    },
+  };
+  assert.deepEqual(collectMe(byViewerId), { id: "99", bio: "Via viewer id." });
+
+  const byIdOnly = {
+    users: [
+      { __typename: "User", rest_id: "5", core: { screen_name: "alice" }, legacy: { description: "Other user." } },
+      { __typename: "User", rest_id: "99", core: { screen_name: "me_test" }, profile_bio: { description: "Via id only." } },
+    ],
+  };
+  assert.deepEqual(collectMe(byIdOnly, { id: "99" }), { handle: "me_test", id: "99", bio: "Via id only." });
+
+  // Another user's description is never taken when signed-in user has no bio.
+  const onlyOtherBio = {
+    data: {
+      viewer: { user_results: { result: { __typename: "User", rest_id: "99", core: { screen_name: "me_test" } } } },
+      otherLegacy: { __typename: "User", rest_id: "5", core: { screen_name: "alice" }, legacy: { description: "Alice bio" } },
+      otherModern: { __typename: "User", rest_id: "6", core: { screen_name: "bob" }, profile_bio: { description: "Bob bio" } },
+    },
+  };
+  assert.deepEqual(collectMe(onlyOtherBio), { handle: "me_test", id: "99" });
+});
+
+test("collectMe puts back the links X shortened to t.co in the bio", () => {
+  const json = {
+    data: {
+      viewer_v2: {
+        user_results: {
+          result: {
+            __typename: "User",
+            rest_id: "99",
+            core: { screen_name: "me_test" },
+            legacy: {
+              description: "Tools at https://t.co/abc and https://t.co/abc",
+              entities: { description: { urls: [{ url: "https://t.co/abc", expanded_url: "https://solar.example/tools" }] } },
+            },
+          },
+        },
+      },
+    },
+  };
+  assert.equal(collectMe(json).bio, "Tools at https://solar.example/tools and https://solar.example/tools");
 });

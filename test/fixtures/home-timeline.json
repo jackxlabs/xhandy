@@ -1,5 +1,20 @@
 {
  "data": {
+  "viewer_v2": {
+   "user_results": {
+    "result": {
+     "__typename": "User",
+     "rest_id": "99",
+     "core": {
+      "name": "Me",
+      "screen_name": "me_test"
+     },
+     "legacy": {
+      "description": "Building small solar monitoring tools. Notes on batteries and inverters."
+     }
+    }
+   }
+  },
   "home": {
    "home_timeline_urt": {
     "instructions": [

@@ -171,7 +171,7 @@ test("replaceAll drops what can't be right in an import file", async () => {
   assert.deepStrictEqual(s.people, { dan: { likes: 0, replies: 1, last: 3 } });
   assert.deepStrictEqual(s.sent, [{ t: 1, text: "hi", kind: "reply", to: null }]);
   assert.deepStrictEqual(s.days, { "2026-10-16": { likes: 2, replies: 0, posts: 0, follows: 0, unfollows: 0, seconds: 0 } });
-  assert.deepStrictEqual(s.relMeta, { last: 5, scan: 0, me: { handle: null, followers: 0, id: null, t: 0 } });
+  assert.deepStrictEqual(s.relMeta, { last: 5, scan: 0, me: { handle: null, followers: 0, id: null, bio: null, t: 0 } });
   assert.deepStrictEqual(s.replied, {});
   assert.deepStrictEqual(s.pace, { follows: [], unfollows: [] });
 });
@@ -686,7 +686,7 @@ test("relMeta.me defaults safely and cleanState validates its fields", async () 
 
   // 1. Fresh state has defaults
   const fresh = await store.get();
-  assert.deepStrictEqual(fresh.relMeta.me, { handle: null, followers: 0, id: null, t: 0 });
+  assert.deepStrictEqual(fresh.relMeta.me, { handle: null, followers: 0, id: null, bio: null, t: 0 });
 
   // 2. Valid me data preserved
   await store.replaceAll({
@@ -701,6 +701,7 @@ test("relMeta.me defaults safely and cleanState validates its fields", async () 
     handle: "alice_dev",
     followers: 46000,
     id: "1001",
+    bio: null,
     t: 123456,
   });
 
@@ -711,6 +712,7 @@ test("relMeta.me defaults safely and cleanState validates its fields", async () 
         handle: "bad handle with spaces",
         followers: -50,
         id: "not_an_id",
+        bio: 123,
         t: "bad_time",
       },
     },
@@ -720,6 +722,7 @@ test("relMeta.me defaults safely and cleanState validates its fields", async () 
     handle: null,
     followers: 0,
     id: null,
+    bio: null,
     t: 0,
   });
 
@@ -729,7 +732,7 @@ test("relMeta.me defaults safely and cleanState validates its fields", async () 
   });
   const s3 = await store.get();
   assert.strictEqual(s3.relMeta.last, 20);
-  assert.deepStrictEqual(s3.relMeta.me, { handle: null, followers: 0, id: null, t: 0 });
+  assert.deepStrictEqual(s3.relMeta.me, { handle: null, followers: 0, id: null, bio: null, t: 0 });
 });
 
 test("reset and replaceAll include replied part", async () => {
@@ -2312,5 +2315,88 @@ test("replyPace computes rounded minutes per reply with thresholds, floor of 1, 
     ["600", 2],
   ]) {
     assert.strictEqual(store.replyPace(s, r), null, `expected null for (${String(s)}, ${String(r)})`);
+  }
+});
+
+test("aiAboutCustom preserves existing About me text on old stored data and exports, and respects explicit false", async () => {
+  // Old stored settings with non-blank aiAbout and no aiAboutCustom -> custom true
+  const chromeWithText = fakeChrome({ "xh:v": 6, "xh:settings": { aiAbout: "Solar installer." } });
+  const sWithText = (await loadStore(chromeWithText).get()).settings;
+  assert.strictEqual(sWithText.aiAbout, "Solar installer.");
+  assert.strictEqual(sWithText.aiAboutCustom, true);
+
+  // Old stored settings with empty or whitespace-only aiAbout -> custom false
+  for (const blank of ["", "   \n\t "]) {
+    const chromeBlank = fakeChrome({ "xh:v": 6, "xh:settings": { aiAbout: blank } });
+    const sBlank = (await loadStore(chromeBlank).get()).settings;
+    assert.strictEqual(sBlank.aiAboutCustom, false, `blank aiAbout ${JSON.stringify(blank)} stays false`);
+  }
+
+  // Explicit false stays false even with non-blank aiAbout; explicit true stays true even with empty aiAbout
+  const chromeExplicit = fakeChrome({ "xh:v": 6, "xh:settings": { aiAbout: "My X bio", aiAboutCustom: false } });
+  const store = loadStore(chromeExplicit);
+  const sFalse = (await store.get()).settings;
+  assert.strictEqual(sFalse.aiAbout, "My X bio");
+  assert.strictEqual(sFalse.aiAboutCustom, false);
+
+  await store.replaceAll({ settings: { aiAbout: "", aiAboutCustom: true } });
+  const sTrueEmpty = (await store.get()).settings;
+  assert.strictEqual(sTrueEmpty.aiAbout, "");
+  assert.strictEqual(sTrueEmpty.aiAboutCustom, true);
+
+  // Old export without relMeta.me.bio and without settings.aiAboutCustom
+  await store.replaceAll({
+    settings: { aiAbout: "Written before bio prefill." },
+    relMeta: { last: 10, scan: 5, me: { handle: "me_test", followers: 100, id: "99", t: 1000 } },
+  });
+  const importedText = await store.get();
+  assert.strictEqual(importedText.settings.aiAbout, "Written before bio prefill.");
+  assert.strictEqual(importedText.settings.aiAboutCustom, true);
+  assert.strictEqual(importedText.relMeta.me.bio, null);
+  assert.strictEqual(chromeExplicit.data["xh:v"], 6, "no version bump");
+
+  await store.replaceAll({
+    settings: { aiAbout: "" },
+    relMeta: { last: 10, scan: 5, me: { handle: "me_test", followers: 100, id: "99", t: 1000 } },
+  });
+  const importedEmpty = await store.get();
+  assert.strictEqual(importedEmpty.settings.aiAboutCustom, false);
+  assert.strictEqual(importedEmpty.relMeta.me.bio, null);
+
+  // cleanMe keeps string bio (trimmed and cut to 600), preserves "", drops non-string to null
+  await store.replaceAll({
+    relMeta: { me: { handle: "me_test", followers: 10, id: "99", bio: "  " + "🔥".repeat(400) + "  ", t: 1 } },
+  });
+  assert.strictEqual((await store.get()).relMeta.me.bio, "🔥".repeat(300));
+  await store.replaceAll({
+    relMeta: { me: { handle: "me_test", followers: 10, id: "99", bio: "", t: 1 } },
+  });
+  assert.strictEqual((await store.get()).relMeta.me.bio, "");
+});
+
+test("cleanRelations accepts trimmed/cut string bio on me and drops non-string bio without rejecting me", () => {
+  const store = loadStore(fakeChrome());
+
+  const withBio = store.cleanRelations(JSON.stringify({
+    me: { handle: "me_test", id: "99", bio: "  Building solar tools.  " },
+  }));
+  assert.deepStrictEqual(withBio.me, { handle: "me_test", id: "99", bio: "Building solar tools." });
+
+  const emptyBio = store.cleanRelations(JSON.stringify({
+    me: { handle: "me_test", bio: "   " },
+  }));
+  assert.deepStrictEqual(emptyBio.me, { handle: "me_test", bio: "" });
+
+  const longBio = store.cleanRelations(JSON.stringify({
+    me: { handle: "me_test", bio: "🔥".repeat(400) },
+  }));
+  assert.deepStrictEqual(longBio.me, { handle: "me_test", bio: "🔥".repeat(300) });
+
+  // Non-string bio is dropped without rejecting the rest of me
+  for (const badBio of [123, null, true, {}, []]) {
+    const res = store.cleanRelations(JSON.stringify({
+      me: { handle: "me_test", id: "99", followers: 42, bio: badBio },
+    }));
+    assert.deepStrictEqual(res.me, { handle: "me_test", id: "99", followers: 42 });
   }
 });

@@ -837,8 +837,9 @@
               <p class="hint" data-i18n="ai_prefs_hint"></p>
               <div class="field-row">
                 <label for="aiAbout" data-i18n="ai_about"></label>
-                <textarea id="aiAbout" rows="4" maxlength="600" aria-describedby="aiAboutHint aiAboutCount"></textarea>
-                <p class="hint"><span id="aiAboutHint" data-i18n="ai_about_hint"></span> <span id="aiAboutCount" class="count"></span></p>
+                <textarea id="aiAbout" rows="4" maxlength="600" aria-describedby="aiAboutHint aiAboutStatus aiAboutCount"></textarea>
+                <p class="hint"><span id="aiAboutHint" data-i18n="ai_about_hint"></span> <span id="aiAboutCount" class="count"></span> <button type="button" class="btn" id="aiAboutRestore" data-i18n="ai_about_restore" hidden></button></p>
+                <p id="aiAboutStatus" class="hint" hidden></p>
               </div>
               <div class="field-row">
                 <label for="aiAvoid" data-i18n="ai_avoid"></label>

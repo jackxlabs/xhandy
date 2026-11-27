@@ -23,7 +23,7 @@
     unfollowBtn: '[data-testid$="-unfollow"], button:is([aria-label^="Following @" i], [aria-label^="Unfollow @" i], [aria-label^="正在关注 @"], [aria-label^="取消关注 @"], [aria-label^="正在跟隨 @"], [aria-label^="取消跟隨 @"], [aria-label^="正在追蹤 @"], [aria-label^="取消追蹤 @"])',
     profileLink: 'a[data-testid="AppTabBar_Profile_Link"], nav a[aria-label="Profile"], nav a[aria-label="个人资料"], nav a[aria-label="個人資料"]',
     profileName: '[data-testid="UserName"]',
-    bio: '[data-testid="UserDescription"]', // the profile's bio, read only for Draft About me
+    bio: '[data-testid="UserDescription"]', // the profile's bio, read on the user's own profile
     tweetText: '[data-testid="tweetText"]',
     postText: "div[lang]", // a post's text when its data-testid is missing: X marks the text's language
   };
@@ -751,6 +751,28 @@
     // Only the profile's own bio: not one in a post, a hover card, a list of accounts or the sidebar.
     return [...document.querySelectorAll(SEL.bio)].find((b) => !postOf(b) && !b.closest('[data-testid="HoverCard"], [data-testid="UserCell"], [data-testid="sidebarColumn"]')) || null;
   }
+  function recordProfileBio() {
+    if (!S) return;
+    const handle = profileHandleFromUrl();
+    // Only on the user's own profile page; missing bio element is not an empty bio.
+    if (!handle || !isMe(handle) || !findProfileHeaderName(handle)) return;
+    const bioEl = profileBio();
+    if (!bioEl) return;
+    const bio = store.cutText((typeof bioEl.innerText === "string" ? bioEl.innerText : "").trim(), store.TEXT_LIMITS.aiAbout);
+    const known = myHandle();
+    const storedMe = S.relMeta?.me;
+    const storedMatchesKnown =
+      !!known && typeof storedMe?.handle === "string" && storedMe.handle.toLowerCase() === known.toLowerCase();
+    // The bio from X's responses wins: the page shows links shortened, so reading both would flip between them.
+    if (storedMatchesKnown && typeof storedMe?.bio === "string") return;
+    scheduleMe({
+      handle: known,
+      followers: storedMatchesKnown ? (storedMe?.followers || 0) : 0,
+      id: storedMatchesKnown ? (storedMe?.id || null) : null,
+      bio,
+      t: Date.now(),
+    });
+  }
   function updateAboutButton() {
     const existing = document.querySelector("button.xh-about-btn");
     const s = S && S.settings;
@@ -856,6 +878,7 @@
       save.disabled = true;
       await store.update(["settings"], (st) => {
         st.settings.aiAbout = XH.ai.clip(box.value.trim(), XH.ai.PREF_LIMITS.about);
+        st.settings.aiAboutCustom = true;
       });
       if (aboutPanel !== panel) return;
       box.remove();
@@ -881,6 +904,7 @@
       el.removeAttribute("data-xh-key");
     }
     updateProfileButtons();
+    recordProfileBio();
     updateAboutButton();
     trackBlind(posts);
   }
@@ -1641,11 +1665,15 @@
   }
 
   let pendingMe = null;
+  let pendingMeSyncAbout = false;
   const flushMe = batcher(() => {
     if (!pendingMe) return;
     const batch = pendingMe;
+    const syncAbout = pendingMeSyncAbout;
     pendingMe = null;
-    store.update(["relMeta"], (s) => {
+    pendingMeSyncAbout = false;
+    const parts = syncAbout ? ["relMeta", "settings"] : ["relMeta"];
+    store.update(parts, (s) => {
       // shortcut: identity is pinned to navHandle() || stored handle; if SEL.profileLink stops
       // matching (a UI language or layout not in SEL.profileLink), the stored handle stays on the old account after a switch.
       const nav = navHandle();
@@ -1659,17 +1687,36 @@
       if (sameStored && storedMe?.id) {
         next.id = storedMe.id;
       }
+      if (sameStored && next.bio == null && typeof storedMe?.bio === "string") {
+        next.bio = storedMe.bio;
+      }
       s.relMeta.me = next;
+      if (syncAbout && typeof next.bio === "string" && s.settings && !s.settings.aiAboutCustom && s.settings.aiAbout !== next.bio) {
+        s.settings.aiAbout = next.bio;
+      }
     });
   });
 
   function scheduleMe(data) {
     const cur = S?.relMeta?.me;
-    if (cur && cur.t > 0 && cur.handle === data.handle && cur.followers === data.followers && cur.id === data.id) {
+    const curBio = typeof cur?.bio === "string" ? cur.bio : null;
+    const nextBio = typeof data.bio === "string" ? data.bio : null;
+    if (
+      cur &&
+      cur.t > 0 &&
+      cur.handle === data.handle &&
+      cur.followers === data.followers &&
+      cur.id === data.id &&
+      curBio === nextBio
+    ) {
       return;
     }
-    pendingMe = data;
-    if (S && S.relMeta) S.relMeta.me = { ...data };
+    pendingMe = { handle: data.handle, followers: data.followers, id: data.id, bio: nextBio, t: data.t };
+    if (S && S.relMeta) S.relMeta.me = { ...pendingMe };
+    if (typeof nextBio === "string" && S?.settings && !S.settings.aiAboutCustom && S.settings.aiAbout !== nextBio) {
+      S.settings.aiAbout = nextBio;
+      pendingMeSyncAbout = true;
+    }
     annotateAll();
     flushMe();
   }
@@ -1933,10 +1980,12 @@
       } else if (S && payload.me.handle && payload.me.handle.toLowerCase() === initialMeLower) {
         const nextId = storedId || payload.me.id || null;
         const hasFollowers = typeof payload.me.followers === "number";
-        if (hasFollowers || (!storedId && nextId)) {
+        const hasBio = typeof payload.me.bio === "string";
+        if (hasFollowers || hasBio || (!storedId && nextId)) {
           meInfo = {
             ...(hasFollowers ? { followers: payload.me.followers } : {}),
             ...(nextId ? { id: nextId } : {}),
+            ...(hasBio ? { bio: payload.me.bio } : {}),
           };
         }
       }
@@ -1954,8 +2003,11 @@
       const id = initialMe
         ? (storedId || meInfo.id || null)
         : (meInfo.id || storedMe?.id || null);
+      const storedBio = storedMatchesKnown && typeof storedMe?.bio === "string" ? storedMe.bio : null;
+      // Some of X's user objects carry an empty description; that never replaces a bio already read.
+      const bio = typeof meInfo.bio === "string" && (meInfo.bio !== "" || !storedBio) ? meInfo.bio : storedBio;
       if (handle || id) {
-        scheduleMe({ handle, followers, id, t: Date.now() });
+        scheduleMe({ handle, followers, id, bio, t: Date.now() });
       }
       if (typeof meInfo.followers === "number") {
         recordDailyFollowers(meInfo.followers);

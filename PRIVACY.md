@@ -26,7 +26,7 @@ It is not synced to other devices. Account requests and optional AI inputs leave
   when it noticed they stopped following you back, and when you dismissed that notice; and follower (`fo`) and following (`fg`) counts when X provides them.
 - **Panel state across reloads** (`sessionStorage`): whether the side panel is open, which view it is on (not following back or key accounts), its search text and scroll position (`xh:panel`). It is kept per tab, so the panel is still open after you click an account in it, and is removed when you close the panel or the tab.
 - **Posts you replied to**: the ids of up to 5,000 posts you replied to, to mark them with `✓ replied`.
-- **Your own account**: your handle, account id and follower count, to show how big an author is compared with you.
+- **Your own account**: your handle, account id, follower count (to show how big an author is compared with you), and your own X bio (only your signed-in account, read from X's responses and your own profile page, used to pre-fill About me).
 - **Key accounts**: up to 1,000 accounts you starred, with the handle and the timestamp when each was added, used to highlight their posts and list them in the quiet accounts panel and settings page.
 - **Notes**: up to 5,000 private notes you wrote about accounts, including each account's status preset, tags, note text, X user ID (when known), and timestamps when created and last edited. Kept only in this browser, never sent anywhere, and can be edited, deleted or cleared from the Options page.
 - **Your recent replies and posts**: the text of your last 300, used to warn you before you send a reply
@@ -41,7 +41,7 @@ It is not synced to other devices. Account requests and optional AI inputs leave
   replies; a post or reply is recorded only once X confirms it was created; for a like, Xhandy also reads which post X's own like request named).
   On X's newer pages part of this data arrives inside the first page itself (as text in the page's scripts) instead of a
   separate response; Xhandy reads that text as data only (it never runs it) and treats it the same way. It also reads
-  the signed-in account's id and handle that X puts on the page, only to tell your own posts and replies apart.
+  the signed-in account's id and handle that X puts on the page, only to tell your own posts and replies apart, and your own X bio (from X's responses and your own profile page, only your signed-in account) to pre-fill About me.
   It never changes any of this or sends extra requests to X. Optional AI uses selected text as described below.
 
 ## Optional AI assistance
@@ -50,7 +50,7 @@ AI is off by default. You choose a provider, model, output language and tone, ad
 
 Style examples are up to five of your highest-viewed replies from the last 30 days, only when full sent text can be matched unambiguously to the stored performance record. You can disable examples. Connection testing uses only a small synthetic prompt, not your post history. Generated candidates are not persisted by Xhandy. Only clicking a candidate inserts text; sending on X is always manual.
 
-AI preferences are stored in `xh:settings`. They include the optional About me, Avoid and Extra instructions you write under How drafts sound. About me can describe you; it stays on this device and is sent, together with Avoid and Extra instructions, inside each draft or rewrite request you start, to your own provider or to Xhandy Cloud, and nowhere else. They are exported and imported with your other settings. On your own profile, the Draft About me button sends one request only when you press it: your bio and up to 20 of your own posts already shown on the page, 4,000 characters in all, to your own provider or, when you use Xhandy Cloud, to xhandy.app. The answer is shown for you to edit and is saved only when you press Save. Your key is stored only on this device as `xh:aiKey`, bound to its API base URL. It is not encrypted by Xhandy, included in exports, or overwritten by imports. Import always disables AI. Clearing all data removes the key too. Switching service providers requires configuring and applying their credentials.
+AI preferences are stored in `xh:settings`. They include the optional About me, Avoid and Extra instructions you write under How drafts sound. About me starts pre-filled from your own X bio (only your signed-in account) until you edit it; it stays on this device and is sent, together with Avoid and Extra instructions, inside each draft or rewrite request you start only when AI is on, to your own provider or to Xhandy Cloud, and nowhere else. They are exported and imported with your other settings. On your own profile, the Draft About me button sends one request only when you press it: your bio and up to 20 of your own posts already shown on the page, 4,000 characters in all, to your own provider or, when you use Xhandy Cloud, to xhandy.app. The answer is shown for you to edit and is saved only when you press Save. Your key is stored only on this device as `xh:aiKey`, bound to its API base URL. It is not encrypted by Xhandy, included in exports, or overwritten by imports. Import always disables AI. Clearing all data removes the key too. Switching service providers requires configuring and applying their credentials.
 
 ## Optional Xhandy account and cloud AI
 

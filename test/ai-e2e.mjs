@@ -73,7 +73,7 @@ export async function aiE2e(ctx, extId, step, layout) {
     options = await ctx.newPage();
     page = await ctx.newPage();
     await options.goto(`chrome-extension://${extId}/src/options/options.html#ai`);
-    const backup = await options.evaluate(() => chrome.storage.local.get(['xh:settings', 'xh:aiKey']));
+    const backup = await options.evaluate(() => chrome.storage.local.get(['xh:settings', 'xh:aiKey', 'xh:relMeta']));
     try {
       await page.goto('https://x.com/home');
       await page.waitForSelector('.xh-badge');
@@ -549,7 +549,83 @@ export async function aiE2e(ctx, extId, step, layout) {
         }
       });
       const stored = () => options.evaluate(async () => (await chrome.storage.local.get('xh:settings'))['xh:settings']);
+      const fixtureBio = 'Building small solar monitoring tools. Notes on batteries and inverters.';
+      await step('About me starts as the user\'s X bio, reaches reply drafts, switches to custom on edit, restores the bio, and keeps an existing About me', async () => {
+        // 1. Fresh state with unknown bio shows ai_about_bio_unknown.
+        await options.evaluate(async () => {
+          await chrome.storage.local.set({ 'xh:relMeta': { last: 0, scan: 0, me: { handle: null, followers: 0, id: null, bio: null, t: 0 } } });
+          await XH.store.update(['settings'], s => { s.settings.aiAbout = ''; s.settings.aiAboutCustom = false; });
+        });
+        await options.reload(); await options.waitForSelector('#aiAbout');
+        assert.equal(await options.inputValue('#aiAbout'), '');
+        assert.equal(await options.locator('#aiAboutStatus').isVisible(), true);
+        assert.equal(await options.textContent('#aiAboutStatus'), 'Open x.com once and your X bio will be filled in here.');
+        assert.equal(await options.locator('#aiAboutRestore').isVisible(), false);
+
+        // 2. Loading X fills relMeta.me.bio and settings.aiAbout from the viewer bio (legacy.description / modern profile_bio.description).
+        const bp = await ctx.newPage();
+        try {
+          await bp.goto('https://x.com/home');
+          await bp.waitForSelector('.xh-badge');
+          await options.waitForFunction(bio => document.querySelector('#aiAbout')?.value === bio, fixtureBio, { timeout: 5000 });
+          assert.equal(await options.locator('#aiAboutStatus').isVisible(), true);
+          assert.equal(await options.textContent('#aiAboutStatus'), 'Filled in from your X bio. Edit it to make it your own.');
+          assert.equal(await options.locator('#aiAboutRestore').isVisible(), false);
+          assert.deepEqual([(await stored()).aiAbout, (await stored()).aiAboutCustom], [fixtureBio, false]);
+
+          // Reloading options still shows the bio and status line.
+          await options.reload(); await options.waitForSelector('#aiAbout');
+          assert.equal(await options.inputValue('#aiAbout'), fixtureBio);
+          assert.equal(await options.textContent('#aiAboutStatus'), 'Filled in from your X bio. Edit it to make it your own.');
+          assert.equal(await options.locator('#aiAboutRestore').isVisible(), false);
+
+          // 3. A reply draft request after the bio is filled carries it in the system prompt.
+          await openReply(bp, layout, 'fresh');
+          await bp.waitForSelector('#composer .xh-ai-draft');
+          await bp.click('#composer .xh-ai-draft'); await bp.waitForSelector('.xh-ai-candidate');
+          assert.ok(lastBody.messages[0].content.includes(`Write as this person: ${fixtureBio}`), 'reply draft system prompt carries X bio');
+          await bp.keyboard.press('Escape');
+
+          // 4. Typing in About me switches it to custom and reveals the restore button; clicking restore brings the bio back.
+          await options.fill('#aiAbout', 'My custom About me text.');
+          assert.equal(await options.locator('#aiAboutStatus').isVisible(), false);
+          assert.equal(await options.locator('#aiAboutRestore').isVisible(), true);
+          assert.equal(await options.textContent('#aiAboutRestore'), 'Use my X bio');
+          await evalUntil(options, async () => {
+            const s = (await chrome.storage.local.get('xh:settings'))['xh:settings'];
+            return s?.aiAbout === 'My custom About me text.' && s.aiAboutCustom === true;
+          });
+          await options.click('#aiAboutRestore');
+          await options.waitForFunction(bio => document.querySelector('#aiAbout')?.value === bio, fixtureBio);
+          await evalUntil(options, async (bio) => {
+            const s = (await chrome.storage.local.get('xh:settings'))['xh:settings'];
+            return s?.aiAbout === bio && s.aiAboutCustom === false;
+          }, fixtureBio);
+          assert.equal(await options.locator('#aiAboutStatus').isVisible(), true);
+          assert.equal(await options.textContent('#aiAboutStatus'), 'Filled in from your X bio. Edit it to make it your own.');
+          assert.equal(await options.locator('#aiAboutRestore').isVisible(), false);
+
+          // 5. A user who had typed an About me before (settings with text and no aiAboutCustom) keeps their text after loading X.
+          await options.evaluate(async () => {
+            const s = { ...(await chrome.storage.local.get('xh:settings'))['xh:settings'], aiAbout: 'Kept from older version.' };
+            delete s.aiAboutCustom;
+            await chrome.storage.local.set({
+              'xh:settings': s,
+              'xh:relMeta': { last: 0, scan: 0, me: { handle: null, followers: 0, id: null, bio: null, t: 0 } },
+            });
+          });
+          await bp.goto('https://x.com/home');
+          await bp.waitForSelector('.xh-badge');
+          await evalUntil(options, async (bio) => (await chrome.storage.local.get('xh:relMeta'))['xh:relMeta']?.me?.bio === bio, fixtureBio, 5000);
+          assert.equal((await stored()).aiAbout, 'Kept from older version.', 'existing About me is not overwritten by X bio');
+          await options.reload(); await options.waitForSelector('#aiAbout');
+          assert.equal(await options.inputValue('#aiAbout'), 'Kept from older version.');
+          assert.equal(await options.locator('#aiAboutStatus').isVisible(), false);
+          assert.equal(await options.locator('#aiAboutRestore').isVisible(), true);
+        } finally { await bp.close(); }
+      });
       await step('How drafts sound: About me, Avoid and Extra save as typed, survive a reload, reach the prompt; Avoid restores its defaults', async () => {
+        await options.evaluate(() => XH.store.update(['settings'], s => { s.settings.aiAbout = ''; s.settings.aiAboutCustom = true; }));
         await options.reload(); await options.waitForSelector('#aiAvoid');
         const defaults = await options.inputValue('#aiAvoid');
         assert.ok(defaults.startsWith('Generic praise or agreement openers') && defaults.split('\n').length === 6, 'built-in list in the interface language');
@@ -631,6 +707,7 @@ export async function aiE2e(ctx, extId, step, layout) {
           await pp.click('.xh-about button:text("Save to About me")');
           await pp.waitForFunction(() => document.querySelector('.xh-about-status')?.textContent.startsWith('Saved.'));
           assert.equal((await stored()).aiAbout, 'Edited brief: solar tools, plain notes.');
+          assert.equal((await stored()).aiAboutCustom, true);
           await options.reload(); await options.waitForSelector('#aiAbout');
           assert.equal(await options.inputValue('#aiAbout'), 'Edited brief: solar tools, plain notes.');
           // AI off: no button, even on your own profile.

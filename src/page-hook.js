@@ -48,19 +48,42 @@
     };
   }
 
-  // Extract signed-in user info (handle, id, followers) from viewer or matching User nodes in root.
+  function userBio(u) {
+    if (!u || typeof u !== "object") return undefined;
+    // X sends links in the bio as t.co; put back the address the user wrote.
+    const expand = (text, urls) => {
+      if (typeof text !== "string" || !Array.isArray(urls)) return text;
+      for (const x of urls) {
+        if (x && typeof x.url === "string" && x.url && typeof x.expanded_url === "string") text = text.split(x.url).join(x.expanded_url);
+      }
+      return text;
+    };
+    const legacy = expand(u.legacy?.description, u.legacy?.entities?.description?.urls);
+    const modern = expand(u.profile_bio?.description, u.profile_bio?.entities?.url?.urls || u.profile_bio?.entities?.description?.urls);
+    if (typeof legacy === "string" && (legacy.length > 0 || typeof modern !== "string")) return legacy;
+    if (typeof modern === "string") return modern;
+    return undefined;
+  }
+
+  // Extract signed-in user info (handle, id, followers, bio) from viewer or matching User nodes in root.
   function collectMe(root, me) {
     if (!root || typeof root !== "object") return null;
     const viewer = extractViewer(root);
     let handle = null;
     let id = null;
     let followers;
+    let bio;
+    function takeBio(u) {
+      const b = userBio(u);
+      if (b !== undefined && (bio === undefined || (bio === "" && b !== ""))) bio = b;
+    }
     if (viewer) {
       const info = userIdentity(viewer);
       handle = info.handle;
       id = info.id;
       const fc = pickCount(viewer.legacy?.followers_count, viewer.relationship_counts?.followers);
       if (fc !== undefined) followers = fc;
+      takeBio(viewer);
     }
     const hasViewerId = Boolean(handle || id);
     const targetHandle = (handle || (!hasViewerId && me?.handle) || "").toLowerCase() || null;
@@ -86,9 +109,11 @@
             if (!id && info.id) id = info.id;
             const fc = pickCount(v.legacy?.followers_count, v.relationship_counts?.followers);
             if (fc !== undefined && (followers === undefined || fc > followers)) followers = fc;
+            takeBio(v);
           } else if (sameViewerId) {
             const fc = pickCount(v.legacy?.followers_count, v.relationship_counts?.followers);
             if (fc !== undefined && (followers === undefined || fc > followers)) followers = fc;
+            takeBio(v);
           } else if (sameIdOnly) {
             if (!handle && info.handle) {
               handle = info.handle;
@@ -99,6 +124,7 @@
             if (!handle || !info.handle || info.handle.toLowerCase() === handle.toLowerCase()) {
               const fc = pickCount(v.legacy?.followers_count, v.relationship_counts?.followers);
               if (fc !== undefined && (followers === undefined || fc > followers)) followers = fc;
+              takeBio(v);
             }
           }
         }
@@ -110,6 +136,7 @@
     if (handle) out.handle = handle;
     if (id) out.id = id;
     if (followers !== undefined) out.followers = followers;
+    if (bio !== undefined) out.bio = bio;
     return out;
   }
 

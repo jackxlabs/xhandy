@@ -84,6 +84,7 @@
     // Drafts need a post to reply to, so only reply dialogs and a status page's inline reply box get them.
     function isReplyComposer(entry) {
       if (entry.box.closest(selectors.dialog)) return !!(entry.replyIntent || hasInReplyTo());
+      // Not in_reply_to here: while a reply dialog is open the address has it and the home composer is still behind it.
       return /\/status\/\d+/.test(location.pathname);
     }
     function select(values, chosen, label, translate) {
@@ -523,7 +524,8 @@
       const reply = selectors.reply ? e.target?.closest?.(selectors.reply) : null;
       if (reply) {
         recordReplyAction(reply);
-      } else if (!inOwnUi(e.target)) {
+      } else if (!inOwnUi(e.target) && !e.target?.closest?.(selectors.dialog)) {
+        // A click inside the dialog (its parent post preview, before the editor mounts) keeps the reply intent.
         otherClickAt = Date.now();
         replyActionAt = 0;
       }
@@ -533,6 +535,8 @@
       if (e.key === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('input, textarea, [contenteditable="true"], [role="textbox"]')) {
         recordReplyAction(e.target);
       }
+      // n is X's new-post shortcut: a composer it opens is not a reply.
+      if (e.key === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('input, textarea, [contenteditable="true"], [role="textbox"]')) replyActionAt = 0;
       if (e.key === 'Escape' && activeEntry?.panel.matches(':popover-open')) { e.stopImmediatePropagation(); close(activeEntry); activeEntry.box.focus(); }
       if (!e.altKey || e.code !== 'KeyG' || !showControls(state()?.settings)) return;
       refresh();

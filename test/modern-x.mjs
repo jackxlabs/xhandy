@@ -185,6 +185,10 @@ export function toModernGraphQL(input, opts = {}) {
       if (legacy.friends_count !== undefined && rCounts.following === undefined) rCounts.following = legacy.friends_count;
       if (Object.keys(rCounts).length) out.relationship_counts = rCounts;
 
+      const bio = { ...(out.profile_bio || {}) };
+      if (typeof legacy.description === "string" && bio.description === undefined) bio.description = legacy.description;
+      if (Object.keys(bio).length) out.profile_bio = bio;
+
       return out;
     } finally {
       ancestors.delete(node);

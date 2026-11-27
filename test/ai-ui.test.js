@@ -101,16 +101,19 @@ test('ai-options updates dropdowns on xh-lang-changed, clears key on provider sw
     ['aiEnabled', 'input', 'checkbox'], ['aiKey', 'input'], ['aiStatus', 'p'],
     ['aiSave', 'button'], ['aiTest', 'button'],
     ['aiAbout', 'textarea'], ['aiAvoid', 'textarea'], ['aiExtra', 'textarea'], ['aiAboutCount', 'span'], ['aiAvoidCount', 'span'],
-    ['aiExtraCount', 'span'], ['aiAvoidRestore', 'button'], ['aiPrefsStatus', 'p'],
+    ['aiExtraCount', 'span'], ['aiAboutStatus', 'p'], ['aiAboutRestore', 'button'], ['aiAvoidRestore', 'button'], ['aiPrefsStatus', 'p'],
   ]) doc.register(id, tag, type);
   Object.assign(doc.getElementById('aiAbout'), { maxLength: 600 }); Object.assign(doc.getElementById('aiAvoid'), { maxLength: 800 }); Object.assign(doc.getElementById('aiExtra'), { maxLength: 500 });
 
   const trace = [];
+  const storageListeners = [];
   const state = {
     settings: {
       aiProvider: 'openrouter', aiBase: 'https://openrouter.ai/api/v1', aiModel: 'google/gemini-3.1-flash-lite',
       aiLanguage: 'same', aiCustomLanguage: '', aiTone: 'friendly', aiExamples: true, aiEnabled: false,
+      aiAbout: '', aiAboutCustom: false,
     },
+    relMeta: { last: 0, scan: 0, me: { handle: null, followers: 0, id: null, bio: null, t: 0 } },
   };
   let storedKey = { base: state.settings.aiBase, key: 'old-key' };
   const ctx = vm.createContext({
@@ -122,13 +125,14 @@ test('ai-options updates dropdowns on xh-lang-changed, clears key on provider sw
           get: async () => ({ 'xh:aiKey': storedKey }),
           set: async obj => { trace.push(['setKey', obj['xh:aiKey'].base]); storedKey = obj['xh:aiKey']; },
         },
+        onChanged: { addListener: fn => storageListeners.push(fn) },
       },
       runtime: { sendMessage: async () => ({ candidates: [] }) },
     },
   });
   loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js']);
   ctx.XH.store = {
-    get: async () => ({ settings: { ...state.settings } }),
+    get: async () => ({ settings: { ...state.settings }, relMeta: { ...state.relMeta, me: { ...state.relMeta.me } } }),
     update: async (_parts, fn) => { fn(state); trace.push(['update', state.settings.aiEnabled]); },
   };
   loadScripts(ctx, ['src/options/ai-options.js']);
@@ -157,11 +161,65 @@ test('ai-options updates dropdowns on xh-lang-changed, clears key on provider sw
   doc.getElementById('aiAbout').value = 'Solar installer.'; doc.getElementById('aiAbout').dispatch('change');
   await new Promise(r => setImmediate(r));
   assert.equal(state.settings.aiAbout, 'Solar installer.');
+  assert.equal(state.settings.aiAboutCustom, true);
+  assert.equal(doc.getElementById('aiAboutStatus').hidden, true);
+  assert.equal(doc.getElementById('aiAboutRestore').hidden, true, 'restore stays hidden when no X bio is known');
   assert.equal(doc.getElementById('aiAboutCount').textContent, '0/600', 'counter updates on input, not on change');
   doc.getElementById('aiAbout').dispatch('input');
   assert.equal(doc.getElementById('aiAboutCount').textContent, '16/600');
   doc.getElementById('aiAbout').dispatch('change'); // saves now and drops the pending typed save
   await new Promise(r => setImmediate(r));
+
+  // About me bio states, live chrome.storage.onChanged updates, focus guard, and restore button.
+  const fireStorage = async (changes) => {
+    for (const fn of storageListeners) await fn(changes, 'local');
+    await new Promise(r => setImmediate(r));
+  };
+  // 1. Unknown bio (not custom)
+  state.settings.aiAbout = ''; state.settings.aiAboutCustom = false; state.relMeta.me.bio = null;
+  await fireStorage({ 'xh:settings': {}, 'xh:relMeta': {} });
+  assert.equal(doc.getElementById('aiAboutStatus').hidden, false);
+  assert.equal(doc.getElementById('aiAboutStatus').textContent, ctx.XH.locales.en.ai_about_bio_unknown);
+  assert.equal(doc.getElementById('aiAboutRestore').hidden, true);
+  // 2. Known empty bio (not custom)
+  state.relMeta.me.bio = '';
+  await fireStorage({ 'xh:relMeta': {} });
+  assert.equal(doc.getElementById('aiAboutStatus').hidden, false);
+  assert.equal(doc.getElementById('aiAboutStatus').textContent, ctx.XH.locales.en.ai_about_bio_empty);
+  assert.equal(doc.getElementById('aiAboutRestore').hidden, true);
+  // 3. Known non-empty bio arrives via storage while box is unfocused -> fills box and shows ai_about_from_bio
+  state.relMeta.me.bio = 'Building solar tools.'; state.settings.aiAbout = 'Building solar tools.';
+  await fireStorage({ 'xh:relMeta': {}, 'xh:settings': {} });
+  assert.equal(doc.getElementById('aiAbout').value, 'Building solar tools.');
+  assert.equal(doc.getElementById('aiAboutStatus').hidden, false);
+  assert.equal(doc.getElementById('aiAboutStatus').textContent, ctx.XH.locales.en.ai_about_from_bio);
+  assert.equal(doc.getElementById('aiAboutRestore').hidden, true);
+  // Language switch re-translates the status line.
+  ctx.XH.setLang('zh'); doc.dispatch('xh-lang-changed');
+  assert.equal(doc.getElementById('aiAboutStatus').textContent, ctx.XH.locales.zh.ai_about_from_bio);
+  ctx.XH.setLang('en'); doc.dispatch('xh-lang-changed');
+  // 4. Focus guard: storage update does not overwrite active typing in #aiAbout.
+  doc.getElementById('aiAbout').focus();
+  doc.getElementById('aiAbout').value = 'Typing in progress...';
+  state.relMeta.me.bio = 'Newer X bio.'; state.settings.aiAbout = 'Newer X bio.';
+  await fireStorage({ 'xh:relMeta': {}, 'xh:settings': {} });
+  assert.equal(doc.getElementById('aiAbout').value, 'Typing in progress...', 'focused box is not overwritten');
+  doc.activeElement = null;
+  // 5. Typing makes it custom, hides status line, shows restore button; clicking restore brings X bio back.
+  doc.getElementById('aiAbout').dispatch('input');
+  assert.equal(doc.getElementById('aiAboutStatus').hidden, true);
+  assert.equal(doc.getElementById('aiAboutRestore').hidden, false);
+  doc.getElementById('aiAbout').dispatch('change');
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual([state.settings.aiAboutCustom, state.settings.aiAbout], [true, 'Typing in progress...']);
+  doc.getElementById('aiAboutRestore').dispatch('click');
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual([state.settings.aiAboutCustom, state.settings.aiAbout], [false, 'Newer X bio.']);
+  assert.equal(doc.getElementById('aiAbout').value, 'Newer X bio.');
+  assert.equal(doc.getElementById('aiAboutStatus').hidden, false);
+  assert.equal(doc.getElementById('aiAboutStatus').textContent, ctx.XH.locales.en.ai_about_from_bio);
+  assert.equal(doc.getElementById('aiAboutRestore').hidden, true);
+
   ctx.XH.setLang('zh'); doc.dispatch('xh-lang-changed');
   trace.length = 0;
 
@@ -1096,5 +1154,47 @@ test('ai-composer replyIntent: survives route change at mount, cancelled by quot
   composer.refresh();
   assert.equal(find(d5.dlg, 'xh-ai-draft'), null, 'button removed when in_reply_to leaves address without replyIntent');
   d5.dlg.remove();
+  composer.refresh();
+
+  // 6) A click inside the reply dialog before its editor mounts (on the parent preview) keeps the reply intent.
+  now += 10000;
+  setUrl('/home');
+  doc.dispatch('click', { target: replyBtn });
+  setUrl('/compose/post');
+  const d6 = new El('div', doc, { role: 'dialog' });
+  const preview = new El('article', doc, { 'data-testid': 'tweet' });
+  d6.append(preview);
+  doc.append(d6);
+  doc.dispatch('click', { target: preview });
+  now += 300;
+  const box6 = new El('div', doc, { 'data-testid': 'tweetTextarea_0', contenteditable: 'true', role: 'textbox' });
+  d6.append(box6);
+  composer.refresh();
+  assert.ok(find(d6, 'xh-ai-draft'), 'click inside the dialog before the editor mounts keeps the button');
+  d6.remove();
+  composer.refresh();
+
+  // 7) n (X's new-post shortcut) after a reply click: the dialog it opens is not a reply.
+  now += 10000;
+  setUrl('/home');
+  doc.dispatch('click', { target: replyBtn });
+  doc.dispatch('keydown', { key: 'n', target: tweet });
+  setUrl('/compose/post');
+  const d7 = makeDialog(false);
+  composer.refresh();
+  assert.equal(find(d7.dlg, 'xh-ai-draft'), null, 'n after a reply click opens a composer with no button');
+  d7.dlg.remove();
+  composer.refresh();
+
+  // 8) A composer outside any dialog (the home composer behind an open reply dialog) is not a reply, even with in_reply_to.
+  now += 10000;
+  setUrl('/compose/post', '?in_reply_to=111');
+  const page = new El('div', doc);
+  const box8 = new El('div', doc, { 'data-testid': 'tweetTextarea_0', contenteditable: 'true', role: 'textbox' });
+  page.append(box8);
+  doc.append(page);
+  composer.refresh();
+  assert.equal(find(page, 'xh-ai-draft'), null, 'a composer outside the dialog stays without the button while in_reply_to is in the address');
+  page.remove();
   composer.refresh();
 });
