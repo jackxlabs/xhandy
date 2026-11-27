@@ -631,11 +631,18 @@ test('local cloud login permission omits port but login URL preserves it', async
   assert.equal(ui.tabs[0], 'http://127.0.0.1:45678/en/login?client=extension&extension_id=fixture');
 });
 
-test('privacy summaries disclose optional account communication in both languages', () => {
+test('privacy summaries match the shipped account and cloud state in both languages', () => {
   const ctx = vm.createContext({}); loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js']);
+  const cloudOn = /const CLOUD_ENABLED = true;/.test(fs.readFileSync(require('node:path').join(__dirname, '..', 'src/lib/ai.js'), 'utf8'));
   for (const lang of ['en', 'zh']) {
     ctx.XH.setLang(lang);
-    for (const key of ['opt_intro', 'pop_data']) assert.match(ctx.XH.t(key), /xhandy\.app/);
+    // With the account off, the summaries must not promise a sign-in that the build does not have;
+    // turning it on must bring the xhandy.app disclosure back.
+    for (const key of ['opt_intro', 'pop_data']) {
+      if (cloudOn) assert.match(ctx.XH.t(key), /xhandy\.app/);
+      else assert.doesNotMatch(ctx.XH.t(key), /xhandy\.app/);
+    }
+    if (!cloudOn) for (const key of ['opt_data_disclosure', 'ai_notice']) assert.doesNotMatch(ctx.XH.t(key), /xhandy\.app|Xhandy Cloud|Xhandy 云端/);
   }
 });
 

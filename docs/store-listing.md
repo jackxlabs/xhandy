@@ -148,10 +148,10 @@ Chrome requires disclosure even when data stays on the device (user data FAQ 3),
 
 | Category | Tick | What Xhandy handles |
 |---|---|---|
-| Personally identifiable information | Yes | Handles, display names and user IDs of accounts X shows; the user's own handle, ID and bio |
+| Personally identifiable information | Yes | Handles, display names and user IDs of accounts X shows; the user's own handle, ID and bio. The bio goes to the user's chosen AI provider only as part of About me or Draft About me, when AI is on |
 | Authentication information | Yes | The AI API key the user enters, stored locally on the device and sent only to the AI provider the user chose |
 | User activity | Yes | The user's clicks on like, reply, send and follow, keyboard shortcuts, text typed in the reply box (for the duplicate warning) |
-| Website content | Yes | The user's last 300 replies and posts, view and reply counts and post IDs, kept on the device. When the user turns on AI and asks for a draft, the post text, the user's draft and the user's About me are sent to the AI provider the user chose, and only to it. |
+| Website content | Yes | The user's last 300 replies and posts, view and reply counts and post IDs, kept on the device. Only when the user turns on AI and asks for a draft: the post text, the user's draft, the user's About me and up to 5 of the user's own earlier replies as style examples (optional) are sent to the AI provider the user chose, and only to it. Draft About me, pressed on the user's own profile, sends the user's bio and up to 20 of the user's own posts shown on that page to the same provider. |
 | Health, financial, location | No | Not handled |
 | Personal communications | No | Direct messages are not read or stored. API responses are only searched for account objects and post data |
 | Web history | No | Visited pages are not recorded. Time on X is a single daily number |

@@ -2,7 +2,8 @@
 (function () {
   const XH = globalThis.XH = globalThis.XH || {};
   // Off until xhandy.app's extension login and cloud API are live. Turning it on also needs
-  // "https://xhandy.app/*" back in optional_host_permissions and externally_connectable back in manifest.json.
+  // "https://xhandy.app/*" back in optional_host_permissions and externally_connectable back in manifest.json, and the
+  // account and cloud wording back in the locales, README, PRIVACY.md and docs (removed in the 0.9.0 store release).
   const CLOUD_ENABLED = false;
   const CLOUD_ORIGIN = 'https://xhandy.app';
   const cloudOrigin = new URL(CLOUD_ORIGIN);
