@@ -9,6 +9,8 @@ Upload `dist/xhandy-<version>-store.zip`. The short description comes from `_loc
 
 ## Store listing tab
 
+**Don't list brand or product names in the descriptions** (2026-11-29: 0.9.0 was rejected as keyword spam, violation "Yellow Argon", for naming six AI providers in one line). Describe what the feature does; name providers only in the permission justification, which only reviewers see.
+
 - **Category:** Social Networking (or the nearest one the dashboard offers).
 - **Languages:** English and Chinese (Simplified), each with its own description below.
 - **Homepage URL:** https://github.com/jackxlabs/xhandy
@@ -36,7 +38,7 @@ NEXT TO EVERY POST
 • A mark on posts you already replied to
 
 WHILE YOU WRITE
-• AI drafts (optional, off by default): press Alt+G in a reply box for three drafts in the tone and language you choose, or polish, shorten or translate what you wrote. Use your own API key (OpenRouter, Google Gemini, OpenAI, Anthropic, DeepSeek, a local Ollama or any OpenAI-compatible service), with no limit
+• AI drafts (optional, off by default): press Alt+G in a reply box for three drafts in the tone and language you choose, or polish, shorten or translate what you wrote. Works with your own API key from the AI provider you choose, or a model running on your own computer, with no limit
 • A warning when a reply is very similar to one you sent recently
 
 KEEPING TRACK
@@ -78,7 +80,7 @@ Xhandy 从不替你操作：不点击、不发送、不点赞、不关注，也�
 • 已回复标记：标出你回复过的帖子
 
 写回复时
-• AI 草稿（可选，默认关闭）：在回复框按 Alt+G，按你选的语气和语言给出三条草稿；也可以润色、缩短或翻译你写好的内容。用你自己的密钥（OpenRouter、Google Gemini、OpenAI、Anthropic、DeepSeek、本地 Ollama 或任何兼容 OpenAI 接口的服务），不限次数
+• AI 草稿（可选，默认关闭）：在回复框按 Alt+G，按你选的语气和语言给出三条草稿；也可以润色、缩短或翻译你写好的内容。用你自己选的 AI 服务商的密钥，或者在你电脑上运行的本地模型，不限次数
 • 回复和你最近发过的很像时提醒你
 
 帮你记着
