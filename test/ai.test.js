@@ -18,7 +18,10 @@ test('prompt carries author, language, specific context and anti-copy/fabricatio
   for (const action of ai.ACTIONS.slice(1)) {
     const s = ai.prompt({ ...sample, action, text: 'Original draft' }).system;
     assert.match(s, /draft, the user's own post/); assert.match(s, /Do not reply to it/); assert.doesNotMatch(s, /replies to originalPost/);
+    // The short-reply rule is for replies only: rewrites and translations keep the user's whole post.
+    assert.doesNotMatch(s, /Keep each reply short/); assert.match(s, /at most 280 X-weighted/);
   }
+  assert.match(p.system, /Keep each reply short, like a real reply on X: one or two sentences, at most 200 X-weighted characters\./);
   assert.match(p.system, /Never claim the user did something/);
 });
 test('a reply matching the post names the post\'s language: X\'s lang mark first, else the script; unknown stays "same"', () => {
