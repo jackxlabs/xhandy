@@ -225,12 +225,15 @@ for (const sig of ["SIGINT", "SIGTERM"]) {
 }
 cpSync(root, extRoot, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git|dist|openspec)([\\/]|$)/.test(src.slice(root.length)) });
 cloud = await cloudFixture();
-// Only the disposable test copy enables cloud against the local test server; no production runtime override exists.
+// Only the disposable test copy points cloud at the local test server; no production runtime override exists.
 const aiPath = join(extRoot, "src/lib/ai.js");
+const aiSource = readFileSync(aiPath, "utf8");
+assert.match(aiSource, /const CLOUD_ENABLED = (true|false);/);
+assert.ok(aiSource.includes("const CLOUD_ORIGIN = 'https://xhandy.app';"), "expected CLOUD_ORIGIN in src/lib/ai.js");
 writeFileSync(
   aiPath,
-  readFileSync(aiPath, "utf8")
-    .replace("const CLOUD_ENABLED = false;", "const CLOUD_ENABLED = true;")
+  aiSource
+    .replace(/const CLOUD_ENABLED = (true|false);/, "const CLOUD_ENABLED = true;")
     .replace("const CLOUD_ORIGIN = 'https://xhandy.app';", `const CLOUD_ORIGIN = ${JSON.stringify(cloud.origin)};`)
 );
 const testManifest = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8"));

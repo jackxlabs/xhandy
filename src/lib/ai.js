@@ -1,10 +1,10 @@
 // Pure AI contracts, shared by the worker, options, content and Node tests.
 (function () {
   const XH = globalThis.XH = globalThis.XH || {};
-  // Off until xhandy.app's extension login and cloud API are live. Turning it on also needs
-  // "https://xhandy.app/*" back in optional_host_permissions and externally_connectable back in manifest.json, and the
-  // account and cloud wording back in the locales, README, PRIVACY.md and docs (removed in the 0.9.0 store release).
-  const CLOUD_ENABLED = false;
+  // On since 0.9.1 (xhandy.app extension login and cloud API are live). Turning it off again also needs
+  // "https://xhandy.app/*" removed from optional_host_permissions and externally_connectable removed from
+  // manifest.json, and the account and cloud wording updated in the locales, README, PRIVACY.md and docs.
+  const CLOUD_ENABLED = true;
   const CLOUD_ORIGIN = 'https://xhandy.app';
   const cloudOrigin = new URL(CLOUD_ORIGIN);
   const CLOUD_PERMISSION = `${cloudOrigin.protocol}//${cloudOrigin.hostname}/*`;

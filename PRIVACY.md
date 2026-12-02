@@ -1,17 +1,17 @@
 # Xhandy privacy policy
 
-Last updated: 2026-11-27
+Last updated: 2026-12-02
 
-Xhandy is a browser extension that shows hints while you use X (x.com). It works offline by default; optional AI assistance sends selected text directly to your chosen provider.
+Xhandy is a browser extension that shows hints while you use X (x.com). It works offline by default; optional account login communicates with xhandy.app, and optional AI assistance sends selected text to your chosen provider or Xhandy Cloud.
 
 ## What Xhandy collects
 
-Xhandy has no analytics, no crash reporting and no ads, and makes no network requests by default. Optional account login and cloud AI (coming soon; not enabled in 0.9.0) will communicate with xhandy.app as described below once they ship.
+Xhandy has no analytics, no crash reporting and no ads, and makes no network requests by default. Optional account login and cloud AI communicate with xhandy.app only when you use them, as described below.
 
 ## What Xhandy stores in your browser
 
 Everything below is kept in your browser's extension storage (`chrome.storage.local`) on your own device.
-It is not synced to other devices. Optional AI inputs (and, once account login and cloud AI ship, account requests) leave the browser only as described below.
+It is not synced to other devices. Optional AI inputs and optional account requests leave the browser only as described below.
 
 - **Settings** you choose on the Options page (feature switches, limits, thresholds, accounts to highlight, and the stats bar position), including whether you have configured AI, so disabled AI controls stay hidden after an upgrade.
 - **Daily counts**: likes, replies, posts, follows, unfollows, time spent on X (counted in 15-second steps only while an X tab is in front and you scrolled, typed or clicked in the last minute; only the daily total is kept, and Options can turn it off), and a daily snapshot of your follower count (when X provides it), per day.
@@ -50,21 +50,20 @@ AI is off by default. You choose a provider, model, output language and tone, ad
 
 Style examples are up to five of your highest-viewed replies from the last 30 days, only when full sent text can be matched unambiguously to the stored performance record. You can disable examples. Connection testing uses only a small synthetic prompt, not your post history. Generated candidates are not persisted by Xhandy. Only clicking a candidate inserts text; sending on X is always manual.
 
-AI preferences are stored in `xh:settings`. They include the optional About me, Avoid and Extra instructions you write under How drafts sound. About me starts pre-filled from your own X bio (only your signed-in account) until you edit it; it stays on this device and is sent, together with Avoid and Extra instructions, inside each draft or rewrite request you start only when AI is on, to your own provider (or to Xhandy Cloud once it ships), and nowhere else. They are exported and imported with your other settings. On your own profile, the Draft About me button sends one request only when you press it: your bio and up to 20 of your own posts already shown on the page, 4,000 characters in all, to your own provider (or, once Xhandy Cloud ships, to xhandy.app). The answer is shown for you to edit and is saved only when you press Save. Your key is stored only on this device as `xh:aiKey`, bound to its API base URL. It is not encrypted by Xhandy, included in exports, or overwritten by imports. Import always disables AI. Clearing all data removes the key too. Switching service providers requires configuring and applying their credentials.
+AI preferences are stored in `xh:settings`. They include the optional About me, Avoid and Extra instructions you write under How drafts sound. About me starts pre-filled from your own X bio (only your signed-in account) until you edit it; it stays on this device and is sent, together with Avoid and Extra instructions, inside each draft or rewrite request you start only when AI is on, to your own provider (or to Xhandy Cloud), and nowhere else. They are exported and imported with your other settings. On your own profile, the Draft About me button sends one request only when you press it: your bio and up to 20 of your own posts already shown on the page, 4,000 characters in all, to your own provider (or to xhandy.app when using Xhandy Cloud). The answer is shown for you to edit and is saved only when you press Save. Your key is stored only on this device as `xh:aiKey`, bound to its API base URL. It is not encrypted by Xhandy, included in exports, or overwritten by imports. Import always disables AI. Clearing all data removes the key too. Switching service providers requires configuring and applying their credentials.
 
-## Optional Xhandy account and cloud AI (coming soon)
-
-*Not enabled in 0.9.0: this release does not include account login or Xhandy Cloud, makes no requests to `xhandy.app`, and does not request `xhandy.app` host permissions or `externally_connectable`. The description below applies once Xhandy account and cloud AI ship.*
+## Optional Xhandy account and cloud AI
 
 Signing in explicitly requests access to `https://xhandy.app/*`, then opens the website login page. The website delivers a dedicated extension session. The token, expiry and session ID (when supplied) stay only in this device's `chrome.storage.local` under `xh:account`; they are not encrypted by the extension, exported, or overwritten by import. Import disables AI. Clearing data also deletes this token. Signing out attempts to revoke the server session before deleting it locally; if the website did not supply a session ID or revocation fails, the extension tells you to revoke it on the website Account page. Clearing data alone does not revoke the server session.
 
-After login, opening or refreshing Account retrieves your email, tier and monthly usage from xhandy.app through the background worker. Login does not enable AI. Only after you select Xhandy Cloud, enable AI, and request a draft or rewrite does the worker send the original post and author, your composer text, selected language/tone and optional example replies to xhandy.app. Posts and drafts are limited to 2,000 characters each, with up to five examples of 300 characters each. When you have set How drafts sound, the request also carries About me (up to 600 characters), your Avoid list and Extra instructions (up to 500 characters). With Xhandy Cloud, pressing Draft About me on your own profile sends only your bio and your own posts already shown on the page (the limits above) to xhandy.app, and counts as one cloud AI use. The cloud service processes text using its AI provider; it does not retain these inputs, candidates or the About me brief, only usage counts. The extension does not persist candidates. Cloud connection testing reads usage without sending text or consuming a generation.
+After login, opening or refreshing Account retrieves your email, tier and monthly usage from xhandy.app through the background worker. Login does not enable AI. Only after you select Xhandy Cloud, enable AI, and request a draft or rewrite does the worker send the original post and author, your composer text, selected language/tone and optional example replies to xhandy.app. Posts and drafts are limited to 2,000 characters each, with up to five examples of 300 characters each. When you have set How drafts sound, the request also carries About me (up to 600 characters), your Avoid list and Extra instructions (up to 500 characters). With Xhandy Cloud, pressing Draft About me on your own profile sends only your bio and your own posts already shown on the page (the limits above) to xhandy.app, and counts as one cloud AI use. xhandy.app does not retain these inputs, candidates or the About me brief, only usage counts. Requests go through xhandy.app to OpenRouter, handled under OpenRouter's own privacy policy, and are passed only to hosting companies it lists as not collecting the data; the model is currently DeepSeek V4.1 Flash, run by one of those hosts, or Qwen3 235B if unavailable (same as https://xhandy.app/en/privacy). The extension does not persist candidates. Cloud connection testing reads usage without sending text or consuming a generation.
 
 ## Permissions
 
 - `storage` and `unlimitedStorage`: to keep the data above in your browser. `unlimitedStorage` only lifts
   Chrome's 10 MB limit so a long follow list fits.
-- Optional HTTPS host access (or loopback HTTP for local providers): requested only for the provider origin you select when enabling AI (and, once account login ships, xhandy.app when you click Sign in). Requests are sent only by the extension service worker, without cookies or following redirects. You can disable AI in Options or revoke site access in Chrome.
+- Optional HTTPS host access (or loopback HTTP for local providers): requested only for `https://xhandy.app/*` when you click Sign in or enable Xhandy Cloud, and for the provider origin you select when enabling AI with your own key. Requests are sent only by the extension service worker, without cookies or following redirects. You can disable AI in Options or revoke site access in Chrome.
+- `externally_connectable` for `https://xhandy.app/*`: allows only the xhandy.app website to deliver your extension sign-in session back to Xhandy after you sign in.
 - Content scripts on `x.com` and `twitter.com` only. Xhandy does not run on any other site.
 
 ## Your control

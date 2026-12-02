@@ -17,7 +17,9 @@
       $('accountLogin').hidden = connected;
       $('accountLogout').hidden = !connected; $('accountRefresh').hidden = !connected;
       $('accountUpgrade').hidden = result.tier !== 'free'; $('accountManage').hidden = !connected;
-      $('accountStatus').textContent = result.error ? XH.t('ai_error_' + result.error) : XH.t(connected ? 'account_connected' : 'ai_error_login');
+      $('accountChooseAi').hidden = !connected;
+      // Never signed in (or signed out): no status line; "sign in again" would read like an error to a new user.
+      $('accountStatus').textContent = result.error && result.error !== 'login' ? XH.t('ai_error_' + result.error) : connected ? XH.t('account_connected') : '';
       if (result.email) {
         $('accountStatus').textContent = `${result.email} · ${result.tier} · ` + (result.usage
           ? XH.t('account_usage', { used: result.usage.used, limit: result.usage.limit, date: new Date(result.usage.resetsAt).toLocaleDateString(XH.lang === 'zh' ? 'zh-CN' : 'en-US') })

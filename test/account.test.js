@@ -26,7 +26,7 @@ function worker({ permission = true, fetcher, enabled = true, origin, deadline =
   ctx.importScripts = (...paths) => paths.forEach(p => {
     let source = fs.readFileSync('src/' + p, 'utf8');
     if (p === 'lib/ai.js') {
-      if (cloudEnabled) source = source.replace('const CLOUD_ENABLED = false;', 'const CLOUD_ENABLED = true;');
+      if (typeof cloudEnabled === 'boolean') source = source.replace(/const CLOUD_ENABLED = (true|false);/, `const CLOUD_ENABLED = ${cloudEnabled};`);
       if (origin) source = source.replace("const CLOUD_ORIGIN = 'https://xhandy.app';", `const CLOUD_ORIGIN = ${JSON.stringify(origin)};`);
     }
     vm.runInContext(source, ctx);
@@ -262,7 +262,11 @@ test('reads the real xhandy-web shapes: { error: { code } } errors and { meters:
   assert.ok(long.author.name.length <= 80, 'display name fits the server limit of 80');
 });
 
-test('shipped build (CLOUD_ENABLED = false) treats cloud provider as unconfigured and disables account messages', async () => {
+test('shipped build enables cloud; CLOUD_ENABLED = false still disables cloud provider and account messages', async () => {
+  const shipped = worker({ cloudEnabled: null });
+  assert.equal(shipped.ai.CLOUD_ENABLED, true);
+  assert.equal(shipped.ai.config({ aiProvider: 'cloud', aiBase: 'https://xhandy.app', aiModel: '' }).provider, 'cloud');
+
   const w = worker({ cloudEnabled: false });
   assert.equal(w.ai.CLOUD_ENABLED, false);
   assert.throws(() => w.ai.config({ aiProvider: 'cloud', aiBase: 'https://xhandy.app', aiModel: '' }), /^Error: config$/);

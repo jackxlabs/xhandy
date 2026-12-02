@@ -91,11 +91,11 @@ function createDoc() {
   return doc;
 }
 
-function loadScripts(ctx, files, { cloudEnabled = false, origin } = {}) {
+function loadScripts(ctx, files, { cloudEnabled, origin } = {}) {
   for (const f of files) {
     let source = fs.readFileSync(f, 'utf8');
     if (f === 'src/lib/ai.js') {
-      if (cloudEnabled) source = source.replace('const CLOUD_ENABLED = false;', 'const CLOUD_ENABLED = true;');
+      if (typeof cloudEnabled === 'boolean') source = source.replace(/const CLOUD_ENABLED = (true|false);/, `const CLOUD_ENABLED = ${cloudEnabled};`);
       if (origin) source = source.replace("const CLOUD_ORIGIN = 'https://xhandy.app';", `const CLOUD_ORIGIN = ${JSON.stringify(origin)};`);
     }
     vm.runInContext(source, ctx);
@@ -559,7 +559,7 @@ test('AI off: no button and Alt+G does nothing, even before AI was ever set up; 
 
 test('account login requests permission before opening localized URL; denial opens no tab', async () => {
   const doc = createDoc(), trace = [];
-  for (const id of ['accountLogin', 'accountLogout', 'accountRefresh', 'accountUpgrade', 'accountManage', 'accountStatus', 'sec-account']) doc.register(id);
+  for (const id of ['accountLogin', 'accountLogout', 'accountRefresh', 'accountUpgrade', 'accountManage', 'accountStatus', 'accountChooseAi', 'sec-account']) doc.register(id);
   doc.getElementById('sec-account').hidden = true;
   let granted = false, reply = { error: 'login' }, changed;
   const ctx = vm.createContext({ URL, document: doc, CustomEvent: class { constructor(type) { this.type = type; } },
@@ -583,7 +583,7 @@ test('account login requests permission before opening localized URL; denial ope
 
 function accountUi(sendMessage, origin) {
   const doc = createDoc();
-  for (const id of ['accountLogin', 'accountLogout', 'accountRefresh', 'accountUpgrade', 'accountManage', 'accountStatus', 'sec-account']) doc.register(id);
+  for (const id of ['accountLogin', 'accountLogout', 'accountRefresh', 'accountUpgrade', 'accountManage', 'accountStatus', 'accountChooseAi', 'sec-account']) doc.register(id);
   let changed;
   const permissions = [], tabs = [];
   const ctx = vm.createContext({ URL, document: doc, CustomEvent: class { constructor(type) { this.type = type; } },
@@ -630,6 +630,9 @@ test('connected account errors retain retry and logout controls and localized fa
 
 test('local cloud login permission omits port but login URL preserves it', async () => {
   const ui = accountUi(async () => ({ error: 'login' }), 'http://127.0.0.1:45678'); await settle();
+  // A user who never signed in sees no "sign in again" line and no "choose Xhandy Cloud" link yet.
+  assert.equal(ui.doc.getElementById('accountStatus').textContent, '');
+  assert.equal(ui.doc.getElementById('accountChooseAi').hidden, true);
   ui.doc.getElementById('accountLogin').dispatch('click'); await settle();
   assert.deepEqual(ui.permissions, ['http://127.0.0.1/*']);
   assert.equal(ui.tabs[0], 'http://127.0.0.1:45678/en/login?client=extension&extension_id=fixture');
@@ -638,15 +641,19 @@ test('local cloud login permission omits port but login URL preserves it', async
 test('privacy summaries match the shipped account and cloud state in both languages', () => {
   const ctx = vm.createContext({}); loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js']);
   const cloudOn = /const CLOUD_ENABLED = true;/.test(fs.readFileSync(require('node:path').join(__dirname, '..', 'src/lib/ai.js'), 'utf8'));
+  assert.equal(cloudOn, true, 'shipped build enables Xhandy Cloud');
   for (const lang of ['en', 'zh']) {
     ctx.XH.setLang(lang);
     // With the account off, the summaries must not promise a sign-in that the build does not have;
-    // turning it on must bring the xhandy.app disclosure back.
+    // with it on, every summary must disclose xhandy.app.
     for (const key of ['opt_intro', 'pop_data']) {
       if (cloudOn) assert.match(ctx.XH.t(key), /xhandy\.app/);
       else assert.doesNotMatch(ctx.XH.t(key), /xhandy\.app/);
     }
-    if (!cloudOn) for (const key of ['opt_data_disclosure', 'ai_notice']) assert.doesNotMatch(ctx.XH.t(key), /xhandy\.app|Xhandy Cloud|Xhandy 云端/);
+    for (const key of ['opt_data_disclosure', 'ai_notice']) {
+      if (cloudOn) assert.match(ctx.XH.t(key), /xhandy\.app/);
+      else assert.doesNotMatch(ctx.XH.t(key), /xhandy\.app|Xhandy Cloud|Xhandy 云端/);
+    }
   }
 });
 
@@ -1217,8 +1224,9 @@ test('ai-composer replyIntent: survives route change at mount, cancelled by quot
   composer.refresh();
 });
 
-test('shipped build (CLOUD_ENABLED = false): options hides Account and cloud provider, skips account requests, and composer offers own-key only', async () => {
-  // 1) Options page with unmodified src/lib/ai.js, options.js, ai-options.js and account-options.js.
+async function runCloudSwitchTest(cloudOverride) {
+  const expectedCloud = cloudOverride === undefined ? true : cloudOverride;
+  // 1) Options page with src/lib/ai.js, options.js, ai-options.js and account-options.js.
   const doc = createDoc();
   doc.documentElement = new El('html', doc);
   const nav = {};
@@ -1226,6 +1234,7 @@ test('shipped build (CLOUD_ENABLED = false): options hides Account and cloud pro
     const btn = new El('button', doc);
     btn.classList.add('opt-nav-item');
     btn.dataset.section = name;
+    if (name === 'account') btn.hidden = true;
     doc.append(btn);
     nav[name] = btn;
     const sec = doc.register('sec-' + name, 'section');
@@ -1281,8 +1290,9 @@ test('shipped build (CLOUD_ENABLED = false): options hides Account and cloud pro
         runtime: { id: 'fixture-id', sendMessage: async msg => { messages.push(msg); return {}; } },
       },
     });
-    loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js']);
-    assert.equal(ctx.XH.ai.CLOUD_ENABLED, false);
+    const loadOpts = cloudOverride === undefined ? undefined : { cloudEnabled: cloudOverride };
+    loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js'], loadOpts);
+    assert.equal(ctx.XH.ai.CLOUD_ENABLED, expectedCloud);
     ctx.XH.store = {
       SETTING_RANGES: {}, isHandle: () => true, dayKey: () => '2026-11-27', onChange() {},
       get: async () => ({ settings: { ...state.settings }, keys: {}, notes: {}, people: {}, rel: {}, relMeta: { ...state.relMeta, me: { ...state.relMeta.me } } }),
@@ -1291,38 +1301,62 @@ test('shipped build (CLOUD_ENABLED = false): options hides Account and cloud pro
     loadScripts(ctx, ['src/options/options.js', 'src/options/ai-options.js', 'src/options/account-options.js']);
     for (let i = 0; i < 5; i++) await settle();
 
-    assert.equal(nav.account.hidden, true, 'Account nav item stays hidden');
-    assert.equal(doc.getElementById('sec-account').hidden, true, '#sec-account stays hidden even with #account hash');
-    assert.equal(doc.getElementById('sec-general').hidden, false, '#account falls back to default section');
-    assert.equal(nav.general.getAttribute('aria-current'), 'true');
-    // Hash pointing at #sec-account or a child inside #sec-account also falls back to general.
-    nav.ai.dispatch('click');
-    assert.equal(doc.getElementById('sec-ai').hidden, false);
-    location.hash = '#sec-account'; win.dispatch('hashchange');
-    assert.equal(doc.getElementById('sec-account').hidden, true);
-    assert.equal(doc.getElementById('sec-general').hidden, false);
-    nav.ai.dispatch('click');
-    location.hash = '#accountLogin'; win.dispatch('hashchange');
-    assert.equal(doc.getElementById('sec-account').hidden, true);
-    assert.equal(doc.getElementById('sec-general').hidden, false);
-
-    assert.equal(messages.length, 0, 'account-options and ai-options make no status requests');
-    assert.equal(doc.getElementById('accountUpgrade').href, undefined);
-    assert.equal(doc.getElementById('accountManage').href, undefined);
     const providerValues = () => doc.getElementById('aiProvider').children.map(o => o.value);
-    assert.ok(!providerValues().includes('cloud'), 'no cloud option in AI provider dropdown (en)');
-    assert.notEqual(doc.getElementById('aiProvider').value, 'cloud', 'stored cloud provider falls back cleanly');
-    assert.equal(doc.getElementById('aiEnabled').checked, false);
-    ctx.XH.setLang('zh'); doc.dispatch('xh-lang-changed');
-    assert.ok(!providerValues().includes('cloud'), 'no cloud option in AI provider dropdown (zh)');
-    assert.equal(messages.length, 0);
+    if (expectedCloud) {
+      assert.equal(nav.account.hidden, false, 'Account nav item is visible');
+      assert.equal(doc.getElementById('sec-account').hidden, false, '#sec-account opens on #account hash');
+      assert.equal(doc.getElementById('sec-general').hidden, true);
+      assert.equal(nav.account.getAttribute('aria-current'), 'true');
+      nav.ai.dispatch('click');
+      assert.equal(doc.getElementById('sec-ai').hidden, false);
+      location.hash = '#sec-account'; win.dispatch('hashchange');
+      assert.equal(doc.getElementById('sec-account').hidden, false);
+      nav.ai.dispatch('click');
+      location.hash = '#accountLogin'; win.dispatch('hashchange');
+      assert.equal(doc.getElementById('sec-account').hidden, false);
+
+      assert.ok(messages.some(m => m.type === 'xh-account-status'), 'account status is requested');
+      assert.equal(doc.getElementById('accountUpgrade').href, 'https://xhandy.app/en/pricing');
+      assert.equal(doc.getElementById('accountManage').href, 'https://xhandy.app/en/account');
+      assert.equal(providerValues()[0], 'cloud', 'cloud option is first in AI provider dropdown (en)');
+      assert.equal(doc.getElementById('aiProvider').value, 'cloud', 'stored cloud provider is preserved');
+      assert.equal(doc.getElementById('aiEnabled').checked, true);
+      ctx.XH.setLang('zh'); doc.dispatch('xh-lang-changed');
+      assert.equal(providerValues()[0], 'cloud', 'cloud option stays listed in AI provider dropdown (zh)');
+      assert.equal(doc.getElementById('aiProvider').children[0].textContent, 'Xhandy 云端');
+    } else {
+      assert.equal(nav.account.hidden, true, 'Account nav item stays hidden');
+      assert.equal(doc.getElementById('sec-account').hidden, true, '#sec-account stays hidden even with #account hash');
+      assert.equal(doc.getElementById('sec-general').hidden, false, '#account falls back to default section');
+      assert.equal(nav.general.getAttribute('aria-current'), 'true');
+      // Hash pointing at #sec-account or a child inside #sec-account also falls back to general.
+      nav.ai.dispatch('click');
+      assert.equal(doc.getElementById('sec-ai').hidden, false);
+      location.hash = '#sec-account'; win.dispatch('hashchange');
+      assert.equal(doc.getElementById('sec-account').hidden, true);
+      assert.equal(doc.getElementById('sec-general').hidden, false);
+      nav.ai.dispatch('click');
+      location.hash = '#accountLogin'; win.dispatch('hashchange');
+      assert.equal(doc.getElementById('sec-account').hidden, true);
+      assert.equal(doc.getElementById('sec-general').hidden, false);
+
+      assert.equal(messages.length, 0, 'account-options and ai-options make no status requests');
+      assert.equal(doc.getElementById('accountUpgrade').href, undefined);
+      assert.equal(doc.getElementById('accountManage').href, undefined);
+      assert.ok(!providerValues().includes('cloud'), 'no cloud option in AI provider dropdown (en)');
+      assert.notEqual(doc.getElementById('aiProvider').value, 'cloud', 'stored cloud provider falls back cleanly');
+      assert.equal(doc.getElementById('aiEnabled').checked, false);
+      ctx.XH.setLang('zh'); doc.dispatch('xh-lang-changed');
+      assert.ok(!providerValues().includes('cloud'), 'no cloud option in AI provider dropdown (zh)');
+      assert.equal(messages.length, 0);
+    }
     // options.html CSS must honour [hidden] on .opt-nav-item despite display: flex.
     assert.match(fs.readFileSync('src/options/options.html', 'utf8'), /\.opt-nav-item\[hidden\]\s*\{[^}]*display:\s*none\s*!important/);
   } finally {
     El.prototype.matches = origMatches;
   }
 
-  // 2) Composer with unmodified src/lib/ai.js (CLOUD_ENABLED = false).
+  // 2) Composer with src/lib/ai.js.
   const cDoc = createDoc(), dialog = new El('div', cDoc, { role: 'dialog' });
   const box = new El('div', cDoc, { 'data-testid': 'tweetTextarea_0', contenteditable: 'true' });
   const tweet = new El('article', cDoc, { 'data-testid': 'tweet' });
@@ -1336,7 +1370,8 @@ test('shipped build (CLOUD_ENABLED = false): options hides Account and cloud pro
     window: { getSelection: () => ({ rangeCount: 0 }) },
     chrome: { runtime: { sendMessage: async msg => { cMessages.push(msg); return response; } } },
   });
-  loadScripts(cCtx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js', 'src/lib/ai-composer.js']);
+  const cLoadOpts = cloudOverride === undefined ? undefined : { cloudEnabled: cloudOverride };
+  loadScripts(cCtx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js', 'src/lib/ai-composer.js'], cLoadOpts);
   cCtx.XH.setLang('en');
   const composer = cCtx.XH.createAiComposer({
     ...fakePosts(cDoc),
@@ -1348,25 +1383,48 @@ test('shipped build (CLOUD_ENABLED = false): options hides Account and cloud pro
   assert.equal(find(cDoc, 'xh-ai-draft'), null, 'AI off (never set up): no button on X');
   assert.equal(cMessages.length, 0);
 
-  // Error states never show ai_cloud_login or a pricing link to xhandy.app.
   cSettings.aiEnabled = true; cSettings.aiConfigured = true;
   cCtx.XH.setLang('en');
   cDoc.dispatch('click', { target: replyBtn });
   composer.refresh();
   const chip = find(cDoc, 'xh-ai-draft');
   assert.ok(chip, 'the button appears once AI is on');
-  chip.dispatch('click');
+  chip.dispatch('click'); await settle();
   const panel = find(cDoc, 'xh-ai-panel'), results = panel.children[3];
   for (const code of ['config', 'key']) {
     response = { error: code };
     chip.dispatch('click'); await settle();
-    assert.equal(results.children.length, 1, `${code}: only Open settings button`);
-    assert.equal(results.children[0].textContent, cCtx.XH.t('ai_settings'));
+    if (expectedCloud) {
+      assert.equal(results.children.length, 2, `${code}: cloud login and Open settings buttons`);
+      assert.equal(results.children[0].textContent, cCtx.XH.t('ai_cloud_login'));
+      assert.equal(results.children[1].textContent, cCtx.XH.t('ai_settings'));
+    } else {
+      assert.equal(results.children.length, 1, `${code}: only Open settings button`);
+      assert.equal(results.children[0].textContent, cCtx.XH.t('ai_settings'));
+    }
   }
   response = { error: 'login' };
   chip.dispatch('click'); await settle();
-  assert.equal(results.children.length, 0, 'login error shows no cloud login button');
+  if (expectedCloud) {
+    assert.equal(results.children.length, 1, 'login error shows cloud login button');
+    assert.equal(results.children[0].textContent, cCtx.XH.t('ai_cloud_login'));
+  } else {
+    assert.equal(results.children.length, 0, 'login error shows no cloud login button');
+  }
   response = { error: 'quota', resetsAt: '2099-01-01T12:00:00Z' };
   chip.dispatch('click'); await settle();
-  assert.equal(results.children.length, 0, 'quota error shows no pricing link');
+  if (expectedCloud) {
+    assert.equal(results.children.length, 1, 'quota error shows pricing link');
+    assert.equal(results.children[0].href, 'https://xhandy.app/en/pricing');
+  } else {
+    assert.equal(results.children.length, 0, 'quota error shows no pricing link');
+  }
+}
+
+test('shipped build (CLOUD_ENABLED = true): options shows Account and cloud provider, and composer offers cloud actions on errors', async () => {
+  await runCloudSwitchTest(undefined);
+});
+
+test('CLOUD_ENABLED = false switch: options hides Account and cloud provider, skips account requests, and composer offers own-key only', async () => {
+  await runCloudSwitchTest(false);
 });

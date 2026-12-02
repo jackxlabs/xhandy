@@ -799,13 +799,13 @@
           <section id="sec-account" class="opt-section" hidden>
             <h2 data-i18n="account_title">Account</h2>
             <p data-i18n="account_notice"></p>
-            <button type="button" id="accountLogin" data-i18n="account_login"></button>
-            <button type="button" id="accountRefresh" data-i18n="account_refresh" hidden></button>
-            <button type="button" id="accountLogout" data-i18n="account_logout" hidden></button>
+            <button type="button" id="accountLogin" class="btn primary" data-i18n="account_login"></button>
+            <button type="button" id="accountRefresh" class="btn" data-i18n="account_refresh" hidden></button>
+            <button type="button" id="accountLogout" class="btn" data-i18n="account_logout" hidden></button>
             <p id="accountStatus" role="status"></p>
             <p><a id="accountUpgrade" target="_blank" rel="noopener" data-i18n="account_upgrade" hidden></a></p>
             <p><a id="accountManage" target="_blank" rel="noopener" data-i18n="account_manage" hidden></a></p>
-            <p><a href="#ai" data-i18n="account_choose_ai"></a></p>
+            <p id="accountChooseAi" hidden><a href="#ai" data-i18n="account_choose_ai"></a></p>
           </section>
           <section id="sec-ai" class="opt-section" hidden>
             <h2 data-i18n="ai_title">AI assistance</h2>
@@ -825,8 +825,8 @@
             <p><label for="aiCustomLanguage" data-i18n="ai_custom_language"></label> <input id="aiCustomLanguage" type="text"></p>
             <p><label for="aiTone" data-i18n="ai_tone"></label> <select id="aiTone"></select></p>
             <p><label for="aiExamples" data-i18n="ai_examples"></label> <input id="aiExamples" type="checkbox"></p>
-            <button type="button" id="aiSave" data-i18n="ai_save"></button>
-            <button type="button" id="aiTest" data-i18n="ai_test"></button>
+            <button type="button" id="aiSave" class="btn primary" data-i18n="ai_save"></button>
+            <button type="button" id="aiTest" class="btn" data-i18n="ai_test"></button>
             <p id="aiStatus" role="status"></p>
             <label class="switch-row">
               <div class="switch-label">

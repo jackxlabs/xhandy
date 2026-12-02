@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Xhandy",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "__MSG_description__",
   "default_locale": "en",
   "icons": {
@@ -67,9 +67,15 @@
     "service_worker": "src/background.js"
   },
   "optional_host_permissions": [
+    "https://xhandy.app/*",
     "https://*/*",
     "http://localhost/*",
     "http://127.0.0.1/*",
     "http://[::1]/*"
-  ]
+  ],
+  "externally_connectable": {
+    "matches": [
+      "https://xhandy.app/*"
+    ]
+  }
 }

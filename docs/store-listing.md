@@ -20,7 +20,7 @@ Upload `dist/xhandy-<version>-store.zip`. The short description comes from `_loc
 
 ### Detailed description (English)
 
-Written for 0.8.0 (AI with your own key). When 0.9.0 is live, add to the AI line: "or sign in and use Xhandy Cloud: 30 free requests a month, no key needed", and in YOUR DATA: "Signing in connects to xhandy.app for your account and usage." Same for the Chinese text: 「或者登录后用 Xhandy 云端：每月免费 30 次，不用密钥」「登录时会连接 xhandy.app 读取账号和用量」.
+Updated for 0.9.1 (includes optional Xhandy account and Xhandy Cloud, without listing AI provider or model brand names).
 
 ```
 Xhandy is a growth helper for people who use X (Twitter) by hand. It shows quiet hints next to posts and accounts, and its optional AI drafts replies for you to pick. You always press send yourself.
@@ -38,7 +38,7 @@ NEXT TO EVERY POST
 • A mark on posts you already replied to
 
 WHILE YOU WRITE
-• AI drafts (optional, off by default): press Alt+G in a reply box for three drafts in the tone and language you choose, or polish, shorten or translate what you wrote. Works with your own API key from the AI provider you choose, or a model running on your own computer, with no limit
+• AI drafts (optional, off by default): press Alt+G in a reply box for three drafts in the tone and language you choose, or polish, shorten or translate what you wrote. Works with your own API key from the AI provider you choose, or a model running on your own computer, with no limit — or sign in and use Xhandy Cloud: 30 free requests a month, no key needed
 • A warning when a reply is very similar to one you sent recently
 
 KEEPING TRACK
@@ -53,7 +53,7 @@ SHORTCUTS
 • Follow assistant (Shift+F): moves focus to the author's own Follow button. You press Enter
 
 YOUR DATA
-Your data stays in your browser. Xhandy has no analytics and no remote code. With AI off it makes no network requests of its own; it reads the data X already sends to your browser. When you turn AI on and ask for a draft, the post and your draft go to the AI provider you chose, and only to it. You can export or delete everything from the settings page, and every feature has its own switch.
+Your data stays in your browser. Xhandy has no analytics and no remote code. With AI off and not signed in, it makes no network requests of its own; it reads the data X already sends to your browser. Signing in connects to xhandy.app for your account and usage. When you turn AI on and ask for a draft, the post, your draft, your preferences (About me, Avoid, Extra instructions) and optional style examples go only to the AI provider you chose, or through xhandy.app when using Xhandy Cloud. You can export or delete everything from the settings page, and every feature has its own switch.
 
 Whether X limits an account is up to X; Xhandy cannot promise it won't. What Xhandy does: it never acts for you, sends nothing to X in the background, and reminds you when you follow too fast or repeat a reply.
 
@@ -80,7 +80,7 @@ Xhandy 从不替你操作：不点击、不发送、不点赞、不关注，也�
 • 已回复标记：标出你回复过的帖子
 
 写回复时
-• AI 草稿（可选，默认关闭）：在回复框按 Alt+G，按你选的语气和语言给出三条草稿；也可以润色、缩短或翻译你写好的内容。用你自己选的 AI 服务商的密钥，或者在你电脑上运行的本地模型，不限次数
+• AI 草稿（可选，默认关闭）：在回复框按 Alt+G，按你选的语气和语言给出三条草稿；也可以润色、缩短或翻译你写好的内容。用你自己选的 AI 服务商的密钥，或者在你电脑上运行的本地模型，不限次数；或者登录后用 Xhandy 云端：每月免费 30 次，不用密钥
 • 回复和你最近发过的很像时提醒你
 
 帮你记着
@@ -95,7 +95,7 @@ Xhandy 从不替你操作：不点击、不发送、不点赞、不关注，也�
 • 关注助手（Shift+F）：把焦点移到作者本人的「关注」按钮上，按 Enter 的是你
 
 你的数据
-数据存在你自己的浏览器里。Xhandy 不做统计，不加载远程代码。AI 关闭时它自己不发任何网络请求，只读取 X 本来就发给浏览器的数据；你打开 AI 并请求草稿时，帖子和草稿只发给你自己选的 AI 服务商。设置页可以导出或删除全部数据，每个功能都有单独的开关。
+数据存在你自己的浏览器里。Xhandy 不做统计，不加载远程代码。未登录且 AI 关闭时它自己不发任何网络请求，只读取 X 本来就发给浏览器的数据。登录时会连接 xhandy.app 读取账号和用量。你打开 AI 并请求草稿时，帖子、草稿、你的写作偏好（「关于我」、「避免」、其他要求）和可选样例只发给你自己选的 AI 服务商，或在选用 Xhandy 云端时发往 xhandy.app。设置页可以导出或删除全部数据，每个功能都有单独的开关。
 
 账号会不会被限流最终由 X 决定，Xhandy 不能给你保证。Xhandy 做的是：从不替你操作，不在后台向 X 发请求，关注太快或重复回复时提醒你。
 
@@ -117,7 +117,7 @@ Show hints next to posts and in small panels while the user reads and replies on
 `storage`:
 
 ```
-Keeps the user's settings, daily counts, follow relationships, interaction counts, key accounts, notes, recent reply text, the user's own X bio (to pre-fill the AI "About me") and AI settings in chrome.storage.local on the user's device. The AI API key the user enters is stored there too and is sent only to the AI provider the user chose. Nothing is sent to the developer.
+Keeps the user's settings, daily counts, follow relationships, interaction counts, key accounts, notes, recent reply text, the user's own X bio (to pre-fill the AI "About me") and AI settings in chrome.storage.local on the user's device. The AI API key the user enters is stored there too and is sent only to the AI provider the user chose. If the user opts in to a Xhandy account, the dedicated extension session token is stored locally under xh:account and sent only to xhandy.app.
 ```
 
 `unlimitedStorage`:
@@ -126,18 +126,26 @@ Keeps the user's settings, daily counts, follow relationships, interaction count
 A long follow list (up to 30,000 accounts) plus notes and recent replies can exceed the default 10 MB limit. Without this permission, saving would fail for users who follow many accounts. Data stays on the device.
 ```
 
-Host access (content scripts on `https://x.com/*` and `https://twitter.com/*`, plus optional host permissions):
+Host access (content scripts on `https://x.com/*` and `https://twitter.com/*`, plus optional host permissions including `https://xhandy.app/*`):
 
 ```
 Content scripts run only on x.com and twitter.com: the extension adds hints next to posts, reads the user's own actions there, and places an optional "AI draft" button in X's reply boxes. A script in the page world clones X's own API responses to read follow relationships, view counts and the results of the user's own actions; it never changes a response and never sends a request to X of its own.
 
-Optional host permissions only: when the user turns on AI drafts and picks a provider (for example OpenRouter, Google Gemini, OpenAI, Anthropic, DeepSeek, a local Ollama server or a custom OpenAI-compatible URL), the extension asks Chrome for that one provider's origin, so its background service worker can send the post text, the user's draft and About me to that provider. Nothing is requested while AI is off.
+Optional host permissions only:
+- https://xhandy.app/*: requested only when the user clicks "Sign in to xhandy.app" in Options > Account or enables Xhandy Cloud in Options > AI. Used by the background service worker to fetch account details, tier and monthly usage, revoke the session on sign-out, and send draft/rewrite or Draft About me requests when the user chooses Xhandy Cloud (requests go through xhandy.app to OpenRouter, handled under OpenRouter's own privacy policy and passed only to hosting companies it lists as not collecting the data; the model is currently DeepSeek V4.1 Flash, run by one of those hosts, or Qwen3 235B if unavailable).
+- https://*/* and local loopback HTTP: when the user turns on AI drafts with their own key and picks a provider (for example OpenRouter, Google Gemini, OpenAI, Anthropic, DeepSeek, a local Ollama server or a custom OpenAI-compatible URL), the extension asks Chrome for that one provider's origin, so its background service worker can send the post text, the user's draft, About me, Avoid and Extra instructions to that provider. Nothing is requested while signed out and AI is off.
+```
+
+`externally_connectable` (`https://xhandy.app/*`):
+
+```
+Allows only the xhandy.app web page (verified against the exact origin https://xhandy.app) to send the extension a dedicated sign-in session message (auth.session) after the user clicks Sign in and authenticates on xhandy.app. The background service worker validates the exact origin, token format, expiry and prior host permission before storing the session locally. No other site can message the extension.
 ```
 
 Service worker / background (if shown as a separate field):
 
 ```
-The background service worker only sends the user's own AI requests to the provider the user configured, after the user asks for a draft. It loads no remote code.
+The background service worker only handles optional account requests to xhandy.app (after the user signs in) and the user's own AI requests to the provider the user configured (or Xhandy Cloud), after the user asks for a draft. It loads no remote code.
 ```
 
 ### Remote code
@@ -150,10 +158,10 @@ Chrome requires disclosure even when data stays on the device (user data FAQ 3),
 
 | Category | Tick | What Xhandy handles |
 |---|---|---|
-| Personally identifiable information | Yes | Handles, display names and user IDs of accounts X shows; the user's own handle, ID and bio. The bio goes to the user's chosen AI provider only as part of About me or Draft About me, when AI is on |
-| Authentication information | Yes | The AI API key the user enters, stored locally on the device and sent only to the AI provider the user chose |
+| Personally identifiable information | Yes | Handles, display names and user IDs of accounts X shows; the user's own handle, ID and bio. The bio goes to the user's chosen AI provider (or xhandy.app on Xhandy Cloud) only as part of About me or Draft About me, when AI is on. If the user signs in to a Xhandy account, their account email is retrieved from xhandy.app and shown in Options > Account |
+| Authentication information | Yes | The AI API key the user enters, stored locally on the device and sent only to the AI provider the user chose; and, if the user signs in to a Xhandy account, the dedicated extension session token stored locally under xh:account and sent only to xhandy.app |
 | User activity | Yes | The user's clicks on like, reply, send and follow, keyboard shortcuts, text typed in the reply box (for the duplicate warning) |
-| Website content | Yes | The user's last 300 replies and posts, view and reply counts and post IDs, kept on the device. Only when the user turns on AI and asks for a draft: the post text, the user's draft, the user's About me and up to 5 of the user's own earlier replies as style examples (optional) are sent to the AI provider the user chose, and only to it. Draft About me, pressed on the user's own profile, sends the user's bio and up to 20 of the user's own posts shown on that page to the same provider. |
+| Website content | Yes | The user's last 300 replies and posts, view and reply counts and post IDs, kept on the device. Only when the user turns on AI and asks for a draft: the post text, the user's draft, the user's About me, Avoid and Extra instructions, and up to 5 of the user's own earlier replies as style examples (optional) are sent to the AI provider the user chose (or through xhandy.app to OpenRouter when using Xhandy Cloud). Draft About me, pressed on the user's own profile, sends the user's bio and up to 20 of the user's own posts shown on that page to the same provider. |
 | Health, financial, location | No | Not handled |
 | Personal communications | No | Direct messages are not read or stored. API responses are only searched for account objects and post data |
 | Web history | No | Visited pages are not recorded. Time on X is a single daily number |
@@ -174,7 +182,7 @@ No test account: works with any X account. Sign in to x.com, open Home: posts sh
 
 ## Screenshots
 
-1280×800, up to 5. The 0.11.0 set is in `docs/store/0.11.0/` (English `0N-*.png`, Chinese `0N-*-zh.png`; sources are the `.html` files, `node docs/store/0.11.0/render.mjs` re-renders them and checks for overflow). People, handles and posts in them are invented. They show Xhandy Cloud (0.9.0) and post tools (0.11.0), so upload them only once 0.11.0 is live; until then keep the current screenshots.
+1280×800, up to 5. The 0.11.0 set is in `docs/store/0.11.0/` (English `0N-*.png`, Chinese `0N-*-zh.png`; sources are the `.html` files, `node docs/store/0.11.0/render.mjs` re-renders them and checks for overflow). People, handles and posts in them are invented. They show Xhandy Cloud (0.9.1) and post tools (0.11.0), so upload them only once 0.11.0 is live; until then keep the current screenshots.
 
 1. AI drafts in the reply box, you press send
 2. Post marks on the timeline (heat, follow status, interactions, folded promoted post)

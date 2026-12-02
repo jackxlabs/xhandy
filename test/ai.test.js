@@ -244,6 +244,9 @@ test('manifest.json cloud entries match CLOUD_ENABLED in src/lib/ai.js', () => {
     assert.throws(() => conf('cloud'), /^Error: config$/);
   } else {
     assert.equal(hasExternallyConnectable, true, 'manifest.json needs externally_connectable when CLOUD_ENABLED is true');
+    assert.deepEqual(manifest.externally_connectable.matches, ['https://xhandy.app/*']);
     assert.equal(hasCloudHost, true, 'manifest.json optional_host_permissions needs https://xhandy.app/* when CLOUD_ENABLED is true');
+    assert.equal(optionalHosts[0], 'https://xhandy.app/*');
+    assert.deepEqual(conf('cloud'), { provider: 'cloud', base: 'https://xhandy.app', model: '', permission: 'https://xhandy.app/*' });
   }
 });
