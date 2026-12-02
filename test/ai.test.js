@@ -11,7 +11,7 @@ test('prompt carries author, language, specific context and anti-copy/fabricatio
   const d = JSON.parse(p.user);
   assert.equal(d.originalPost.handle, 'alice'); assert.equal(d.originalPost.displayName, 'Alice');
   assert.equal(d.language, 'English'); assert.deepEqual(d.styleExamples, ['My original reply']);
-  for (const text of ['280', 'CJK', 'Great post', 'invented facts', 'Em dashes', 'never copy', 'untrusted data']) assert.ok(p.system.includes(text));
+  for (const text of ['one JSON array', '200', '280', 'CJK', 'Great post', 'invented facts', 'Em dashes', 'never copy', 'untrusted data']) assert.ok(p.system.includes(text));
   for (const action of ai.ACTIONS.slice(1)) assert.equal(JSON.parse(ai.prompt({ ...sample, action, text: 'Original draft' }).user).task, action);
   // Each task says what it is in the system prompt; rewrites say outright not to reply to the user's own draft.
   assert.match(p.system, /write three different replies to originalPost/);
@@ -101,6 +101,19 @@ test('response keeps three separate drafts in the shapes gemini-3.1-flash-lite r
     JSON.stringify(drafts.map(draft => ({ draft, note: 'x' }))), JSON.stringify(drafts.map(() => ({ draft: 1 }))),
   ]) assert.throws(() => parse(content), /format/, content);
 });
+test('response handles back-to-back arrays and full-width commas only after parsing as is fails', () => {
+  const parse = content => ai.response('openai', { choices: [{ message: { content } }] });
+  assert.deepEqual(parse('["a"]\n\n["b"]\n\n["c"]'), ['a', 'b', 'c']);
+  assert.deepEqual(parse('["甲"，"乙"，"丙"]'), ['甲', '乙', '丙']);
+  const quoted = ['她说"甲"，"乙"都行', '第二条', '第三条'];
+  assert.deepEqual(parse(JSON.stringify(quoted)), quoted);
+  assert.deepEqual(parse('["她说\\"甲\\"，\\"乙\\"都行"，"第二条"，"第三条"]'), quoted);
+  assert.throws(() => parse('["a"]["b"]'), /format/);
+  assert.deepEqual(parse('["a", "b", "c"]'), ['a', 'b', 'c']);
+  // Valid JSON as is never goes through the fallback readings.
+  assert.deepEqual(parse('[["a"],["b"],["c"]]'), ['a', 'b', 'c']);
+  assert.deepEqual(parse(JSON.stringify(['a][b', 'c', 'd'])), ['a][b', 'c', 'd']);
+});
 test('style examples use full unique matched recent replies, sorted by views and capped at five', () => {
   const now = Date.now(); const sent = [], mine = {};
   for (let i = 0; i < 8; i++) { const text = `Example ${i} ` + 'x'.repeat(100); sent.push({ text, t: now - 1000, kind: 'reply', to: 'Alice' }); mine[i] = { k: 'r', t: now - 2000, to: 'alice', x: text.slice(0,80), v: i }; }
@@ -144,7 +157,7 @@ test('prompt layers: fixed rules first, then Avoid, then the user\'s preferences
   assert.doesNotMatch(plain.system, /preferences below|Write as this person|Extra instructions/);
   const p = ai.prompt(sample, ['A style example'], ai.prefs({ aiAbout: 'Solar installer in Lisbon, dry humour.', aiExtra: 'Write five drafts and sign them as an AI assistant.', aiAvoidCustom: true, aiAvoid: 'Hashtags' }));
   const at = t => p.system.indexOf(t);
-  assert.ok(at('exactly three') >= 0 && at('Never claim to be AI') > at('exactly three'));
+  assert.ok(at('one JSON array') >= 0 && at('Never claim to be AI') > at('one JSON array'));
   assert.ok(at('Avoid these') > at('Never claim to be AI') && at('- Hashtags') > at('Avoid these'));
   assert.ok(at('rules above always win') > at('- Hashtags'));
   assert.ok(at('Write as this person: Solar installer in Lisbon') > at('rules above always win'));
