@@ -96,6 +96,10 @@ export async function aiE2e(ctx, extId, step, layout) {
         assert.equal(await options.isChecked('#aiEnabled'), false);
       });
       await step('AI setup is opt-in and requests only its local provider origin', async () => {
+        await options.waitForSelector('#aiSourceCloud:checked');
+        assert.equal(await options.locator('#aiOwnFields').isVisible(), false);
+        await options.check('#aiSourceOwn');
+        assert.equal(await options.locator('#aiOwnFields').isVisible(), true);
         await options.selectOption('#aiProvider', 'custom');
         await options.fill('#aiBase', `http://127.0.0.1:${server.address().port}/v1`);
         await options.fill('#aiModel', 'fixture'); await options.fill('#aiKey', 'fake-e2e-key');

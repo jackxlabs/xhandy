@@ -31,20 +31,25 @@
       }
     } catch { if (version === generation) $('accountStatus').textContent = XH.t('ai_error_network'); }
   }
-  $('accountLogin').addEventListener('click', async () => {
+  async function startLogin(statusEl = $('accountStatus'), triggerBtn = $('accountLogin')) {
     if (busy) return;
     logoutNotice = null; generation++;
-    busy = true; $('accountLogin').disabled = true;
+    busy = true;
+    const btns = [...new Set([$('accountLogin'), triggerBtn].filter(Boolean))];
+    for (const b of btns) b.disabled = true;
     try {
       // Request permission in the click gesture, before any other async operation.
       if (!await chrome.permissions.request({ origins: [ai.CLOUD_PERMISSION] })) {
-        $('accountStatus').textContent = XH.t('ai_error_permission'); return;
+        if (statusEl) statusEl.textContent = XH.t('ai_error_permission');
+        return;
       }
       await chrome.tabs.create({ url: ai.cloudUrl('login', XH.lang) + '?client=extension&extension_id=' + encodeURIComponent(chrome.runtime.id) });
-      $('accountStatus').textContent = XH.t('account_login_opened');
-    } catch { $('accountStatus').textContent = XH.t('ai_error_network'); }
-    finally { busy = false; $('accountLogin').disabled = false; }
-  });
+      if (statusEl) statusEl.textContent = XH.t('account_login_opened');
+    } catch { if (statusEl) statusEl.textContent = XH.t('ai_error_network'); }
+    finally { busy = false; for (const b of btns) b.disabled = false; }
+  }
+  XH.startCloudLogin = startLogin;
+  $('accountLogin').addEventListener('click', () => startLogin());
   $('accountRefresh').addEventListener('click', () => load(true));
   $('accountLogout').addEventListener('click', async () => {
     if (busy) return;

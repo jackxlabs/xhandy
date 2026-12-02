@@ -1,23 +1,37 @@
 (function () {
   const XH = globalThis.XH, ai = XH.ai, $ = id => document.getElementById(id);
   const fields = ['aiProvider', 'aiBase', 'aiModel', 'aiLanguage', 'aiCustomLanguage', 'aiTone', 'aiExamples', 'aiEnabled'];
-  let currentBase = '', busy = false;
+  let currentBase = '', busy = false, stored = { cloud: false, provider: '', enabled: false };
   const status = text => { $('aiStatus').textContent = text; };
+  function isCloudSelected() {
+    return ai.CLOUD_ENABLED && !!$('aiSourceCloud')?.checked;
+  }
   function options(id, values, label) {
     const select = $(id), value = select.value;
     select.replaceChildren(...values.map(v => { const o = document.createElement('option'); o.value = v; o.textContent = label(v); return o; }));
     select.value = value;
   }
+  function translateCloudSignedIn() {
+    const [before, after] = XH.t('ai_cloud_signed_in', { link: '\u0000' }).split('\u0000');
+    if ($('aiCloudSignedInBefore')) $('aiCloudSignedInBefore').textContent = before || '';
+    if ($('aiCloudSignedInAfter')) $('aiCloudSignedInAfter').textContent = after || '';
+    if ($('aiCloudAccount')) $('aiCloudAccount').textContent = XH.t('account_title');
+  }
   function translate() {
-    const providers = Object.keys(ai.PRESETS).filter(v => ai.CLOUD_ENABLED || v !== 'cloud');
-    options('aiProvider', providers, v => v === 'cloud' ? XH.t('ai_cloud') : v === 'custom' ? XH.t('ai_lang_custom') : ai.PRESETS[v].name);
+    const providers = Object.keys(ai.PRESETS).filter(v => v !== 'cloud');
+    options('aiProvider', providers, v => v === 'custom' ? XH.t('ai_lang_custom') : ai.PRESETS[v].name);
     options('aiLanguage', ai.LANGUAGES, ai.languageLabel);
     options('aiTone', ai.TONES, v => XH.t('ai_tone_' + v));
+    translateCloudSignedIn();
   }
   function dependencies() {
-    $('aiBase').readOnly = $('aiProvider').value !== 'custom';
-    const cloud = $('aiProvider').value === 'cloud';
-    $('aiKey').disabled = cloud || $('aiProvider').value === 'ollama';
+    const cloud = isCloudSelected();
+    if ($('aiSource')) $('aiSource').hidden = !ai.CLOUD_ENABLED;
+    if ($('aiCloudBox')) $('aiCloudBox').hidden = !cloud;
+    if ($('aiOwnFields')) $('aiOwnFields').hidden = cloud;
+    const ownProvider = $('aiProvider').value;
+    $('aiBase').readOnly = ownProvider !== 'custom';
+    $('aiKey').disabled = cloud || ownProvider === 'ollama';
     $('aiModel').disabled = cloud;
     $('aiBase').disabled = cloud;
     $('aiCustomLanguage').disabled = $('aiLanguage').value !== 'custom';
@@ -27,14 +41,20 @@
     translate();
     const all = await XH.store.get();
     const s = all.settings;
-    // When Xhandy Cloud is switched off, display the default own-key preset instead of a blank dropdown.
-    const view = !ai.CLOUD_ENABLED && s.aiProvider === 'cloud'
-      ? { ...s, aiProvider: 'openrouter', aiBase: ai.PRESETS.openrouter.base, aiModel: ai.PRESETS.openrouter.model, aiEnabled: false }
-      : s;
-    for (const key of fields) $(key)[$(key).type === 'checkbox' ? 'checked' : 'value'] = view[key];
-    loadPrefs(s, all.relMeta?.me?.bio ?? null);
-    currentBase = view.aiBase;
     const saved = (await chrome.storage.local.get('xh:aiKey'))['xh:aiKey'];
+    const hasSavedKey = typeof saved?.key === 'string' && saved.key.trim().length > 0;
+    // First-time users (never configured AI and no saved key) start with Xhandy Cloud selected in the form.
+    const cloudSelected = ai.CLOUD_ENABLED && (s.aiProvider === 'cloud' || (!s.aiConfigured && !hasSavedKey));
+    const ownPreset = s.aiProvider !== 'cloud' && Object.hasOwn(ai.PRESETS, s.aiProvider) ? s.aiProvider : 'openrouter';
+    const ownView = s.aiProvider === ownPreset
+      ? s
+      : { ...s, aiProvider: ownPreset, aiBase: ai.PRESETS[ownPreset].base, aiModel: ai.PRESETS[ownPreset].model, aiEnabled: ai.CLOUD_ENABLED ? s.aiEnabled : false };
+    for (const key of fields) $(key)[$(key).type === 'checkbox' ? 'checked' : 'value'] = ownView[key];
+    stored = { cloud: s.aiProvider === 'cloud', provider: s.aiProvider, enabled: s.aiEnabled === true };
+    if ($('aiSourceCloud')) $('aiSourceCloud').checked = cloudSelected;
+    if ($('aiSourceOwn')) $('aiSourceOwn').checked = !cloudSelected;
+    loadPrefs(s, all.relMeta?.me?.bio ?? null);
+    currentBase = ownView.aiBase;
     $('aiKey').value = saved?.base === currentBase ? saved.key : '';
     dependencies();
     await cloudAvailability();
@@ -42,9 +62,44 @@
   async function cloudAvailability() {
     if (!ai.CLOUD_ENABLED) return;
     const result = await chrome.runtime.sendMessage({ type: 'xh-account-status' }).catch(() => ({}));
-    for (const option of $('aiProvider').children) if (option.value === 'cloud') option.disabled = !result?.connected;
+    const connected = result?.connected === true;
+    if ($('aiCloudSignedOut')) $('aiCloudSignedOut').hidden = connected;
+    if ($('aiCloudSignedIn')) $('aiCloudSignedIn').hidden = !connected;
+    if (connected && $('aiStatus')?.textContent === XH.t('account_login_opened')) status('');
   }
   if (ai.CLOUD_ENABLED) document.addEventListener('xh-account-changed', cloudAvailability);
+  // Switching source turns AI off in the form; switching back to the saved source restores the saved switch,
+  // so looking at the other option and coming back does not silently turn AI off on Apply.
+  function sourceChanged(cloud) {
+    const back = cloud ? stored.cloud : !stored.cloud && $('aiProvider').value === stored.provider;
+    $('aiEnabled').checked = back && stored.enabled;
+    dependencies();
+  }
+  $('aiSourceCloud')?.addEventListener('change', () => {
+    if (!$('aiSourceCloud').checked) return;
+    if ($('aiSourceOwn')) $('aiSourceOwn').checked = false;
+    sourceChanged(true);
+  });
+  $('aiSourceOwn')?.addEventListener('change', () => {
+    if (!$('aiSourceOwn').checked) return;
+    if ($('aiSourceCloud')) $('aiSourceCloud').checked = false;
+    sourceChanged(false);
+  });
+  $('aiCloudLogin')?.addEventListener('click', () => {
+    if (typeof XH.startCloudLogin === 'function') {
+      XH.startCloudLogin($('aiStatus'), $('aiCloudLogin'));
+    } else {
+      $('accountLogin')?.click?.();
+    }
+  });
+  $('aiCloudAccount')?.addEventListener('click', e => {
+    const navBtn = document.querySelector?.('.opt-nav-item[data-section="account"]');
+    if (navBtn) {
+      e.preventDefault();
+      if (typeof navBtn.click === 'function') navBtn.click();
+      else navBtn.dispatch?.('click');
+    }
+  });
   $('aiProvider').addEventListener('change', () => {
     const preset = ai.PRESETS[$('aiProvider').value];
     if (!preset) return;
@@ -60,7 +115,12 @@
     busy = true; $('aiSave').disabled = true; $('aiTest').disabled = true;
     try {
       const patch = Object.fromEntries(fields.map(k => [k, $(k).type === 'checkbox' ? $(k).checked : $(k).value.trim()]));
-      const c = ai.config(patch), key = $('aiKey').value.trim();
+      if (isCloudSelected()) {
+        patch.aiProvider = 'cloud';
+        patch.aiBase = ai.PRESETS.cloud.base;
+        patch.aiModel = '';
+      }
+      const c = ai.config(patch), key = c.provider === 'cloud' ? '' : $('aiKey').value.trim();
       if (patch.aiEnabled && !['ollama', 'cloud'].includes(c.provider) && !key) throw new Error('key');
       if (patch.aiLanguage === 'custom' && (!patch.aiCustomLanguage || patch.aiCustomLanguage.length > 80)) throw new Error('input');
       if (key.length > 4096 || /[\r\n]/.test(key)) throw new Error('key');
@@ -71,7 +131,9 @@
       if (c.provider !== 'cloud') await chrome.storage.local.set({ 'xh:aiKey': { base: c.base, key: c.provider === 'ollama' ? '' : key } });
       patch.aiBase = c.base; patch.aiConfigured = true;
       await XH.store.update(['settings'], s => Object.assign(s.settings, patch));
-      currentBase = c.base; status(XH.t('ai_saved'));
+      if (c.provider !== 'cloud') currentBase = c.base;
+      stored = { cloud: c.provider === 'cloud', provider: patch.aiProvider, enabled: patch.aiEnabled === true };
+      status(XH.t('ai_saved'));
     } catch (e) {
       // A malformed unsaved endpoint must never prevent turning the existing configuration off.
       if (!$('aiEnabled').checked) await XH.store.update(['settings'], s => { s.settings.aiEnabled = false; s.settings.aiConfigured = true; });

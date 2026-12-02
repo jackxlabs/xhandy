@@ -4170,6 +4170,34 @@ try {
     }
   });
 
+  await step("popup sign-in line appears for a signed-out user with AI off and disappears after Hide", async () => {
+    const p = await ctx.newPage();
+    try {
+      await updateSettings({ lang: "en", aiEnabled: false, popCloudHintHidden: false });
+      await p.goto(`chrome-extension://${extId}/src/options/options.html`);
+      await p.evaluate(() => chrome.storage.local.remove("xh:account"));
+
+      await p.goto(`chrome-extension://${extId}/src/popup/popup.html`);
+      await p.waitForSelector("#cloud-hint:not([hidden])", { timeout: 3000 });
+      assert.strictEqual((await p.textContent("#cloud-hint-link")).trim(), "Try AI reply drafts free: sign in to Xhandy");
+      assert.strictEqual(await p.getAttribute("#cloud-hint-link", "href"), `chrome-extension://${extId}/src/options/options.html#ai`);
+      assert.strictEqual((await p.textContent("#cloud-hint-hide")).trim(), "Hide");
+      assert.ok((await p.getAttribute("#cloud-hint-hide", "aria-label"))?.trim());
+
+      await p.click("#cloud-hint-hide");
+      await p.waitForSelector("#cloud-hint[hidden]", { state: "attached", timeout: 3000 });
+      await evalUntil(p, async () => (await chrome.storage.local.get("xh:settings"))["xh:settings"]?.popCloudHintHidden === true, null, 3000);
+
+      await p.reload();
+      await p.waitForSelector("#contact a");
+      await p.waitForTimeout(200);
+      assert.strictEqual(await p.$eval("#cloud-hint", (el) => el.hidden), true);
+    } finally {
+      await updateSettings({ popCloudHintHidden: false, lang: "auto" });
+      await p.close();
+    }
+  });
+
   if (LAYOUT === "modern") {
     await step("modern: home shows exact visible heat and preserved mutuals for the outer post", async () => {
       await updateSettings({ lang: "en", showAge: true, showHeat: true, showRel: true });

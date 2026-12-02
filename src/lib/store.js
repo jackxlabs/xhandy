@@ -16,6 +16,7 @@
       // How drafts sound: About me (aiAboutCustom false = follows the user's X bio), Avoid (aiAvoidCustom false = the built-in list in ai.js), Extra instructions.
       aiAboutCustom: false, aiAbout: "", aiAvoidCustom: false, aiAvoid: "", aiExtra: "",
       aiButton: true, // the AI button in X's reply boxes; off leaves only Alt+G
+      popCloudHintHidden: false, // hide the quiet sign-in hint line in the toolbar popup
       lang: "auto", // interface language: "auto" (follow browser), "en", "zh"
       staleHours: 48,
       showHeat: true, // colour the age chip by views per hour

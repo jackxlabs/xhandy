@@ -241,7 +241,7 @@
         opacity: 0.4;
         cursor: not-allowed;
       }
-      input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible {
+      input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible {
         outline: 2px solid var(--xh-accent);
         outline-offset: 2px;
       }
@@ -447,6 +447,100 @@
       }
       .note-tools input { margin-bottom: 0; }
       .note-tools select { width: 140px; min-width: 140px; }
+      .ai-source {
+        border: 0;
+        margin: 14px 0;
+        padding: 0;
+      }
+      .ai-source[hidden],
+      .ai-cloud-box[hidden],
+      #aiOwnFields[hidden],
+      #aiCloudSignedOut[hidden],
+      #aiCloudSignedIn[hidden] {
+        display: none !important;
+      }
+      .ai-source legend {
+        font-weight: 600;
+        font-size: 13.5px;
+        margin-bottom: 8px;
+        padding: 0;
+        color: var(--xh-fg);
+      }
+      .ai-source-options {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      @media (max-width: 560px) {
+        .ai-source-options {
+          grid-template-columns: 1fr;
+        }
+      }
+      .ai-source-card {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 12px 14px;
+        border: 1px solid var(--xh-line);
+        border-radius: 12px;
+        background: var(--xh-bg);
+        cursor: pointer;
+        transition: border-color 0.12s, background-color 0.12s;
+      }
+      .ai-source-card:hover {
+        background: var(--xh-subtle);
+      }
+      .ai-source-card:has(input:checked) {
+        border-color: var(--xh-accent);
+        background: var(--xh-subtle);
+      }
+      .ai-source-card input[type="radio"] {
+        margin: 3px 0 0;
+        accent-color: var(--xh-accent);
+        flex-shrink: 0;
+        cursor: pointer;
+      }
+      .ai-source-body {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+      }
+      .ai-source-title {
+        font-weight: 600;
+        font-size: 13.5px;
+        color: var(--xh-fg);
+      }
+      .ai-source-hint {
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--xh-muted);
+      }
+      .ai-cloud-box {
+        margin: 0 0 14px;
+        padding: 12px 14px;
+        border: 1px solid var(--xh-line);
+        border-radius: 12px;
+        background: var(--xh-chip);
+      }
+      .ai-cloud-box p {
+        margin: 0;
+        font-size: 13px;
+        color: var(--xh-fg);
+      }
+      #aiCloudSignedOut {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .ai-cloud-box a {
+        color: var(--xh-accent);
+        font-weight: 600;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
     </style>
   </head>
   <body>
@@ -817,10 +911,40 @@
               </div>
               <input id="aiEnabled" type="checkbox" role="switch" />
             </label>
-            <p><label for="aiProvider" data-i18n="ai_provider"></label> <select id="aiProvider"></select></p>
-            <p><label for="aiBase" data-i18n="ai_base"></label> <input id="aiBase" type="url"></p>
-            <p><label for="aiModel" data-i18n="ai_model"></label> <input id="aiModel" type="text"></p>
-            <p><label for="aiKey" data-i18n="ai_key"></label> <input id="aiKey" type="password" autocomplete="off" spellcheck="false"></p>
+            <fieldset id="aiSource" class="ai-source" hidden>
+              <legend data-i18n="ai_source_legend">Where drafts come from</legend>
+              <div class="ai-source-options">
+                <label class="ai-source-card">
+                  <input id="aiSourceCloud" type="radio" name="aiSource" value="cloud" />
+                  <span class="ai-source-body">
+                    <span class="ai-source-title" data-i18n="ai_cloud">Xhandy Cloud</span>
+                    <span class="ai-source-hint" data-i18n="ai_source_cloud_hint">30 free requests a month, no key needed. Needs a free xhandy.app account.</span>
+                  </span>
+                </label>
+                <label class="ai-source-card">
+                  <input id="aiSourceOwn" type="radio" name="aiSource" value="own" />
+                  <span class="ai-source-body">
+                    <span class="ai-source-title" data-i18n="ai_source_own">Your own provider</span>
+                    <span class="ai-source-hint" data-i18n="ai_source_own_hint">Use your own API key with any provider and model.</span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+            <div id="aiCloudBox" class="ai-cloud-box" hidden>
+              <div id="aiCloudSignedOut">
+                <p data-i18n="ai_cloud_signed_out">Sign in to use Xhandy Cloud.</p>
+                <button type="button" id="aiCloudLogin" class="btn primary" data-i18n="ai_cloud_signin">Sign in</button>
+              </div>
+              <div id="aiCloudSignedIn" hidden>
+                <p id="aiCloudSignedInText"><span id="aiCloudSignedInBefore"></span><a id="aiCloudAccount" href="#account" data-i18n="account_title">Account</a><span id="aiCloudSignedInAfter"></span></p>
+              </div>
+            </div>
+            <div id="aiOwnFields">
+              <p><label for="aiProvider" data-i18n="ai_provider"></label> <select id="aiProvider"></select></p>
+              <p><label for="aiBase" data-i18n="ai_base"></label> <input id="aiBase" type="url"></p>
+              <p><label for="aiModel" data-i18n="ai_model"></label> <input id="aiModel" type="text"></p>
+              <p><label for="aiKey" data-i18n="ai_key"></label> <input id="aiKey" type="password" autocomplete="off" spellcheck="false"></p>
+            </div>
             <p><label for="aiLanguage" data-i18n="ai_language"></label> <select id="aiLanguage"></select></p>
             <p><label for="aiCustomLanguage" data-i18n="ai_custom_language"></label> <input id="aiCustomLanguage" type="text"></p>
             <p><label for="aiTone" data-i18n="ai_tone"></label> <select id="aiTone"></select></p>

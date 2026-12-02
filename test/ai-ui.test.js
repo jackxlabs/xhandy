@@ -105,6 +105,10 @@ function loadScripts(ctx, files, { cloudEnabled, origin } = {}) {
 test('ai-options updates dropdowns on xh-lang-changed, clears key on provider switch, and saves in safe order', async () => {
   const doc = createDoc();
   for (const [id, tag, type] of [
+    ['aiSource', 'fieldset'], ['aiSourceCloud', 'input', 'radio'], ['aiSourceOwn', 'input', 'radio'],
+    ['aiCloudBox', 'div'], ['aiCloudSignedOut', 'div'], ['aiCloudSignedIn', 'div'],
+    ['aiCloudSignedInBefore', 'span'], ['aiCloudSignedInAfter', 'span'], ['aiCloudAccount', 'a'], ['aiCloudLogin', 'button'],
+    ['aiOwnFields', 'div'],
     ['aiProvider', 'select'], ['aiBase', 'input'], ['aiModel', 'input'], ['aiLanguage', 'select'],
     ['aiCustomLanguage', 'input'], ['aiTone', 'select'], ['aiExamples', 'input', 'checkbox'],
     ['aiEnabled', 'input', 'checkbox'], ['aiKey', 'input'], ['aiStatus', 'p'],
@@ -251,7 +255,9 @@ test('ai-options updates dropdowns on xh-lang-changed, clears key on provider sw
     ['update', true],
   ]);
   // Cloud configuration needs a session and must preserve the independent own-provider key.
-  doc.getElementById('aiProvider').value = 'cloud'; doc.getElementById('aiProvider').dispatch('change');
+  doc.getElementById('aiSourceCloud').checked = true; doc.getElementById('aiSourceCloud').dispatch('change');
+  assert.equal(doc.getElementById('aiOwnFields').hidden, true);
+  assert.equal(doc.getElementById('aiCloudBox').hidden, false);
   assert.equal(doc.getElementById('aiKey').disabled, true);
   doc.getElementById('aiEnabled').checked = true; trace.length = 0;
   doc.getElementById('aiSave').dispatch('click'); await new Promise(r => setImmediate(r));
@@ -260,8 +266,11 @@ test('ai-options updates dropdowns on xh-lang-changed, clears key on provider sw
   ctx.chrome.runtime.sendMessage = async () => ({ connected: true }); trace.length = 0;
   doc.getElementById('aiSave').dispatch('click'); await new Promise(r => setImmediate(r));
   assert.deepEqual(trace, [['perm', 'https://xhandy.app/*'], ['update', false], ['update', true]]);
+  assert.equal(state.settings.aiProvider, 'cloud');
   assert.equal(storedKey.key, 'new-secret'); assert.equal(state.settings.aiConfigured, true);
   state.settings.aiConfigured = false;
+  doc.getElementById('aiSourceOwn').checked = true; doc.getElementById('aiSourceOwn').dispatch('change');
+  assert.equal(doc.getElementById('aiProvider').value, 'openai', 'switching back to own restores previous preset');
   doc.getElementById('aiProvider').value = 'custom'; doc.getElementById('aiProvider').dispatch('change');
   trace.length = 0;
   doc.getElementById('aiSave').dispatch('click'); await new Promise(r => setImmediate(r));
@@ -1244,7 +1253,11 @@ async function runCloudSwitchTest(cloudOverride) {
   }
   for (const [id, tag, type] of [
     ['lang', 'select'], ['keySearch', 'input'], ['keyAddBtn', 'button'], ['export', 'button'], ['import-btn', 'button'], ['import', 'input'],
-    ['accountLogin', 'button'], ['accountLogout', 'button'], ['accountRefresh', 'button'], ['accountUpgrade', 'a'], ['accountManage', 'a'], ['accountStatus', 'p'],
+    ['accountLogin', 'button'], ['accountLogout', 'button'], ['accountRefresh', 'button'], ['accountUpgrade', 'a'], ['accountManage', 'a'], ['accountStatus', 'p'], ['accountChooseAi', 'p'],
+    ['aiSource', 'fieldset'], ['aiSourceCloud', 'input', 'radio'], ['aiSourceOwn', 'input', 'radio'],
+    ['aiCloudBox', 'div'], ['aiCloudSignedOut', 'div'], ['aiCloudSignedIn', 'div'],
+    ['aiCloudSignedInBefore', 'span'], ['aiCloudSignedInAfter', 'span'], ['aiCloudAccount', 'a'], ['aiCloudLogin', 'button'],
+    ['aiOwnFields', 'div'],
     ['aiProvider', 'select'], ['aiBase', 'input'], ['aiModel', 'input'], ['aiLanguage', 'select'],
     ['aiCustomLanguage', 'input'], ['aiTone', 'select'], ['aiExamples', 'input', 'checkbox'],
     ['aiEnabled', 'input', 'checkbox'], ['aiKey', 'input'], ['aiStatus', 'p'], ['aiSave', 'button'], ['aiTest', 'button'],
@@ -1318,12 +1331,18 @@ async function runCloudSwitchTest(cloudOverride) {
       assert.ok(messages.some(m => m.type === 'xh-account-status'), 'account status is requested');
       assert.equal(doc.getElementById('accountUpgrade').href, 'https://xhandy.app/en/pricing');
       assert.equal(doc.getElementById('accountManage').href, 'https://xhandy.app/en/account');
-      assert.equal(providerValues()[0], 'cloud', 'cloud option is first in AI provider dropdown (en)');
-      assert.equal(doc.getElementById('aiProvider').value, 'cloud', 'stored cloud provider is preserved');
+      assert.equal(doc.getElementById('aiSource').hidden, false, 'AI source radio group is visible');
+      assert.equal(doc.getElementById('aiSourceCloud').checked, true, 'stored cloud provider is selected via radio');
+      assert.equal(doc.getElementById('aiSourceOwn').checked, false);
+      assert.equal(doc.getElementById('aiCloudBox').hidden, false);
+      assert.equal(doc.getElementById('aiOwnFields').hidden, true);
+      assert.ok(!providerValues().includes('cloud'), 'own-provider dropdown omits cloud (en)');
       assert.equal(doc.getElementById('aiEnabled').checked, true);
       ctx.XH.setLang('zh'); doc.dispatch('xh-lang-changed');
-      assert.equal(providerValues()[0], 'cloud', 'cloud option stays listed in AI provider dropdown (zh)');
-      assert.equal(doc.getElementById('aiProvider').children[0].textContent, 'Xhandy 云端');
+      assert.ok(!providerValues().includes('cloud'), 'own-provider dropdown omits cloud (zh)');
+      assert.equal(doc.getElementById('aiSourceCloud').checked, true);
+      assert.equal(doc.getElementById('aiCloudAccount').textContent, '账号');
+      assert.equal(doc.getElementById('aiCloudSignedInBefore').textContent, '已登录。用量和套餐见「');
     } else {
       assert.equal(nav.account.hidden, true, 'Account nav item stays hidden');
       assert.equal(doc.getElementById('sec-account').hidden, true, '#sec-account stays hidden even with #account hash');
@@ -1343,8 +1362,12 @@ async function runCloudSwitchTest(cloudOverride) {
       assert.equal(messages.length, 0, 'account-options and ai-options make no status requests');
       assert.equal(doc.getElementById('accountUpgrade').href, undefined);
       assert.equal(doc.getElementById('accountManage').href, undefined);
+      assert.equal(doc.getElementById('aiSource').hidden, true, 'AI source radio group is hidden when CLOUD_ENABLED is false');
+      assert.equal(doc.getElementById('aiCloudBox').hidden, true);
+      assert.equal(doc.getElementById('aiOwnFields').hidden, false, 'select-only UI stays visible');
       assert.ok(!providerValues().includes('cloud'), 'no cloud option in AI provider dropdown (en)');
       assert.notEqual(doc.getElementById('aiProvider').value, 'cloud', 'stored cloud provider falls back cleanly');
+      assert.equal(doc.getElementById('aiProvider').value, 'openrouter');
       assert.equal(doc.getElementById('aiEnabled').checked, false);
       ctx.XH.setLang('zh'); doc.dispatch('xh-lang-changed');
       assert.ok(!providerValues().includes('cloud'), 'no cloud option in AI provider dropdown (zh)');
@@ -1427,4 +1450,301 @@ test('shipped build (CLOUD_ENABLED = true): options shows Account and cloud prov
 
 test('CLOUD_ENABLED = false switch: options hides Account and cloud provider, skips account requests, and composer offers own-key only', async () => {
   await runCloudSwitchTest(false);
+});
+
+test('ai-options radio group: first-time preselects cloud, hides/shows rows, reuses login flow, tracks xh-account-changed, restores own preset', async () => {
+  const doc = createDoc();
+  const accountNav = new El('button', doc);
+  accountNav.classList.add('opt-nav-item');
+  accountNav.dataset.section = 'account';
+  let navClicks = 0;
+  accountNav.addEventListener('click', () => { navClicks++; });
+  doc.append(accountNav);
+  for (const [id, tag, type] of [
+    ['sec-account', 'section'], ['accountLogin', 'button'], ['accountLogout', 'button'], ['accountRefresh', 'button'],
+    ['accountUpgrade', 'a'], ['accountManage', 'a'], ['accountStatus', 'p'], ['accountChooseAi', 'p'],
+    ['aiSource', 'fieldset'], ['aiSourceCloud', 'input', 'radio'], ['aiSourceOwn', 'input', 'radio'],
+    ['aiCloudBox', 'div'], ['aiCloudSignedOut', 'div'], ['aiCloudSignedIn', 'div'],
+    ['aiCloudSignedInBefore', 'span'], ['aiCloudSignedInAfter', 'span'], ['aiCloudAccount', 'a'], ['aiCloudLogin', 'button'],
+    ['aiOwnFields', 'div'],
+    ['aiProvider', 'select'], ['aiBase', 'input'], ['aiModel', 'input'], ['aiLanguage', 'select'],
+    ['aiCustomLanguage', 'input'], ['aiTone', 'select'], ['aiExamples', 'input', 'checkbox'],
+    ['aiEnabled', 'input', 'checkbox'], ['aiKey', 'input'], ['aiStatus', 'p'], ['aiSave', 'button'], ['aiTest', 'button'],
+    ['aiAbout', 'textarea'], ['aiAvoid', 'textarea'], ['aiExtra', 'textarea'],
+    ['aiAboutCount', 'span'], ['aiAvoidCount', 'span'], ['aiExtraCount', 'span'],
+    ['aiAboutStatus', 'p'], ['aiAboutRestore', 'button'], ['aiAvoidRestore', 'button'], ['aiPrefsStatus', 'p'],
+  ]) doc.register(id, tag, type);
+  doc.getElementById('sec-account').hidden = true;
+  doc.getElementById('aiCloudAccount').setAttribute('href', '#account');
+  Object.assign(doc.getElementById('aiAbout'), { maxLength: 600 });
+  Object.assign(doc.getElementById('aiAvoid'), { maxLength: 800 });
+  Object.assign(doc.getElementById('aiExtra'), { maxLength: 500 });
+
+  const state = {
+    settings: {
+      aiProvider: 'openrouter', aiBase: 'https://openrouter.ai/api/v1', aiModel: 'google/gemini-3.1-flash-lite',
+      aiLanguage: 'same', aiCustomLanguage: '', aiTone: 'friendly', aiExamples: true, aiEnabled: false, aiConfigured: false,
+      aiAbout: '', aiAboutCustom: false,
+    },
+    relMeta: { last: 0, scan: 0, me: { handle: null, followers: 0, id: null, bio: null, t: 0 } },
+  };
+  let connected = false, granted = true, writes = 0, statusCalls = 0;
+  const storageChanged = [], trace = [];
+  const origMatches = El.prototype.matches;
+  El.prototype.matches = function (sel) {
+    if (sel === '.opt-nav-item[data-section="account"]') return this.classList.contains('opt-nav-item') && this.dataset.section === 'account';
+    return origMatches.call(this, sel);
+  };
+  try {
+    const ctx = vm.createContext({
+      URL, document: doc, navigator: { language: 'en-US' }, setTimeout, clearTimeout,
+      CustomEvent: class { constructor(type) { this.type = type; } },
+      chrome: {
+        permissions: { request: async p => { trace.push(['perm', p.origins[0]]); return granted; } },
+        tabs: { create: async p => { trace.push(['tab', p.url]); } },
+        storage: {
+          local: { get: async () => ({}), set: async () => {} },
+          onChanged: { addListener: fn => storageChanged.push(fn) },
+        },
+        runtime: {
+          id: 'ext-radio-test',
+          sendMessage: async msg => {
+            if (msg.type === 'xh-account-status') { statusCalls++; return connected ? { connected: true } : { error: 'login' }; }
+            return {};
+          },
+        },
+      },
+    });
+    loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js'], { cloudEnabled: true });
+    ctx.XH.setLang('en');
+    ctx.XH.store = {
+      get: async () => ({ settings: { ...state.settings }, relMeta: { ...state.relMeta, me: { ...state.relMeta.me } } }),
+      update: async (_parts, fn) => { writes++; fn(state); },
+    };
+    loadScripts(ctx, ['src/options/ai-options.js', 'src/options/account-options.js']);
+    await settle();
+
+    // 1. First-time user (aiConfigured=false, no saved key) preselects Xhandy Cloud without saving or enabling AI.
+    assert.equal(doc.getElementById('aiSource').hidden, false);
+    assert.equal(doc.getElementById('aiSourceCloud').checked, true);
+    assert.equal(doc.getElementById('aiSourceOwn').checked, false);
+    assert.equal(doc.getElementById('aiOwnFields').hidden, true);
+    assert.equal(doc.getElementById('aiCloudBox').hidden, false);
+    assert.equal(doc.getElementById('aiCloudSignedOut').hidden, false);
+    assert.equal(doc.getElementById('aiCloudSignedIn').hidden, true);
+    assert.equal(doc.getElementById('aiEnabled').checked, false);
+    assert.equal(writes, 0, 'preselection never writes to storage');
+    assert.ok(!doc.getElementById('aiProvider').children.some(o => o.value === 'cloud'), 'select omits cloud');
+
+    // 2. Clicking Sign in in the AI section reuses account-options login flow (permission + localized URL).
+    granted = false;
+    doc.getElementById('aiCloudLogin').dispatch('click'); await settle();
+    assert.deepEqual(trace, [['perm', 'https://xhandy.app/*']]);
+    assert.equal(doc.getElementById('aiStatus').textContent, ctx.XH.t('ai_error_permission'));
+    granted = true; trace.length = 0;
+    doc.getElementById('aiCloudLogin').dispatch('click'); await settle();
+    assert.deepEqual(trace, [
+      ['perm', 'https://xhandy.app/*'],
+      ['tab', 'https://xhandy.app/en/login?client=extension&extension_id=ext-radio-test'],
+    ]);
+    assert.equal(doc.getElementById('aiStatus').textContent, ctx.XH.t('account_login_opened'));
+
+    // 3. Account storage change dispatches xh-account-changed -> switches block to signed-in with Account link.
+    connected = true;
+    for (const fn of storageChanged) fn({ 'xh:account': { newValue: { token: 'tok', expiresAt: '2099-01-01T00:00:00Z' } } }, 'local');
+    await settle();
+    assert.equal(doc.getElementById('aiCloudSignedOut').hidden, true);
+    assert.equal(doc.getElementById('aiCloudSignedIn').hidden, false);
+    assert.equal(doc.getElementById('aiCloudAccount').getAttribute('href'), '#account');
+    assert.equal(doc.getElementById('aiStatus').textContent, '', 'login-opened notice clears after sign-in');
+    doc.getElementById('aiCloudAccount').dispatch('click');
+    assert.equal(navClicks, 1, 'Account link opens the Account section');
+
+    // 4. Switching to own provider shows the provider fields, makes no status requests, and restores chosen preset across toggles.
+    const callsBeforeSwitch = statusCalls;
+    doc.getElementById('aiSourceOwn').checked = true; doc.getElementById('aiSourceOwn').dispatch('change');
+    assert.equal(doc.getElementById('aiOwnFields').hidden, false);
+    assert.equal(doc.getElementById('aiCloudBox').hidden, true);
+    assert.equal(doc.getElementById('aiProvider').value, 'openrouter');
+    assert.equal(doc.getElementById('aiEnabled').checked, false);
+    doc.getElementById('aiProvider').value = 'anthropic'; doc.getElementById('aiProvider').dispatch('change');
+    assert.equal(doc.getElementById('aiModel').value, ctx.XH.ai.PRESETS.anthropic.model);
+    doc.getElementById('aiSourceCloud').checked = true; doc.getElementById('aiSourceCloud').dispatch('change');
+    assert.equal(doc.getElementById('aiOwnFields').hidden, true);
+    assert.equal(doc.getElementById('aiCloudBox').hidden, false);
+    doc.getElementById('aiSourceOwn').checked = true; doc.getElementById('aiSourceOwn').dispatch('change');
+    assert.equal(doc.getElementById('aiOwnFields').hidden, false);
+    assert.equal(doc.getElementById('aiProvider').value, 'anthropic', 'restores previously chosen own preset');
+    assert.equal(doc.getElementById('aiModel').value, ctx.XH.ai.PRESETS.anthropic.model);
+    assert.equal(statusCalls, callsBeforeSwitch, 'switching radios never calls xh-account-status');
+
+    // 5. Signing out updates the cloud status block back to signed-out without reload.
+    connected = false;
+    for (const fn of storageChanged) fn({ 'xh:account': { oldValue: { token: 'tok' } } }, 'local');
+    await settle();
+    assert.equal(doc.getElementById('aiCloudSignedOut').hidden, false);
+    assert.equal(doc.getElementById('aiCloudSignedIn').hidden, true);
+  } finally {
+    El.prototype.matches = origMatches;
+  }
+});
+
+for (const [label, settings, key, back] of [
+  ['configured Ollama user with an empty saved key stays on own provider', { aiProvider: 'ollama', aiBase: 'http://localhost:11434/v1', aiModel: 'llama3.2', aiEnabled: true, aiConfigured: true }, { base: 'http://localhost:11434/v1', key: '' }, 'aiSourceOwn'],
+  ['signed-in cloud user with AI on keeps AI on after looking at the other option', { aiProvider: 'cloud', aiBase: 'https://xhandy.app', aiModel: '', aiEnabled: true, aiConfigured: true }, undefined, 'aiSourceCloud'],
+]) test(`ai-options radio group: ${label}`, async () => {
+  const doc = createDoc();
+  for (const [id, tag, type] of [
+    ['sec-account', 'section'], ['accountLogin', 'button'], ['accountLogout', 'button'], ['accountRefresh', 'button'],
+    ['accountUpgrade', 'a'], ['accountManage', 'a'], ['accountStatus', 'p'], ['accountChooseAi', 'p'],
+    ['aiSource', 'fieldset'], ['aiSourceCloud', 'input', 'radio'], ['aiSourceOwn', 'input', 'radio'],
+    ['aiCloudBox', 'div'], ['aiCloudSignedOut', 'div'], ['aiCloudSignedIn', 'div'],
+    ['aiCloudSignedInBefore', 'span'], ['aiCloudSignedInAfter', 'span'], ['aiCloudAccount', 'a'], ['aiCloudLogin', 'button'],
+    ['aiOwnFields', 'div'],
+    ['aiProvider', 'select'], ['aiBase', 'input'], ['aiModel', 'input'], ['aiLanguage', 'select'],
+    ['aiCustomLanguage', 'input'], ['aiTone', 'select'], ['aiExamples', 'input', 'checkbox'],
+    ['aiEnabled', 'input', 'checkbox'], ['aiKey', 'input'], ['aiStatus', 'p'], ['aiSave', 'button'], ['aiTest', 'button'],
+    ['aiAbout', 'textarea'], ['aiAvoid', 'textarea'], ['aiExtra', 'textarea'],
+    ['aiAboutCount', 'span'], ['aiAvoidCount', 'span'], ['aiExtraCount', 'span'],
+    ['aiAboutStatus', 'p'], ['aiAboutRestore', 'button'], ['aiAvoidRestore', 'button'], ['aiPrefsStatus', 'p'],
+  ]) doc.register(id, tag, type);
+  Object.assign(doc.getElementById('aiAbout'), { maxLength: 600 });
+  Object.assign(doc.getElementById('aiAvoid'), { maxLength: 800 });
+  Object.assign(doc.getElementById('aiExtra'), { maxLength: 500 });
+  const state = {
+    settings: { aiLanguage: 'same', aiCustomLanguage: '', aiTone: 'friendly', aiExamples: true, aiAbout: '', aiAboutCustom: false, ...settings },
+    relMeta: { last: 0, scan: 0, me: { handle: null, followers: 0, id: null, bio: null, t: 0 } },
+  };
+  let writes = 0;
+  const ctx = vm.createContext({
+    URL, document: doc, navigator: { language: 'en-US' }, setTimeout, clearTimeout,
+    CustomEvent: class { constructor(type) { this.type = type; } },
+    chrome: {
+      permissions: { request: async () => true },
+      tabs: { create: async () => {} },
+      storage: { local: { get: async () => (key ? { 'xh:aiKey': key } : {}), set: async () => {} }, onChanged: { addListener() {} } },
+      runtime: { id: 'ext-radio-test', sendMessage: async msg => (msg.type === 'xh-account-status' ? { connected: true } : {}) },
+    },
+  });
+  loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/ai.js'], { cloudEnabled: true });
+  ctx.XH.setLang('en');
+  ctx.XH.store = {
+    get: async () => ({ settings: { ...state.settings }, relMeta: { ...state.relMeta, me: { ...state.relMeta.me } } }),
+    update: async (_parts, fn) => { writes++; fn(state); },
+  };
+  loadScripts(ctx, ['src/options/ai-options.js', 'src/options/account-options.js']);
+  await settle();
+  const other = back === 'aiSourceOwn' ? 'aiSourceCloud' : 'aiSourceOwn';
+  assert.equal(doc.getElementById(back).checked, true, 'shows the saved source');
+  assert.equal(doc.getElementById(other).checked, false);
+  assert.equal(doc.getElementById('aiCloudBox').hidden, back !== 'aiSourceCloud');
+  assert.equal(doc.getElementById('aiOwnFields').hidden, back === 'aiSourceCloud');
+  assert.equal(doc.getElementById('aiEnabled').checked, true);
+  doc.getElementById(other).checked = true; doc.getElementById(other).dispatch('change');
+  assert.equal(doc.getElementById('aiEnabled').checked, false, 'a different source turns AI off in the form');
+  doc.getElementById(back).checked = true; doc.getElementById(back).dispatch('change');
+  assert.equal(doc.getElementById('aiEnabled').checked, true, 'coming back to the saved source restores the saved switch');
+  assert.equal(writes, 0);
+});
+
+test('popup sign-in line: shown only for signed-out + AI off + CLOUD_ENABLED, hides and persists popCloudHintHidden, makes no network requests', async () => {
+  const futureExpiry = new Date(Date.now() + 86400000).toISOString();
+  const pastExpiry = new Date(Date.now() - 86400000).toISOString();
+  async function openPopup({ settings = {}, account, cloudEnabled = true } = {}) {
+    const doc = createDoc();
+    doc.documentElement = new El('html', doc);
+    const hint = doc.register('cloud-hint', 'div');
+    hint.hidden = true;
+    const link = doc.register('cloud-hint-link', 'a');
+    link.setAttribute('data-i18n', 'pop_cloud_hint');
+    const hide = doc.register('cloud-hint-hide', 'button');
+    hide.setAttribute('data-i18n', 'pop_cloud_hide');
+    hint.append(link, hide);
+    doc.append(hint);
+
+    const data = { 'xh:v': 6, 'xh:settings': { ...settings } };
+    if (account !== undefined) data['xh:account'] = account;
+    const createdTabs = [];
+    const origMatches = El.prototype.matches;
+    El.prototype.matches = function (sel) {
+      if (sel === '[data-i18n]') return 'data-i18n' in this.attrs;
+      return origMatches.call(this, sel);
+    };
+    try {
+      const ctx = vm.createContext({
+        URL, document: doc, navigator: { language: 'en-US' },
+        fetch: () => { throw new Error('popup must never make a network request'); },
+        chrome: {
+          runtime: {
+            getURL: p => 'chrome-extension://ext-pop/' + p,
+            sendMessage: () => { throw new Error('popup must read account locally without messaging background'); },
+          },
+          tabs: {
+            query: async () => [],
+            create: async opts => { createdTabs.push(opts.url); },
+          },
+          storage: {
+            local: {
+              get: async keys => {
+                const list = keys == null ? Object.keys(data) : [].concat(keys);
+                return Object.fromEntries(list.filter(k => k in data).map(k => [k, structuredClone(data[k])]));
+              },
+              set: async obj => {
+                for (const [k, v] of Object.entries(obj)) data[k] = structuredClone(v);
+              },
+              remove: async keys => {
+                for (const k of [].concat(keys)) delete data[k];
+              },
+            },
+            onChanged: { addListener() {} },
+          },
+        },
+      });
+      loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/store.js', 'src/lib/ai.js', 'src/popup/popup.js'], { cloudEnabled });
+      for (let i = 0; i < 5; i++) await settle();
+      return { doc, ctx, data, createdTabs, hint, link, hide };
+    } finally {
+      El.prototype.matches = origMatches;
+    }
+  }
+
+  // 1. Signed out + AI off + CLOUD_ENABLED=true -> shown in both en and zh; link opens options #ai.
+  const en = await openPopup({ settings: { lang: 'en', aiEnabled: false } });
+  assert.equal(en.hint.hidden, false);
+  assert.equal(en.link.textContent, 'Try AI reply drafts free: sign in to Xhandy');
+  assert.equal(en.link.href, 'chrome-extension://ext-pop/src/options/options.html#ai');
+  assert.equal(en.hide.textContent, 'Hide');
+  assert.equal(en.hide.getAttribute('aria-label'), 'Hide sign-in prompt');
+  en.link.dispatch('click');
+  assert.deepEqual(en.createdTabs, ['chrome-extension://ext-pop/src/options/options.html#ai']);
+
+  const zh = await openPopup({ settings: { lang: 'zh', aiEnabled: false } });
+  assert.equal(zh.hint.hidden, false);
+  assert.equal(zh.link.textContent, '免费试用 AI 回复草稿：登录 Xhandy');
+  assert.equal(zh.hide.textContent, '不再显示');
+  assert.equal(zh.hide.getAttribute('aria-label'), '不再显示登录提示');
+
+  // 2. Clicking Hide hides the line and persists popCloudHintHidden: true; reopening stays hidden.
+  en.hide.dispatch('click');
+  for (let i = 0; i < 5; i++) await settle();
+  assert.equal(en.hint.hidden, true);
+  assert.equal(en.data['xh:settings'].popCloudHintHidden, true);
+  const afterHide = await openPopup({ settings: en.data['xh:settings'] });
+  assert.equal(afterHide.hint.hidden, true);
+
+  // 3. Valid local xh:account session (signed in) -> hidden.
+  const signedIn = await openPopup({ settings: { aiEnabled: false }, account: { token: 'valid-token', expiresAt: futureExpiry, id: 's1' } });
+  assert.equal(signedIn.hint.hidden, true);
+
+  // 4. Expired local xh:account session -> treated as signed out -> shown.
+  const expired = await openPopup({ settings: { aiEnabled: false }, account: { token: 'old-token', expiresAt: pastExpiry, id: 's1' } });
+  assert.equal(expired.hint.hidden, false);
+
+  // 5. AI enabled -> hidden even when signed out.
+  const aiOn = await openPopup({ settings: { aiEnabled: true } });
+  assert.equal(aiOn.hint.hidden, true);
+
+  // 6. CLOUD_ENABLED=false -> hidden even when signed out and AI off.
+  const cloudOff = await openPopup({ settings: { aiEnabled: false }, cloudEnabled: false });
+  assert.equal(cloudOff.hint.hidden, true);
 });

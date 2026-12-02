@@ -257,9 +257,18 @@
     return c.map(s => s.trim());
   }
   function cloudUrl(page, lang = 'en') { return `${CLOUD_ORIGIN}/${lang === 'zh' ? 'zh' : 'en'}/${page}`; }
+  // Validates a local xh:account session record (used by both the worker and popup without network calls).
+  function accountSession(raw, now = Date.now()) {
+    if (!raw || typeof raw.token !== 'string' || !/^[\x21-\x7e]{1,4096}$/.test(raw.token) ||
+        typeof raw.expiresAt !== 'string' || !Number.isFinite(Date.parse(raw.expiresAt)) ||
+        Date.parse(raw.expiresAt) <= now) return null;
+    const id = raw.sessionId ?? raw.id;
+    if (id != null && (typeof id !== 'string' || !/^[\w-]{1,200}$/.test(id))) return null;
+    return { token: raw.token, expiresAt: new Date(raw.expiresAt).toISOString(), ...(id ? { id } : {}) };
+  }
   function count(text) {
     // shortcut: approximate X weights; full URL/emoji normalization needs twitter-text if exact limits become a product requirement.
     return [...text.normalize('NFC')].reduce((n, c) => { const p = c.codePointAt(0); return n + (p <= 0x10ff || (p >= 0x2000 && p <= 0x200d) || (p >= 0x2010 && p <= 0x201f) || (p >= 0x2032 && p <= 0x2037) ? 1 : 2); }, 0);
   }
-  XH.ai = { CLOUD_ENABLED, CLOUD_ORIGIN, CLOUD_PERMISSION, AVOID, PREF_LIMITS, ABOUT_LANGUAGES, prefs, aboutInput, aboutPrompt, aboutResponse, clip, cloudBody, cloudAboutBody, cloudAbout, cloudError, cloudCandidates, cloudUrl, usage, PRESETS, LANGUAGES, languageLabel, TONES, ACTIONS, config, input, examples, postLanguage, prompt, request, response, count };
+  XH.ai = { CLOUD_ENABLED, CLOUD_ORIGIN, CLOUD_PERMISSION, AVOID, PREF_LIMITS, ABOUT_LANGUAGES, prefs, aboutInput, aboutPrompt, aboutResponse, clip, cloudBody, cloudAboutBody, cloudAbout, cloudError, cloudCandidates, cloudUrl, accountSession, usage, PRESETS, LANGUAGES, languageLabel, TONES, ACTIONS, config, input, examples, postLanguage, prompt, request, response, count };
 })();

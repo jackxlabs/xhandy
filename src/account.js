@@ -5,12 +5,7 @@
   function serial(fn) { const next = chain.then(fn); chain = next.catch(() => {}); return next; }
   async function current() { return (await chrome.storage.local.get(KEY))[KEY]; }
   function session(message) {
-    if (message?.type !== 'auth.session' || typeof message.token !== 'string' ||
-        !/^[\x21-\x7e]{1,4096}$/.test(message.token) || typeof message.expiresAt !== 'string' ||
-        !Number.isFinite(Date.parse(message.expiresAt)) || Date.parse(message.expiresAt) <= Date.now()) return null;
-    const id = message.sessionId ?? message.id;
-    if (id != null && (typeof id !== 'string' || !/^[\w-]{1,200}$/.test(id))) return null;
-    return { token: message.token, expiresAt: new Date(message.expiresAt).toISOString(), ...(id ? { id } : {}) };
+    return message?.type === 'auth.session' ? ai.accountSession(message) : null;
   }
   function clear(account) {
     return serial(async () => { if ((await current())?.token === account?.token) await chrome.storage.local.remove(KEY); });

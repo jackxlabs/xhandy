@@ -228,7 +228,47 @@
     });
   }
 
-  // 4. Can Xhandy still find posts on the X tab? Asked of that tab's content script; nothing leaves the browser.
+  // 4. Quiet sign-in hint line: local check only (never makes a network request).
+  const cloudHint = document.getElementById("cloud-hint");
+  const cloudHintLink = document.getElementById("cloud-hint-link");
+  const cloudHintHide = document.getElementById("cloud-hint-hide");
+  if (cloudHint && cloudHintLink && cloudHintHide) {
+    const account = (await chrome.storage.local.get("xh:account"))["xh:account"];
+    const signedIn = Boolean(XH.ai && XH.ai.accountSession && XH.ai.accountSession(account));
+    const showHint = Boolean(
+      XH.ai &&
+        XH.ai.CLOUD_ENABLED &&
+        !signedIn &&
+        !(s.settings && s.settings.aiEnabled) &&
+        !(s.settings && s.settings.popCloudHintHidden)
+    );
+    cloudHintHide.setAttribute("aria-label", XH.t("pop_cloud_hide_label"));
+    if (showHint) {
+      const aiUrl = chrome.runtime.getURL("src/options/options.html#ai");
+      cloudHintLink.href = aiUrl;
+      cloudHintLink.addEventListener("click", (e) => {
+        if (chrome.tabs && typeof chrome.tabs.create === "function") {
+          e.preventDefault();
+          chrome.tabs.create({ url: aiUrl });
+        }
+      });
+      cloudHintHide.addEventListener("click", async () => {
+        cloudHint.hidden = true;
+        try {
+          await store.update(["settings"], (st) => {
+            st.settings.popCloudHintHidden = true;
+          });
+        } catch {
+          // shortcut: a failed write only means the line shows again next time; nothing to tell the user.
+        }
+      });
+      cloudHint.hidden = false;
+    } else {
+      cloudHint.hidden = true;
+    }
+  }
+
+  // 5. Can Xhandy still find posts on the X tab? Asked of that tab's content script; nothing leaves the browser.
   // When it can't, show a line and a structure-only report the user can copy and send themselves.
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
