@@ -51,7 +51,7 @@ Mac 上 `Alt` 是 `Option` 键。完整说明见 [README 的中文说明](https:
 
 Xhandy 不会替你点击、发送或关注。AI 默认关闭，开启前 X 页面上不出现任何 AI 控件。在设置 → AI 中用你自己的密钥或「Xhandy 云端」配置服务商并授权后，在回复框按 Alt+G 生成候选，点选才填入，发送由你操作。自带密钥时，原帖、草稿、「关于我」、「避免」、其他要求及可选样例直接发给你选的服务商，密钥只存本机且不进导出。
 
-可选 Xhandy 账号与云端 AI：在设置 → 账号登录 xhandy.app（免费，每月 30 次云端 AI，不用密钥），再在设置 → AI 选择「Xhandy 云端」并开启 AI。登录不会自动开启 AI，也只连接 xhandy.app 查询账号和用量；生成草稿时才会发送原帖、草稿、「关于我」、「避免」、其他要求及可选样例。xhandy.app 不保存这些文本，只记次数；请求经由 xhandy.app 发往 OpenRouter（按 OpenRouter 的隐私政策处理，仅交给它标注为不收集数据的托管商，当前模型为由其中一家托管商运行的 DeepSeek V4.1 Flash，不可用时回退到 Qwen3 235B）。登录令牌只存本机且不进导出。
+可选 Xhandy 账号与云端 AI：在设置 → 账号登录 xhandy.app（免费，每月 30 次云端 AI，不用密钥），再在设置 → AI 选择「Xhandy 云端」并开启 AI。登录不会自动开启 AI，也只连接 xhandy.app 查询账号和用量；生成草稿时才会发送原帖、草稿、「关于我」、「避免」、其他要求及可选样例。xhandy.app 不保存这些文本，只记录每次请求的用量、成本、模型和结果；请求经由 xhandy.app 发往 OpenRouter（按 OpenRouter 的隐私政策处理，仅交给它标注为不收集数据的托管商，当前模型为由其中一家托管商运行的 DeepSeek V4.1 Flash，不可用时回退到 Qwen3 235B）。登录令牌只存本机且不进导出。
 
 想让草稿更像你：在设置 → AI 的「草稿的口吻」里写「关于我」（默认预填你自己的 X 简介，可随时修改）、要避免的写法和其他要求，边打边保存；自己主页的简介下方有「生成关于我」按钮，点了才发送，点「保存」才存下（用 Xhandy 云端时算一次云端 AI）。
 
@@ -76,7 +76,7 @@ Xhandy 不会替你点击、发送或关注。AI 默认关闭，开启前 X 页�
 
 Xhandy never clicks, sends or follows for you. AI is off by default, and nothing of it shows on X until you turn it on: set up AI in Options → AI with your own key or Xhandy Cloud, then use Alt+G in a reply composer. Only selecting a candidate inserts text; you send manually. With your own key, the post, draft, About me, Avoid, Extra instructions and optional examples go directly to your provider; keys stay local and are excluded from export.
 
-Optional Xhandy account and cloud AI: sign in under Options → Account at xhandy.app (free, 30 cloud AI uses/month, no key), then choose Xhandy Cloud and turn AI on in Options → AI. Signing in alone does not enable AI and only connects to xhandy.app for account details and usage; requesting a draft sends the post, draft, About me, Avoid, Extra instructions and optional examples through xhandy.app to OpenRouter, handled under OpenRouter's own privacy policy and passed only to hosting companies it lists as not collecting the data (the model is currently DeepSeek V4.1 Flash, run by one of those hosts, or Qwen3 235B if unavailable). xhandy.app retains only usage counts, not your text, and your account session token stays local and is excluded from export.
+Optional Xhandy account and cloud AI: sign in under Options → Account at xhandy.app (free, 30 cloud AI uses/month, no key), then choose Xhandy Cloud and turn AI on in Options → AI. Signing in alone does not enable AI and only connects to xhandy.app for account details and usage; requesting a draft sends the post, draft, About me, Avoid, Extra instructions and optional examples through xhandy.app to OpenRouter, handled under OpenRouter's own privacy policy and passed only to hosting companies it lists as not collecting the data (the model is currently DeepSeek V4.1 Flash, run by one of those hosts, or Qwen3 235B if unavailable). xhandy.app does not keep your text, only each request's token use, cost, model and outcome, and your account session token stays local and is excluded from export.
 
 To make drafts sound like you, fill in How drafts sound in Options → AI (About me — pre-filled from your X bio until you edit it — Avoid, and Extra instructions; saved as you type). A Draft About me button under your bio on your own profile drafts one for you; it sends only when pressed and saves only when you press Save (counts as one cloud AI use on Xhandy Cloud).
 Feedback: DM [@JackHuang47](https://x.com/JackHuang47) on X.
