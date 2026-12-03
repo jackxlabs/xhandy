@@ -4170,30 +4170,56 @@ try {
     }
   });
 
-  await step("popup sign-in line appears for a signed-out user with AI off and disappears after Hide", async () => {
+  await step("signed-out popup privacy line shows sign-in link and opens options at #ai", async () => {
     const p = await ctx.newPage();
+    let optPage;
     try {
-      await updateSettings({ lang: "en", aiEnabled: false, popCloudHintHidden: false });
+      await updateSettings({ lang: "en", aiEnabled: false });
       await p.goto(`chrome-extension://${extId}/src/options/options.html`);
       await p.evaluate(() => chrome.storage.local.remove("xh:account"));
 
-      await p.goto(`chrome-extension://${extId}/src/popup/popup.html`);
-      await p.waitForSelector("#cloud-hint:not([hidden])", { timeout: 3000 });
-      assert.strictEqual((await p.textContent("#cloud-hint-link")).trim(), "Try AI reply drafts free: sign in to Xhandy");
-      assert.strictEqual(await p.getAttribute("#cloud-hint-link", "href"), `chrome-extension://${extId}/src/options/options.html#ai`);
-      assert.strictEqual((await p.textContent("#cloud-hint-hide")).trim(), "Hide");
-      assert.ok((await p.getAttribute("#cloud-hint-hide", "aria-label"))?.trim());
+      for (const [lang, linkText, fullText] of [
+        [
+          "zh",
+          "登录 xhandy.app",
+          "默认不联网。可选：登录 xhandy.app，每月免费 30 次云端 AI 草稿。开启 AI 后只使用你选的服务商或 Xhandy 云端。",
+        ],
+        [
+          "en",
+          "sign in to xhandy.app",
+          "Offline by default. Optional: sign in to xhandy.app for 30 free cloud AI drafts a month. Enabled AI uses only the provider you choose or Xhandy Cloud.",
+        ],
+      ]) {
+        await updateSettings({ lang });
+        await p.goto(`chrome-extension://${extId}/src/popup/popup.html`);
+        await p.waitForSelector("#pop-data a", { timeout: 3000 });
+        assert.strictEqual((await p.textContent("#pop-data")).trim(), fullText);
+        assert.strictEqual((await p.textContent("#pop-data a")).trim(), linkText);
+        assert.strictEqual(await p.getAttribute("#pop-data a", "href"), `chrome-extension://${extId}/src/options/options.html#ai`);
+        assert.strictEqual(await p.$("#cloud-hint"), null);
+        assert.strictEqual(
+          await p.evaluate(() => {
+            const a = document.querySelector("#pop-data a");
+            a.focus();
+            return document.activeElement === a;
+          }),
+          true
+        );
+        assert.strictEqual(
+          await p.evaluate(() => document.body.scrollWidth <= document.body.clientWidth),
+          true,
+          `popup must fit width without horizontal scroll in ${lang}`
+        );
+      }
 
-      await p.click("#cloud-hint-hide");
-      await p.waitForSelector("#cloud-hint[hidden]", { state: "attached", timeout: 3000 });
-      await evalUntil(p, async () => (await chrome.storage.local.get("xh:settings"))["xh:settings"]?.popCloudHintHidden === true, null, 3000);
-
-      await p.reload();
-      await p.waitForSelector("#contact a");
-      await p.waitForTimeout(200);
-      assert.strictEqual(await p.$eval("#cloud-hint", (el) => el.hidden), true);
+      const newTab = ctx.waitForEvent("page");
+      await p.click("#pop-data a");
+      optPage = await newTab;
+      await optPage.waitForSelector("#sec-ai:not([hidden])", { timeout: 5000 });
+      assert.strictEqual(optPage.url(), `chrome-extension://${extId}/src/options/options.html#ai`);
     } finally {
-      await updateSettings({ popCloudHintHidden: false, lang: "auto" });
+      await updateSettings({ lang: "auto" });
+      await optPage?.close();
       await p.close();
     }
   });

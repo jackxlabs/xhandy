@@ -321,6 +321,17 @@
       .pop-footer svg {
         flex-shrink: 0;
       }
+      #pop-data {
+        min-width: 0;
+      }
+      .pop-footer a {
+        color: var(--xh-accent);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      .pop-footer a:hover {
+        color: var(--xh-fg);
+      }
       .pop-contact {
         margin: 4px 0 0;
         text-align: center;
@@ -335,6 +346,7 @@
       .pop-contact a:hover {
         color: var(--xh-fg);
       }
+      .pop-footer a:focus-visible,
       .pop-contact a:focus-visible,
       .pop-diag button:focus-visible {
         outline: 2px solid var(--xh-accent);
@@ -380,52 +392,6 @@
         font-size: 10px;
         white-space: pre-wrap;
         word-break: break-all;
-      }
-      .pop-cloud-hint {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        margin: 0 0 8px;
-        padding: 7px 10px;
-        border: 1px solid var(--xh-line);
-        border-radius: 8px;
-        background: var(--xh-surface);
-        font-size: 11.5px;
-      }
-      .pop-cloud-hint[hidden] {
-        display: none !important;
-      }
-      .pop-cloud-hint a {
-        color: var(--xh-accent);
-        text-decoration: none;
-        font-weight: 500;
-        min-width: 0;
-      }
-      .pop-cloud-hint a:hover {
-        text-decoration: underline;
-        text-underline-offset: 2px;
-      }
-      .pop-cloud-hint a:focus-visible,
-      .pop-cloud-hide:focus-visible {
-        outline: 2px solid var(--xh-accent);
-        outline-offset: 1px;
-        border-radius: 3px;
-      }
-      .pop-cloud-hide {
-        flex-shrink: 0;
-        padding: 2px 6px;
-        border: none;
-        background: transparent;
-        color: var(--xh-muted);
-        font: inherit;
-        font-size: 11px;
-        cursor: pointer;
-        border-radius: 4px;
-      }
-      .pop-cloud-hide:hover {
-        background: var(--xh-chip);
-        color: var(--xh-fg);
       }
     </style>
   </head>
@@ -529,14 +495,9 @@
       </details>
     </div>
 
-    <div class="pop-cloud-hint" id="cloud-hint" hidden>
-      <a id="cloud-hint-link" href="#" data-i18n="pop_cloud_hint">Try AI reply drafts free: sign in to Xhandy</a>
-      <button type="button" id="cloud-hint-hide" class="pop-cloud-hide" data-i18n="pop_cloud_hide" aria-label="Hide sign-in prompt">Hide</button>
-    </div>
-
     <footer class="pop-footer">
       <span id="lock-icon"></span>
-      <span data-i18n="pop_data">Data stays in this browser.</span>
+      <span id="pop-data" data-i18n="pop_data">Data stays in this browser.</span>
     </footer>
     <p class="pop-contact" id="contact"></p>
 

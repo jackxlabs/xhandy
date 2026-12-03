@@ -659,6 +659,12 @@ test('privacy summaries match the shipped account and cloud state in both langua
       if (cloudOn) assert.match(ctx.XH.t(key), /xhandy\.app/);
       else assert.doesNotMatch(ctx.XH.t(key), /xhandy\.app/);
     }
+    if (cloudOn) {
+      for (const prefix of ['pop_data_out_', 'pop_data_in_']) {
+        const text = ctx.XH.t(prefix + 'before') + ctx.XH.t(prefix + 'link') + ctx.XH.t(prefix + 'after');
+        assert.match(text, /xhandy\.app/);
+      }
+    }
     for (const key of ['opt_data_disclosure', 'ai_notice']) {
       if (cloudOn) assert.match(ctx.XH.t(key), /xhandy\.app/);
       else assert.doesNotMatch(ctx.XH.t(key), /xhandy\.app|Xhandy Cloud|Xhandy 云端/);
@@ -1647,20 +1653,24 @@ for (const [label, settings, key, back] of [
   assert.equal(writes, 0);
 });
 
-test('popup sign-in line: shown only for signed-out + AI off + CLOUD_ENABLED, hides and persists popCloudHintHidden, makes no network requests', async () => {
+test('popup privacy line: links to #ai when signed out, #account when signed in, plain pop_data when CLOUD_ENABLED = false, no network', async () => {
   const futureExpiry = new Date(Date.now() + 86400000).toISOString();
   const pastExpiry = new Date(Date.now() - 86400000).toISOString();
+  const textOf = el => (el.children.length ? el.children.map(textOf).join('') : el.textContent);
+
   async function openPopup({ settings = {}, account, cloudEnabled = true } = {}) {
     const doc = createDoc();
     doc.documentElement = new El('html', doc);
-    const hint = doc.register('cloud-hint', 'div');
-    hint.hidden = true;
-    const link = doc.register('cloud-hint-link', 'a');
-    link.setAttribute('data-i18n', 'pop_cloud_hint');
-    const hide = doc.register('cloud-hint-hide', 'button');
-    hide.setAttribute('data-i18n', 'pop_cloud_hide');
-    hint.append(link, hide);
-    doc.append(hint);
+    doc.createTextNode = text => {
+      const n = new El('#text', doc);
+      n.nodeType = 3;
+      n.nodeValue = String(text);
+      n.textContent = String(text);
+      return n;
+    };
+    const popData = doc.register('pop-data', 'span');
+    popData.setAttribute('data-i18n', 'pop_data');
+    doc.append(popData);
 
     const data = { 'xh:v': 6, 'xh:settings': { ...settings } };
     if (account !== undefined) data['xh:account'] = account;
@@ -1702,49 +1712,62 @@ test('popup sign-in line: shown only for signed-out + AI off + CLOUD_ENABLED, hi
       });
       loadScripts(ctx, ['src/locales/en.js', 'src/locales/zh.js', 'src/lib/i18n.js', 'src/lib/store.js', 'src/lib/ai.js', 'src/popup/popup.js'], { cloudEnabled });
       for (let i = 0; i < 5; i++) await settle();
-      return { doc, ctx, data, createdTabs, hint, link, hide };
+      return { doc, ctx, data, createdTabs, popData };
     } finally {
       El.prototype.matches = origMatches;
     }
   }
 
-  // 1. Signed out + AI off + CLOUD_ENABLED=true -> shown in both en and zh; link opens options #ai.
-  const en = await openPopup({ settings: { lang: 'en', aiEnabled: false } });
-  assert.equal(en.hint.hidden, false);
-  assert.equal(en.link.textContent, 'Try AI reply drafts free: sign in to Xhandy');
-  assert.equal(en.link.href, 'chrome-extension://ext-pop/src/options/options.html#ai');
-  assert.equal(en.hide.textContent, 'Hide');
-  assert.equal(en.hide.getAttribute('aria-label'), 'Hide sign-in prompt');
-  en.link.dispatch('click');
-  assert.deepEqual(en.createdTabs, ['chrome-extension://ext-pop/src/options/options.html#ai']);
+  // 1. Signed out (en & zh, AI off or on) -> three DOM nodes (text, <a>, text), link opens options #ai.
+  const outEn = await openPopup({ settings: { lang: 'en', aiEnabled: false } });
+  assert.deepEqual(outEn.popData.children.map(n => n.tag), ['#text', 'a', '#text']);
+  assert.equal(textOf(outEn.popData), 'Offline by default. Optional: sign in to xhandy.app for 30 free cloud AI drafts a month. Enabled AI uses only the provider you choose or Xhandy Cloud.');
+  const outEnLink = outEn.popData.querySelector('a');
+  assert.equal(outEnLink.textContent, 'sign in to xhandy.app');
+  assert.equal(outEnLink.href, 'chrome-extension://ext-pop/src/options/options.html#ai');
+  outEnLink.dispatch('click');
+  assert.deepEqual(outEn.createdTabs, ['chrome-extension://ext-pop/src/options/options.html#ai']);
 
-  const zh = await openPopup({ settings: { lang: 'zh', aiEnabled: false } });
-  assert.equal(zh.hint.hidden, false);
-  assert.equal(zh.link.textContent, '免费试用 AI 回复草稿：登录 Xhandy');
-  assert.equal(zh.hide.textContent, '不再显示');
-  assert.equal(zh.hide.getAttribute('aria-label'), '不再显示登录提示');
+  const outZh = await openPopup({ settings: { lang: 'zh', aiEnabled: true } });
+  assert.deepEqual(outZh.popData.children.map(n => n.tag), ['#text', 'a', '#text']);
+  assert.equal(textOf(outZh.popData), '默认不联网。可选：登录 xhandy.app，每月免费 30 次云端 AI 草稿。开启 AI 后只使用你选的服务商或 Xhandy 云端。');
+  const outZhLink = outZh.popData.querySelector('a');
+  assert.equal(outZhLink.textContent, '登录 xhandy.app');
+  assert.equal(outZhLink.href, 'chrome-extension://ext-pop/src/options/options.html#ai');
+  outZhLink.dispatch('click');
+  assert.deepEqual(outZh.createdTabs, ['chrome-extension://ext-pop/src/options/options.html#ai']);
 
-  // 2. Clicking Hide hides the line and persists popCloudHintHidden: true; reopening stays hidden.
-  en.hide.dispatch('click');
-  for (let i = 0; i < 5; i++) await settle();
-  assert.equal(en.hint.hidden, true);
-  assert.equal(en.data['xh:settings'].popCloudHintHidden, true);
-  const afterHide = await openPopup({ settings: en.data['xh:settings'] });
-  assert.equal(afterHide.hint.hidden, true);
+  // 2. Valid local xh:account session -> signed-in text with link to options #account (en & zh).
+  const inEn = await openPopup({ settings: { lang: 'en', aiEnabled: false }, account: { token: 'valid-token', expiresAt: futureExpiry, id: 's1' } });
+  assert.deepEqual(inEn.popData.children.map(n => n.tag), ['#text', 'a', '#text']);
+  assert.equal(textOf(inEn.popData), 'Offline by default. Signed in to xhandy.app. Enabled AI uses only the provider you choose or Xhandy Cloud.');
+  const inEnLink = inEn.popData.querySelector('a');
+  assert.equal(inEnLink.textContent, 'xhandy.app');
+  assert.equal(inEnLink.href, 'chrome-extension://ext-pop/src/options/options.html#account');
+  inEnLink.dispatch('click');
+  assert.deepEqual(inEn.createdTabs, ['chrome-extension://ext-pop/src/options/options.html#account']);
 
-  // 3. Valid local xh:account session (signed in) -> hidden.
-  const signedIn = await openPopup({ settings: { aiEnabled: false }, account: { token: 'valid-token', expiresAt: futureExpiry, id: 's1' } });
-  assert.equal(signedIn.hint.hidden, true);
+  const inZh = await openPopup({ settings: { lang: 'zh', aiEnabled: true }, account: { token: 'valid-token', expiresAt: futureExpiry, id: 's1' } });
+  assert.deepEqual(inZh.popData.children.map(n => n.tag), ['#text', 'a', '#text']);
+  assert.equal(textOf(inZh.popData), '默认不联网。已登录 xhandy.app。开启 AI 后只使用你选的服务商或 Xhandy 云端。');
+  const inZhLink = inZh.popData.querySelector('a');
+  assert.equal(inZhLink.textContent, 'xhandy.app');
+  assert.equal(inZhLink.href, 'chrome-extension://ext-pop/src/options/options.html#account');
+  inZhLink.dispatch('click');
+  assert.deepEqual(inZh.createdTabs, ['chrome-extension://ext-pop/src/options/options.html#account']);
 
-  // 4. Expired local xh:account session -> treated as signed out -> shown.
-  const expired = await openPopup({ settings: { aiEnabled: false }, account: { token: 'old-token', expiresAt: pastExpiry, id: 's1' } });
-  assert.equal(expired.hint.hidden, false);
+  // 3. Expired local xh:account session -> treated as signed out (#ai link).
+  const expired = await openPopup({ settings: { lang: 'en', aiEnabled: false }, account: { token: 'old-token', expiresAt: pastExpiry, id: 's1' } });
+  const expiredLink = expired.popData.querySelector('a');
+  assert.equal(expiredLink.textContent, 'sign in to xhandy.app');
+  assert.equal(expiredLink.href, 'chrome-extension://ext-pop/src/options/options.html#ai');
 
-  // 5. AI enabled -> hidden even when signed out.
-  const aiOn = await openPopup({ settings: { aiEnabled: true } });
-  assert.equal(aiOn.hint.hidden, true);
+  // 4. CLOUD_ENABLED = false -> plain old pop_data text with no link (en & zh).
+  const offEn = await openPopup({ settings: { lang: 'en', aiEnabled: false }, cloudEnabled: false });
+  assert.equal(offEn.popData.querySelectorAll('a').length, 0);
+  assert.equal(textOf(offEn.popData), 'Offline by default; optional account uses xhandy.app and enabled AI uses only the provider you choose or Xhandy Cloud.');
 
-  // 6. CLOUD_ENABLED=false -> hidden even when signed out and AI off.
-  const cloudOff = await openPopup({ settings: { aiEnabled: false }, cloudEnabled: false });
-  assert.equal(cloudOff.hint.hidden, true);
+  const offZh = await openPopup({ settings: { lang: 'zh', aiEnabled: false }, cloudEnabled: false });
+  assert.equal(offZh.popData.querySelectorAll('a').length, 0);
+  assert.equal(textOf(offZh.popData), '默认不联网；可选账号连接 xhandy.app，开启 AI 后只使用你选的服务商或 Xhandy 云端。');
 });
