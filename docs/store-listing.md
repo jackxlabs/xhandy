@@ -125,11 +125,12 @@ A long follow list (up to 30,000 accounts) plus notes and recent replies can exc
 Host access (content scripts on `https://x.com/*` and `https://twitter.com/*`, plus optional host permissions including `https://xhandy.app/*`):
 
 ```
-Content scripts run only on x.com and twitter.com: the extension adds hints next to posts, reads the user's own actions there, and places an optional "AI draft" button in X's reply boxes. A script in the page world clones X's own API responses to read follow relationships, view counts and the results of the user's own actions; it never changes a response and never sends a request to X of its own.
+Content scripts run only on x.com and twitter.com, to show hints next to posts and add an optional "AI draft" button to X's reply boxes. A page-world script reads clones of X's own API responses (follow relationships, view counts, results of the user's own actions); it never changes them or sends requests to X.
 
-Optional host permissions only:
-- https://xhandy.app/*: requested only when the user clicks Sign in on the options page (Options > AI with Xhandy Cloud chosen, or Options > Account; the popup's "Sign in to xhandy.app" link only opens that page). Used by the background service worker to fetch account details, tier and monthly usage, revoke the session on sign-out, and send draft/rewrite or Draft About me requests when the user chooses Xhandy Cloud (requests go through xhandy.app to OpenRouter, handled under OpenRouter's own privacy policy and passed only to hosting companies it lists as not collecting the data; the model is currently DeepSeek V4.1 Flash, run by one of those hosts, or Qwen3 235B if unavailable).
-- https://*/* and local loopback HTTP: when the user turns on AI drafts with their own key and picks a provider (for example OpenRouter, Google Gemini, OpenAI, Anthropic, DeepSeek, a local Ollama server or a custom OpenAI-compatible URL), the extension asks Chrome for that one provider's origin, so its background service worker can send the post text, the user's draft, About me, Avoid and Extra instructions to that provider. Nothing is requested while signed out and AI is off.
+Optional host permissions, requested only after a user action:
+- https://xhandy.app/*: when the user clicks Sign in on the options page. The background service worker fetches account details and monthly usage, signs out, and sends draft requests when the user chooses Xhandy Cloud (passed on to OpenRouter, using only hosts that do not collect data).
+- https://*/* and local loopback HTTP: when the user turns on AI with their own key, only that one provider's origin is requested (e.g. OpenRouter, Gemini, OpenAI, Anthropic, DeepSeek, Ollama or a custom URL), to send the post, the user's draft and writing preferences.
+Nothing is requested while signed out with AI off.
 ```
 
 `externally_connectable` (`https://xhandy.app/*`):
