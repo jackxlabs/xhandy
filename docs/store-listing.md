@@ -25,8 +25,6 @@ Updated for 0.9.1 (includes optional Xhandy account and Xhandy Cloud, without li
 ```
 Xhandy is a growth helper for people who use X (Twitter) by hand. It shows quiet hints next to posts and accounts, and its optional AI drafts replies for you to pick. You always press send yourself.
 
-Xhandy shows quiet hints while you use X by hand, so you can see which posts are worth a reply and who you already know.
-
 Xhandy never acts for you. It does not click, send, like, follow or schedule anything. It reads the X pages you open and your own actions on them, and shows hints. The one thing it ever types is an AI draft you picked, into the reply box, and you still press send.
 
 NEXT TO EVERY POST
@@ -38,7 +36,7 @@ NEXT TO EVERY POST
 • A mark on posts you already replied to
 
 WHILE YOU WRITE
-• AI drafts (optional, off by default): press Alt+G in a reply box for three drafts in the tone and language you choose, or polish, shorten or translate what you wrote. Works with your own API key from the AI provider you choose, or a model running on your own computer, with no limit — or sign in and use Xhandy Cloud: 30 free requests a month, no key needed
+• AI drafts (optional, off by default): press Alt+G in a reply box for three drafts in the tone and language you choose, or polish, shorten or translate what you wrote. Choose where drafts come from: Xhandy Cloud, with a free xhandy.app account and 30 free requests a month, no key needed; or your own API key from the AI provider you choose, or a model running on your own computer, with no limit
 • A warning when a reply is very similar to one you sent recently
 
 KEEPING TRACK
@@ -67,8 +65,6 @@ Xhandy is an independent project. It is not affiliated with, endorsed by or spon
 ```
 Xhandy 是给手动玩 X（推特）的人用的增长助手：在帖子和账号旁边给出顺手的提示，可选的 AI 帮你写回复草稿，你挑一条，发送永远由你自己按。
 
-Xhandy 在你手动刷 X 时给出顺手的提示：哪条帖子值得回，哪个作者你已经认识，一眼就能看到。
-
 Xhandy 从不替你操作：不点击、不发送、不点赞、不关注，也不定时发布。它只读取你打开的 X 页面和你自己的操作，然后显示提示。唯一会填进输入框的，是你自己点选的 AI 草稿，发送仍然由你按。
 
 每条帖子旁边
@@ -80,7 +76,7 @@ Xhandy 从不替你操作：不点击、不发送、不点赞、不关注，也�
 • 已回复标记：标出你回复过的帖子
 
 写回复时
-• AI 草稿（可选，默认关闭）：在回复框按 Alt+G，按你选的语气和语言给出三条草稿；也可以润色、缩短或翻译你写好的内容。用你自己选的 AI 服务商的密钥，或者在你电脑上运行的本地模型，不限次数；或者登录后用 Xhandy 云端：每月免费 30 次，不用密钥
+• AI 草稿（可选，默认关闭）：在回复框按 Alt+G，按你选的语气和语言给出三条草稿；也可以润色、缩短或翻译你写好的内容。草稿来源由你选：Xhandy 云端，注册免费的 xhandy.app 账号，每月免费 30 次，不用密钥；或者用你自己选的 AI 服务商的密钥，或在你电脑上运行的本地模型，不限次数
 • 回复和你最近发过的很像时提醒你
 
 帮你记着
@@ -132,7 +128,7 @@ Host access (content scripts on `https://x.com/*` and `https://twitter.com/*`, p
 Content scripts run only on x.com and twitter.com: the extension adds hints next to posts, reads the user's own actions there, and places an optional "AI draft" button in X's reply boxes. A script in the page world clones X's own API responses to read follow relationships, view counts and the results of the user's own actions; it never changes a response and never sends a request to X of its own.
 
 Optional host permissions only:
-- https://xhandy.app/*: requested only when the user clicks "Sign in to xhandy.app" in Options > Account or enables Xhandy Cloud in Options > AI. Used by the background service worker to fetch account details, tier and monthly usage, revoke the session on sign-out, and send draft/rewrite or Draft About me requests when the user chooses Xhandy Cloud (requests go through xhandy.app to OpenRouter, handled under OpenRouter's own privacy policy and passed only to hosting companies it lists as not collecting the data; the model is currently DeepSeek V4.1 Flash, run by one of those hosts, or Qwen3 235B if unavailable).
+- https://xhandy.app/*: requested only when the user clicks Sign in on the options page (Options > AI with Xhandy Cloud chosen, or Options > Account; the popup's "Sign in to xhandy.app" link only opens that page). Used by the background service worker to fetch account details, tier and monthly usage, revoke the session on sign-out, and send draft/rewrite or Draft About me requests when the user chooses Xhandy Cloud (requests go through xhandy.app to OpenRouter, handled under OpenRouter's own privacy policy and passed only to hosting companies it lists as not collecting the data; the model is currently DeepSeek V4.1 Flash, run by one of those hosts, or Qwen3 235B if unavailable).
 - https://*/* and local loopback HTTP: when the user turns on AI drafts with their own key and picks a provider (for example OpenRouter, Google Gemini, OpenAI, Anthropic, DeepSeek, a local Ollama server or a custom OpenAI-compatible URL), the extension asks Chrome for that one provider's origin, so its background service worker can send the post text, the user's draft, About me, Avoid and Extra instructions to that provider. Nothing is requested while signed out and AI is off.
 ```
 
@@ -174,10 +170,10 @@ https://github.com/jackxlabs/xhandy/blob/main/PRIVACY.md
 
 ## Test instructions tab (for the reviewer)
 
-Leave the username and password empty. The notes field holds 500 characters (this text is 478 characters).
+Leave the username and password empty. The notes field holds 500 characters (this text is 469 characters).
 
 ```
-No test account: works with any X account. Sign in to x.com, open Home: posts show chips by the author's name, stats bar bottom-right. Alt+U: not-following-back panel. Alt+K: key accounts. j/k then Shift+F: focus moves to Follow; it never clicks. AI is off by default: Options > AI, pick a provider, paste your own key, Apply; then click Reply on a post and press Alt+G. Drafts are inserted only when clicked; the user sends. page-hook.js only reads clones of X's API responses.
+No test account needed; any X account works. Sign in to x.com, open Home: posts show chips by the author name, stats bar bottom-right. Alt+U: not-following-back panel. j/k then Shift+F focuses Follow; it never clicks. AI is off by default. Options > AI: keep Xhandy Cloud, click Sign in, use any email and its code; or pick Your own provider and paste a key. Turn on AI, Apply, then click Reply on a post and press Alt+G. Drafts go in only when clicked; the user sends.
 ```
 
 ## Screenshots
