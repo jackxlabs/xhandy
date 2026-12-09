@@ -13,7 +13,7 @@ Xhandy has no analytics, no crash reporting and no ads, and makes no network req
 Everything below is kept in your browser's extension storage (`chrome.storage.local`) on your own device.
 It is not synced to other devices. Optional AI inputs and optional account requests leave the browser only as described below.
 
-- **Settings** you choose on the Options page (feature switches, limits, thresholds, accounts to highlight, and the stats bar position), including whether you have configured AI, so disabled AI controls stay hidden after an upgrade.
+- **Settings** you choose on the Options page (feature switches, limits, thresholds, accounts to highlight, and the stats bar position), including whether you have configured AI, so disabled AI controls stay hidden after an upgrade, and whether you opened or closed the popup's one-time line asking for a store rating (only that yes or no; Xhandy never learns whether or how you rated).
 - **Daily counts**: likes, replies, posts, follows, unfollows, time spent on X (counted in 15-second steps only while an X tab is in front and you scrolled, typed or clicked in the last minute; only the daily total is kept, and Options can turn it off), and a daily snapshot of your follower count (when X provides it), per day.
 - **Recent follow and unfollow times**: timestamps of up to 100 recent follows and 100 recent unfollows,
   dropped after 24 hours, used only to remind you when you follow or unfollow too fast within a short window.

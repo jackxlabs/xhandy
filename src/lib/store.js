@@ -51,6 +51,7 @@
       tintFull: 20, // interaction count that gives the deepest tint
       tintHalfLife: 30, // days until tint strength halves
       review: true, // review panel, reply stats, follower snapshots
+      rateAskDone: false, // the popup's store rating line was opened or dismissed; no field on the settings page
     },
     people: {}, // handle -> { likes, replies, last, in?: { likes, replies, quotes, mentions, last } }
     sent: [], // { t, text, kind: "reply" | "post", to }
@@ -120,6 +121,20 @@
   }
 
   // Minutes on X per reply, rounded (at least 1), or null below 5 minutes or 1 reply.
+  // Ask for a store rating only after the user has used Xhandy on X on this many different days.
+  const RATE_ASK_DAYS = 3;
+  function shouldAskRating(settings, days) {
+    if (isObj(settings) && settings.rateAskDone === true) return false;
+    if (!isObj(days)) return false;
+    let active = 0;
+    for (const d of Object.values(days)) {
+      if (!isObj(d)) continue;
+      const n = num(d.likes) + num(d.replies) + num(d.posts);
+      if (n > 0 && ++active >= RATE_ASK_DAYS) return true;
+    }
+    return false;
+  }
+
   function replyPace(seconds, replies) {
     if (
       typeof seconds !== "number" ||
@@ -828,6 +843,9 @@
     const s = cleanState(data);
     // Import never grants consent to send text, and cannot replace the separate credential.
     s.settings.aiEnabled = false;
+    // A rating line the user already closed stays closed, even if the imported file is older.
+    const cur = await chrome.storage.local.get(keyOf("settings"));
+    if (isObj(cur[keyOf("settings")]) && cur[keyOf("settings")].rateAskDone === true) s.settings.rateAskDone = true;
     const out = { [VERSION_KEY]: VERSION };
     for (const part of PARTS) out[keyOf(part)] = s[part];
     await chrome.storage.local.set(out);
@@ -905,5 +923,5 @@
     return Math.min(8, Math.max(0, Math.round(depth * fade * 8)));
   }
 
-  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, TEXT_LIMITS, cutText, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, ACTIVE_MS, countsTime, replyPace, dayKey, get, update, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine };
+  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, TEXT_LIMITS, cutText, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, ACTIVE_MS, countsTime, RATE_ASK_DAYS, shouldAskRating, replyPace, dayKey, get, update, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine };
 })();

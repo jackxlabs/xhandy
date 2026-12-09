@@ -346,8 +346,46 @@
       .pop-contact a:hover {
         color: var(--xh-fg);
       }
+      .pop-rate {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0 0 8px;
+        padding: 6px 10px;
+        border-radius: 6px;
+        background: var(--xh-subtle);
+        font-size: 11px;
+        color: var(--xh-fg);
+      }
+      .pop-rate[hidden] {
+        display: none;
+      }
+      .pop-rate span {
+        flex: 1;
+        min-width: 0;
+      }
+      .pop-rate a {
+        color: var(--xh-accent);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        white-space: nowrap;
+      }
+      .pop-rate button {
+        border: 0;
+        background: none;
+        color: var(--xh-muted);
+        font-size: 14px;
+        line-height: 1;
+        padding: 2px 4px;
+        cursor: pointer;
+      }
+      .pop-rate button:hover {
+        color: var(--xh-fg);
+      }
       .pop-footer a:focus-visible,
       .pop-contact a:focus-visible,
+      .pop-rate a:focus-visible,
+      .pop-rate button:focus-visible,
       .pop-diag button:focus-visible {
         outline: 2px solid var(--xh-accent);
         outline-offset: 2px;
@@ -485,6 +523,12 @@
     </div>
 
     <p class="pop-msg" id="nfb-msg" hidden></p>
+
+    <p class="pop-rate" id="rate" hidden>
+      <span data-i18n="pop_rate">Finding Xhandy useful? A rating helps others find it.</span>
+      <a id="rate-link" href="https://chromewebstore.google.com/detail/ddchjfknionekeplnehokjbngoeccaan/reviews" target="_blank" rel="noopener" data-i18n="pop_rate_link">Rate it</a>
+      <button type="button" id="rate-close">&times;</button>
+    </p>
 
     <div class="pop-diag" id="diag" role="status" hidden>
       <p id="diag-text"></p>

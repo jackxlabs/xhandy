@@ -1,4 +1,8 @@
 {
+  "name": {
+    "message": "Xhandy: AI Reply Drafts & Follow-Back Checker for X (Twitter)",
+    "description": "Extension and store name, 75 characters at most; the brand comes first"
+  },
   "description": {
     "message": "AI reply drafts for X (Twitter): 30 free a month, or use your own key. Plus post heat, follow status and notes. Offline by default.",
     "description": "Store and extensions-page description, 132 characters at most"

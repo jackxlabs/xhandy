@@ -4170,6 +4170,66 @@ try {
     }
   });
 
+  await step("popup asks for a store rating after three active days, once", async () => {
+    const savedDays = await storedPart("days");
+    const p = await ctx.newPage();
+    const storeUrl = "https://chromewebstore.google.com/detail/ddchjfknionekeplnehokjbngoeccaan/reviews";
+    try {
+      const day = { likes: 1, replies: 0, posts: 0, seconds: 60 };
+      const open = () => p.goto(`chrome-extension://${extId}/src/popup/popup.html`).then(() => p.waitForSelector("#contact a"));
+      // Really on screen, not just without the hidden attribute (the line's own display: flex once beat hidden).
+      const shown = () => p.evaluate(() => {
+        const el = document.getElementById("rate");
+        return getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0;
+      });
+      await updateSettings({ lang: "en", rateAskDone: false });
+      // Two active days and one day with only time on X: not yet.
+      await setStoredPart("days", { "2026-12-01": day, "2026-12-02": day, "2026-12-03": { likes: 0, replies: 0, posts: 0, seconds: 900 } });
+      await open();
+      assert.strictEqual(await shown(), false, "no rating line before three active days");
+      await setStoredPart("days", { "2026-12-01": day, "2026-12-02": day, "2026-12-03": { ...day, replies: 2 } });
+      for (const [lang, text, link, close] of [
+        ["zh", "Xhandy 好用吗？在商店打个分，能帮别人找到它。", "去评分", "不再显示"],
+        ["en", "Finding Xhandy useful? A rating helps others find it.", "Rate it", "Don't show again"],
+      ]) {
+        await updateSettings({ lang });
+        await open();
+        assert.strictEqual(await shown(), true, `rating line shows in ${lang}`);
+        assert.strictEqual((await p.textContent("#rate span")).trim(), text);
+        const a = await p.$eval("#rate-link", (el) => ({ href: el.getAttribute("href"), target: el.target, rel: el.rel, text: el.textContent.trim() }));
+        assert.deepStrictEqual(a, { href: storeUrl, target: "_blank", rel: "noopener", text: link });
+        assert.strictEqual(await p.getAttribute("#rate-close", "aria-label"), close);
+        assert.strictEqual(await p.evaluate(() => document.body.scrollWidth <= document.body.clientWidth), true, `popup fits width in ${lang}`);
+      }
+      // Closing it hides it for good.
+      await p.click("#rate-close");
+      assert.strictEqual(await shown(), false);
+      assert.strictEqual((await storedPart("settings")).rateAskDone, true);
+      await open();
+      assert.strictEqual(await shown(), false, "closed rating line stays closed");
+      // Opening the store link also counts as done. The test stops the navigation itself: Chrome treats the
+      // Web Store as a special page and the test browser closes on it.
+      await updateSettings({ rateAskDone: false });
+      await open();
+      await p.evaluate(() => {
+        const a = document.getElementById("rate-link");
+        a.addEventListener("click", (e) => e.preventDefault());
+        a.click();
+      });
+      assert.strictEqual(await shown(), false);
+      let done = false;
+      for (let i = 0; i < 20 && !done; i++) {
+        done = (await storedPart("settings")).rateAskDone === true;
+        if (!done) await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.strictEqual(done, true, "opening the store link marks the rating line done");
+    } finally {
+      await setStoredPart("days", savedDays || {});
+      await updateSettings({ lang: "auto", rateAskDone: true });
+      await p.close();
+    }
+  });
+
   await step("signed-out popup privacy line shows sign-in link and opens options at #ai", async () => {
     const p = await ctx.newPage();
     let optPage;

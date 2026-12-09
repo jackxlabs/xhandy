@@ -255,6 +255,25 @@
     });
   }
 
+  // Store rating line: after a few days of use, until the user opens the link or closes the line. Opening the
+  // link is a plain new tab the user asked for; nothing is sent.
+  const rate = document.getElementById("rate");
+  if (rate && store.shouldAskRating(s.settings, s.days)) {
+    const done = () => store.update(["settings"], (st) => { st.settings.rateAskDone = true; });
+    const close = document.getElementById("rate-close");
+    close.title = XH.t("pop_rate_close");
+    close.setAttribute("aria-label", XH.t("pop_rate_close"));
+    close.addEventListener("click", async () => {
+      rate.hidden = true;
+      await done();
+    });
+    document.getElementById("rate-link").addEventListener("click", () => {
+      rate.hidden = true;
+      done();
+    });
+    rate.hidden = false;
+  }
+
   // 4. Can Xhandy still find posts on the X tab? Asked of that tab's content script; nothing leaves the browser.
   // When it can't, show a line and a structure-only report the user can copy and send themselves.
   try {

@@ -5,12 +5,13 @@ Text to paste into the developer dashboard. Checked against Chrome's docs on 202
 [privacy fields](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy),
 [images](https://developer.chrome.com/docs/webstore/images),
 [user data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq).
-Upload `dist/xhandy-<version>-store.zip`. The short description comes from `_locales/`.
+Upload `dist/xhandy-<version>-store.zip`. The name and the short description come from `_locales/` (`name`, `description`).
 
 ## Store listing tab
 
 **Don't list brand or product names in the descriptions** (2026-11-29: 0.9.0 was rejected as keyword spam, violation "Yellow Argon", for naming six AI providers in one line). Describe what the feature does; name providers only in the permission justification, which only reviewers see.
 
+- **Name** (0.9.2, from `_locales/`): `Xhandy: AI Reply Drafts & Follow-Back Checker for X (Twitter)` and `Xhandy：X（推特）AI 回复草稿和回关检查`. Store search weighs the name most; before 0.9.2 it was only "Xhandy". Brand first, then what it does in the words people search (twitter extension, unfollow checker); no other brand names, no lists of keywords. `short_name` stays "Xhandy" for tight spots in Chrome.
 - **Category:** Social Networking (or the nearest one the dashboard offers).
 - **Languages:** English and Chinese (Simplified), each with its own description below.
 - **Homepage URL:** https://github.com/jackxlabs/xhandy

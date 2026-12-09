@@ -2400,3 +2400,34 @@ test("cleanRelations accepts trimmed/cut string bio on me and drops non-string b
     assert.deepStrictEqual(res.me, { handle: "me_test", id: "99", followers: 42 });
   }
 });
+
+test("shouldAskRating waits for three active days and stops once done", () => {
+  const store = loadStore(fakeChrome());
+  const day = (likes, replies, posts) => ({ likes, replies, posts, seconds: 60 });
+  assert.strictEqual(store.RATE_ASK_DAYS, 3);
+  assert.strictEqual(store.shouldAskRating({}, {}), false);
+  assert.strictEqual(store.shouldAskRating({}, null), false);
+  // Days with no likes, replies or posts (only time on X) do not count.
+  assert.strictEqual(store.shouldAskRating({}, { a: day(1, 0, 0), b: day(0, 2, 0), c: day(0, 0, 0) }), false);
+  assert.strictEqual(store.shouldAskRating({}, { a: day(1, 0, 0), b: day(0, 2, 0), c: day(0, 0, 1) }), true);
+  // Junk entries are ignored, not thrown on.
+  assert.strictEqual(store.shouldAskRating({}, { a: day(1, 0, 0), b: "x", c: [1], d: { likes: "5" } }), false);
+  assert.strictEqual(store.shouldAskRating({ rateAskDone: true }, { a: day(1, 0, 0), b: day(1, 0, 0), c: day(1, 0, 0) }), false);
+  assert.strictEqual(store.DEFAULTS.settings.rateAskDone, false);
+});
+
+test("importing an older export keeps a rating line the user already closed", async () => {
+  const chrome = fakeChrome({ "xh:v": 6, "xh:settings": { rateAskDone: true, hud: true } });
+  const store = loadStore(chrome);
+  await store.replaceAll({ settings: { hud: false }, days: {} });
+  const s = await store.get();
+  assert.strictEqual(s.settings.hud, false);
+  assert.strictEqual(s.settings.rateAskDone, true);
+  // Not closed here: the imported value is used.
+  const chrome2 = fakeChrome({ "xh:v": 6, "xh:settings": { hud: true } });
+  const store2 = loadStore(chrome2);
+  await store2.replaceAll({ settings: { rateAskDone: true } });
+  assert.strictEqual((await store2.get()).settings.rateAskDone, true);
+  await store2.replaceAll({ settings: {} });
+  assert.strictEqual((await store2.get()).settings.rateAskDone, true);
+});
