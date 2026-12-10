@@ -10,29 +10,29 @@ Depends on `saved-posts` task 2.1 (text and name for every post reach the conten
 
 ## 2. Page hook and store
 
-- [ ] 2.1 `src/page-hook.js` `collectPosts`: `ad: true` for posts under a promoted item. Verify: unit tests
+- [x] 2.1 (done with `saved-posts` 2.1, tested in `test/saved.test.js`) `src/page-hook.js` `collectPosts`: `ad: true` for posts under a promoted item. Verify: unit tests
   with an invented promoted item, an ordinary item, and a promoted item in the modern shape.
-- [ ] 2.2 `src/lib/store.js`: `DEFAULTS.hot = {}`, `cleanHot` (fields, 7-day expiry, cap 300 by lowest `q`),
+- [x] 2.2 `src/lib/store.js`: `DEFAULTS.hot = {}`, `cleanHot` (fields, 7-day expiry, cap 300 by lowest `q`),
   export, import, clear all. Verify: `test/store.test.js`: valid entry kept, invalid fields dropped, expiry,
   cap order, pre-change export imports, round trip.
 
 ## 3. Content script and UI
 
-- [ ] 3.1 `src/content.js`: candidate check in the decorate pass (threshold, stale limit, not reply, own or
+- [x] 3.1 `src/content.js`: candidate check in the decorate pass (threshold, stale limit, not reply, own or
   ad), memory merge, writes at most every 5 s and only on change. Verify: e2e with fixtures: a fast post is
   kept, a slow one, a reply, an own post and a promoted post are not; scrolling 50 posts makes at most a few
   writes (count `xh:hot` writes through the options page helper); the steps "extension never clicks anything
   by itself" and "extension never fakes mouse or pointer events" pass unchanged.
-- [ ] 3.2 Panel view `hot` with two tabs, search, sorting, re-render on change, tab in the remembered panel
+- [x] 3.2 Panel view `hot` with two tabs, search, sorting, re-render on change, tab in the remembered panel
   state (validated), `Alt+T`, popup row, English and Chinese texts. Verify: e2e: Alt+T opens it, following
   tab filters by `rel`, sort order, search, reload restores the tab, a malformed tab value falls back to
   `seen`.
-- [ ] 3.3 Settings switch `hotPosts` and "Clear hot posts". Verify: e2e: switch off → nothing kept, Alt+T
+- [x] 3.3 Settings switch `hotPosts` and "Clear hot posts". Verify: e2e: switch off → nothing kept, Alt+T
   does nothing, open view closes; clear empties the list.
 
 ## 4. Docs and checks
 
-- [ ] 4.1 README (feature list, Privacy, 中文说明), `PRIVACY.md`, `openspec/config.yaml` parts list. Verify:
+- [x] 4.1 README (feature list, Privacy, 中文说明), `PRIVACY.md`, `openspec/config.yaml` parts list. Verify:
   reread against proposal.md "How the rules are kept"; report `npm test` and e2e results, one layout at a
   time.
 - [ ] 4.2 Manual check on real X: scroll Home and Following for a few minutes, open Alt+T. Verify: the posts

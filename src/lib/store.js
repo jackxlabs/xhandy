@@ -54,6 +54,8 @@
       rateAskDone: false, // the popup's store rating line was opened or dismissed; no field on the settings page
       savedPosts: true, // keep the posts the user bookmarks on X in a local library (saved view, Alt+M)
       savedClearedAt: 0, // when the library was last cleared (Clear saved posts, delete all, import); no field
+      hotPosts: true, // keep fast-growing posts the user scrolled past (hot view, Alt+T)
+      hotClearedAt: 0, // when the hot list was last cleared (Clear hot posts, delete all, import); no field
     },
     people: {}, // handle -> { likes, replies, last, in?: { likes, replies, quotes, mentions, last } }
     sent: [], // { t, text, kind: "reply" | "post", to }
@@ -71,6 +73,7 @@
     notes: {}, // handle (lowercase) -> { h, id?, s?, tags?, text?, t, u }
     mine: {}, // id -> { k, t, v?, l?, r?, u?, to?, x?, pt?, pf?, mf?, ph? }
     saved: {}, // post id -> { h, n?, x?, t?, v?, l?, r?, s, p? } posts the user bookmarked (s: saved at; p: 1 = saved before Xhandy)
+    hot: {}, // post id -> { h, n?, x?, t, v, l?, r?, q, s } fast-growing posts seen on the page (q: views per hour, s: last seen)
   };
   const PARTS = Object.keys(DEFAULTS);
   // Allowed range of each number setting with a field on the settings page. The settings page and import
@@ -103,6 +106,8 @@
   const MAX_NOTES = 5000;
   const MAX_MINE = 2000;
   const MAX_SAVED = 3000;
+  const MAX_HOT = 300;
+  const HOT_KEEP_MS = 7 * 86400000; // a hot post is dropped 7 days after it was last seen
   const MAX_POST_TEXT = 600; // text kept of other people's posts (saved and hot posts)
   const MAX_POST_NAME = 50; // author display name kept with them
   const MAX_NOTE_TEXT = 500;
@@ -228,6 +233,7 @@
   const capNotes = (notes) => capOldest(notes, MAX_NOTES, (e) => (e && e.u) || 0); // by last edit
   const capMine = (mine) => capOldest(mine, MAX_MINE, (e) => (e && e.t) || 0); // newest by creation time
   const capSaved = (saved) => capOldest(saved, MAX_SAVED, (e) => (e && e.s) || 0); // latest saves
+  const capHot = (hot) => capOldest(hot, MAX_HOT, (e) => (e && e.q) || 0); // the lowest views per hour go first
 
   const chars = (x) => Array.from(x);
 
@@ -470,6 +476,28 @@
     return out;
   }
 
+  // A hot post needs its author, posted time, views and views per hour; it is gone 7 days after it was last seen.
+  function cleanHotRecord(v, now = Date.now()) {
+    if (!isObj(v) || !isHandle(v.h) || !isTime(v.t) || !isNonNegInt(v.v) || !isNonNegInt(v.q) || !isTime(v.s)) return null;
+    if (now - v.s > HOT_KEEP_MS) return null;
+    const out = cleanPostCopy(v, {});
+    out.q = v.q;
+    out.s = v.s;
+    return out;
+  }
+
+  function cleanHot(raw, now = Date.now()) {
+    if (!isObj(raw)) return {};
+    const out = {};
+    for (const [id, val] of Object.entries(raw)) {
+      if (!isId(id)) continue;
+      const record = cleanHotRecord(val, now);
+      if (record) out[id] = record;
+    }
+    capHot(out);
+    return out;
+  }
+
   // A whole state object from an import file: drop what can't be right, keep the rest.
   function cleanState(data) {
     const s = isObj(data) ? data : {};
@@ -487,6 +515,7 @@
       notes: {},
       mine: cleanMine(s.mine),
       saved: cleanSaved(s.saved),
+      hot: cleanHot(s.hot),
     };
     for (const [h, p] of Object.entries(isObj(s.people) ? s.people : {})) {
       if (isHandle(h) && isObj(p)) {
@@ -709,6 +738,7 @@
     if (part === "notes") return isObj(v) ? v : {};
     if (part === "mine") return cleanMine(v);
     if (part === "saved") return cleanSaved(v);
+    if (part === "hot") return cleanHot(v);
     return v || {};
   }
 
@@ -858,6 +888,7 @@
       if (s.keys) capKeys(s.keys);
       if (s.mine) capMine(s.mine);
       if (s.saved) capSaved(s.saved);
+      if (s.hot) capHot(s.hot);
       const out = {};
       for (const part of parts) out[keyOf(part)] = s[part];
       await chrome.storage.local.set(out);
@@ -897,6 +928,7 @@
     s.settings.aiEnabled = false;
     // An import replaces the library: saves still waiting in open tabs are dropped. Never a time from the file.
     s.settings.savedClearedAt = Date.now();
+    s.settings.hotClearedAt = s.settings.savedClearedAt; // same for hot posts waiting to be written
     // A rating line the user already closed stays closed, even if the imported file is older.
     const cur = await chrome.storage.local.get(keyOf("settings"));
     if (isObj(cur[keyOf("settings")]) && cur[keyOf("settings")].rateAskDone === true) s.settings.rateAskDone = true;
@@ -905,13 +937,15 @@
     await chrome.storage.local.set(out);
   }
 
-  // Deletes everything. The first write empties the saved posts and sets settings.savedClearedAt in one storage
-  // change, so open X tabs drop saves still waiting before they could write them back; settings stay as defaults
-  // with only that time.
+  // Deletes everything. The first write empties the saved and hot posts and sets settings.savedClearedAt and
+  // hotClearedAt in one storage change, so open X tabs drop posts still waiting before they could write them
+  // back; settings stay as defaults with only those times.
   async function reset() {
+    const now = Date.now();
     await chrome.storage.local.set({
-      [keyOf("settings")]: { ...DEFAULTS.settings, savedClearedAt: Date.now() },
+      [keyOf("settings")]: { ...DEFAULTS.settings, savedClearedAt: now, hotClearedAt: now },
       [keyOf("saved")]: {},
+      [keyOf("hot")]: {},
     });
     const rest = PARTS.filter((p) => p !== "settings").map(keyOf);
     await chrome.storage.local.remove([...rest, VERSION_KEY, LEGACY_KEY, "xh:aiKey", "xh:account"]);
@@ -985,5 +1019,5 @@
     return Math.min(8, Math.max(0, Math.round(depth * fade * 8)));
   }
 
-  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, TEXT_LIMITS, cutText, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, ACTIVE_MS, countsTime, RATE_ASK_DAYS, shouldAskRating, replyPace, dayKey, get, update, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine, MAX_SAVED, MAX_POST_TEXT, MAX_POST_NAME, cleanSaved, cleanSavedRecord, cleanPostCopy, capSaved };
+  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, TEXT_LIMITS, cutText, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, ACTIVE_MS, countsTime, RATE_ASK_DAYS, shouldAskRating, replyPace, dayKey, get, update, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine, MAX_SAVED, MAX_POST_TEXT, MAX_POST_NAME, cleanSaved, cleanSavedRecord, cleanPostCopy, capSaved, MAX_HOT, HOT_KEEP_MS, cleanHot, cleanHotRecord, capHot };
 })();

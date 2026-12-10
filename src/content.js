@@ -519,6 +519,7 @@
     }
 
     const stale = now - info.time > s.staleHours * 3600 * 1000;
+    if (!own && !(S.mine && S.mine[info.id])) considerHot(info, stale, now);
 
     // Each chip: [kind, text]. Kind picks the colour in content.css.
     const chips = [];
@@ -1589,6 +1590,9 @@
       } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyM" && !isTyping(e.target)) {
         e.preventDefault();
         if (savedOn()) togglePanel(null, "saved");
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyT" && !isTyping(e.target)) {
+        e.preventDefault();
+        if (hotOn()) togglePanel(null, "hot");
       } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyN" && !isTyping(e.target)) {
         e.preventDefault();
         if (S && S.settings && S.settings.localNotes) {
@@ -2267,16 +2271,78 @@
     }).catch(() => {});
   }
 
+  // ---------- hot posts: fast-growing posts the user scrolled past (Alt+T) ----------
+  // Built only in the decorate pass, from posts X showed on the page. Xhandy never loads, scrolls or asks X for
+  // anything to find them.
+
+  const hotQueue = new Map(); // post id -> entry waiting for the next write
+  let hotTimer = null;
+  let hotLastWrite = 0;
+  const HOT_WRITE_GAP = 5000; // at most one write every 5 s while scrolling
+
+  function hotOn() {
+    return !!(S && S.settings && S.settings.hotPosts);
+  }
+
+  // A post on the page is kept when it is growing at least as fast as the warm heat chip, is not older than the
+  // stale limit, and X marked it neither as a reply nor as promoted. A post X sent no data about is skipped. The
+  // caller already left out the user's own posts.
+  function considerHot(info, stale, now) {
+    if (!hotOn() || stale) return;
+    const rate = viewsPerHour(info);
+    if (rate == null || !(rate >= S.settings.heatWarm)) return;
+    const c = postCopies.get(info.id);
+    if (!c || c.reply || c.ad) return;
+    const entry = { ...postCopy(info.id), h: info.handle, t: info.time, v: views.get(info.id).n, q: Math.round(rate), s: now };
+    // Only a new post or new numbers make a write; seeing the same numbers again does not.
+    const prev = hotQueue.get(info.id) || (S.hot && S.hot[info.id]);
+    if (prev && prev.v === entry.v && prev.l === entry.l && prev.r === entry.r && (prev.x || !entry.x)) return;
+    hotQueue.set(info.id, entry);
+    if (!hotTimer) hotTimer = setTimeout(flushHot, Math.max(0, HOT_WRITE_GAP - (Date.now() - hotLastWrite)));
+  }
+
+  // Switched off, or the list was cleared (Options → Clear hot posts, delete all data, import; they set
+  // settings.hotClearedAt): what was waiting is dropped, so a queued write can't bring cleared posts back.
+  function dropHotQueue() {
+    hotQueue.clear();
+    if (hotTimer) clearTimeout(hotTimer);
+    hotTimer = null;
+  }
+
+  function flushHot() {
+    hotTimer = null;
+    if (!hotOn()) {
+      hotQueue.clear();
+      return;
+    }
+    const cleared = S.settings.hotClearedAt;
+    const batch = [...hotQueue].filter(([, e]) => !(cleared > 0 && cleared <= Date.now() && e.s <= cleared));
+    hotQueue.clear();
+    if (!batch.length) return;
+    hotLastWrite = Date.now();
+    store.update(["hot"], (s) => {
+      for (const [id, e] of batch) {
+        const prev = s.hot[id] || {};
+        const entry = { ...prev, ...e };
+        if (prev.x && (!e.x || prev.x.length > e.x.length)) entry.x = prev.x; // keep the fuller text
+        const clean = store.cleanHotRecord(entry);
+        if (clean) s.hot[id] = clean;
+      }
+    }).catch(() => {});
+  }
+
   // ---------- "not following you back" panel (Alt+U or the toolbar popup) ----------
   // Read-only list of accounts you follow that don't follow you, from data X already sent.
   // Each row only links to the profile; there is no unfollow button and no bulk action.
 
   const PANEL_MAX = 300;
   const PANEL_STORAGE_KEY = "xh:panel";
-  const PANEL_MODES = new Set(["nfb", "keys", "review", "saved"]);
+  const PANEL_MODES = new Set(["nfb", "keys", "review", "saved", "hot"]);
+  const HOT_TABS = new Set(["seen", "following"]);
   let panelEl = null;
   let panelQuery = "";
-  let panelMode = "nfb"; // "nfb", "keys", "review" or "saved"
+  let panelMode = "nfb"; // "nfb", "keys", "review", "saved" or "hot"
+  let hotTab = "seen"; // the hot view's tab: "seen" (all) or "following"
 
   function readPanel() {
     try {
@@ -2303,7 +2369,8 @@
         clearPanel();
         return null;
       }
-      return { m: data.m, q: data.q, y: data.y };
+      // The hot view's tab: anything but a known value means the first tab.
+      return { m: data.m, q: data.q, y: data.y, h: HOT_TABS.has(data.h) ? data.h : "seen" };
     } catch (_) {
       return null;
     }
@@ -2318,7 +2385,7 @@
       const y = list ? list.scrollTop : 0;
       sessionStorage.setItem(
         PANEL_STORAGE_KEY,
-        JSON.stringify({ m: panelMode, q, y })
+        JSON.stringify({ m: panelMode, q, y, h: hotTab })
       );
     } catch (_) {}
   }
@@ -2344,6 +2411,11 @@
       clearPanel();
       return;
     }
+    if (saved.m === "hot" && !hotOn()) {
+      clearPanel();
+      return;
+    }
+    hotTab = saved.h;
     togglePanel(true, saved.m, { focus: false });
     const search = panelEl.querySelector(".xh-panel-search");
     if (search) search.value = saved.q;
@@ -2520,6 +2592,8 @@
       renderReviewPanel(force);
     } else if (panelMode === "saved") {
       renderSavedPanel(force);
+    } else if (panelMode === "hot") {
+      renderHotPanel(force);
     } else {
       renderNfbPanel(force);
     }
@@ -2584,6 +2658,63 @@
       list.append(el("li", "xh-panel-muted xh-panel-empty", t("nfb_more", { n: PANEL_MAX, total: matching.length })));
     }
     panelEl.querySelector(".xh-panel-foot").replaceChildren(el("div", "xh-panel-foot-text", t("saved_footer", { n: store.MAX_SAVED })));
+  }
+
+  // Two tabs: every hot post, or only those whose author the user follows (as far as xh:rel knows).
+  function renderHotPanel(force) {
+    panelEl.setAttribute("aria-label", t("hot_title"));
+    const now = Date.now();
+    const all = Object.entries(S.hot || {}).filter(([id, e]) => store.isId(id) && e && store.isHandle(e.h));
+    const followed = ([, e]) => {
+      const r = S.rel && S.rel[e.h.toLowerCase()];
+      return !!(r && r.f);
+    };
+    const following = all.filter(followed);
+    const pool = hotTab === "following" ? following : all;
+    const matching = pool.filter(([, e]) => postMatches(e)).sort(([, a], [, b]) => b.q - a.q);
+    const shown = matching.slice(0, PANEL_MAX);
+    const key = JSON.stringify(["hot", hotTab, shown.map(([id, e]) => [id, e.q, e.v, e.l, e.r, !!e.x, e.n]), all.length, following.length, panelQuery]);
+    if (!force && panelEl.dataset.key === key) return;
+    panelEl.dataset.key = key;
+
+    panelEl.querySelector(".xh-panel-title").replaceChildren(t("hot_title"), el("span", "xh-panel-count", String(all.length)));
+    const tabs = el("div", "xh-hot-tabs");
+    tabs.setAttribute("role", "group");
+    tabs.setAttribute("aria-label", t("hot_title"));
+    for (const [k, n] of [["seen", all.length], ["following", following.length]]) {
+      const b = el("button", "xh-hot-tab", t("hot_tab_" + k) + " " + n);
+      b.type = "button";
+      b.dataset.tab = k;
+      b.setAttribute("aria-pressed", String(hotTab === k));
+      b.addEventListener("click", (e) => {
+        if (!e.isTrusted || hotTab === k) return;
+        hotTab = k;
+        renderPanel(true);
+        savePanel();
+        const again = panelEl.querySelector('.xh-hot-tab[data-tab="' + k + '"]');
+        if (again) again.focus({ preventScroll: true });
+      });
+      tabs.append(b);
+    }
+    panelEl.querySelector(".xh-panel-info").replaceChildren(tabs, el("p", "xh-panel-muted", t(hotTab === "following" ? "hot_hint_following" : "hot_hint")));
+    const list = panelEl.querySelector(".xh-panel-list");
+    const y = list.scrollTop;
+    list.replaceChildren(
+      ...shown.map(([id, e]) => {
+        const li = el("li");
+        li.append(postRow(id, e, [t("per_hour", { n: XH.compact(e.q) }), XH.ago(e.t, now), ...postCounts(e)].join(" · ")));
+        return li;
+      })
+    );
+    if (!pool.length) {
+      list.append(el("li", "xh-panel-muted xh-panel-empty", t(hotTab === "following" ? "hot_empty_following" : "hot_empty")));
+    } else if (!shown.length) {
+      list.append(el("li", "xh-panel-muted xh-panel-empty", t("nfb_empty")));
+    } else if (matching.length > PANEL_MAX) {
+      list.append(el("li", "xh-panel-muted xh-panel-empty", t("nfb_more", { n: PANEL_MAX, total: matching.length })));
+    }
+    list.scrollTop = y; // a refresh while open keeps the place in the list
+    panelEl.querySelector(".xh-panel-foot").replaceChildren(el("div", "xh-panel-foot-text", t("hot_footer", { n: store.MAX_HOT })));
   }
 
   function renderNfbPanel(force) {
@@ -3000,6 +3131,7 @@
       if (mode === "keys" && (!S || !S.settings || !S.settings.keyAccounts)) return;
       if (mode === "review" && (!S || !S.settings || !S.settings.review)) return;
       if (mode === "saved" && !savedOn()) return;
+      if (mode === "hot" && !hotOn()) return;
       togglePanel(true, mode);
     }
   });
@@ -3034,13 +3166,16 @@
 
   store.onChange((s) => {
     const prevCleared = S && S.settings ? S.settings.savedClearedAt : null;
+    const prevHotCleared = S && S.settings ? S.settings.hotClearedAt : null;
     S = s;
     if (!savedOn() || (prevCleared != null && s.settings && s.settings.savedClearedAt !== prevCleared)) dropSavedQueue();
+    if (!hotOn() || (prevHotCleared != null && s.settings && s.settings.hotClearedAt !== prevHotCleared)) dropHotQueue();
     if (s && s.settings) XH.setLang(XH.resolveLang(s.settings.lang, navigator.language));
     if (!s.settings.dupWarn) hideDup();
     if (panelMode === "keys" && s.settings && !s.settings.keyAccounts) togglePanel(false);
     if (panelMode === "review" && s.settings && !s.settings.review) togglePanel(false);
     if (panelMode === "saved" && s.settings && !s.settings.savedPosts) togglePanel(false);
+    if (panelMode === "hot" && s.settings && !s.settings.hotPosts) togglePanel(false);
     if (!s.settings.localNotes) closeNoteEditor();
     annotateAll();
     renderHud();

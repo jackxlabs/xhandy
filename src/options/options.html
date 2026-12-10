@@ -615,6 +615,12 @@
               </div>
               <input id="savedPosts" type="checkbox" role="switch" />
             </label>
+            <label class="switch-row">
+              <div class="switch-label">
+                <span class="switch-title" data-i18n="opt_hotPosts">Hot posts (fast-growing posts you scrolled past, Alt+T)</span>
+              </div>
+              <input id="hotPosts" type="checkbox" role="switch" />
+            </label>
             <details class="advanced">
               <summary data-i18n="opt_advanced">Advanced</summary>
               <div class="advanced-body">
@@ -997,6 +1003,7 @@
               <input id="import" type="file" accept="application/json" hidden />
             </p>
             <p><button id="clearSaved" type="button" class="btn" data-i18n="opt_clear_saved">Clear saved posts</button></p>
+            <p><button id="clearHot" type="button" class="btn" data-i18n="opt_clear_hot">Clear hot posts</button></p>
             <p><button id="clear" type="button" class="btn danger" data-i18n="opt_reset">Delete all data</button></p>
           </section>
         </main>

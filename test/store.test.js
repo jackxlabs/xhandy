@@ -133,20 +133,22 @@ test("export format round-trips through replaceAll, and reset clears everything"
   await store.reset();
   // Only default settings stay, with when the library was cleared (open X tabs drop saves still waiting).
   assert.deepStrictEqual(Object.keys(chrome.data), ["xh:settings"]);
-  const { savedClearedAt, ...rest } = chrome.data["xh:settings"];
+  const { savedClearedAt, hotClearedAt, ...rest } = chrome.data["xh:settings"];
   assert.ok(savedClearedAt > 0);
-  const { savedClearedAt: _def, ...defaults } = store.DEFAULTS.settings;
+  assert.strictEqual(hotClearedAt, savedClearedAt);
+  const { savedClearedAt: _def, hotClearedAt: _hdef, ...defaults } = store.DEFAULTS.settings;
   assert.deepStrictEqual(rest, defaults);
 });
 
-test("reset empties saved posts and sets the clear time in the same storage write", async () => {
+test("reset empties saved and hot posts and sets the clear times in the same storage write", async () => {
   const chrome = fakeChrome({ "xh:v": 6, "xh:saved": { "1": { h: "gone_soon", s: 1 } } });
   const store = loadStore(chrome);
   await store.get();
   const before = chrome.writes.length;
   await store.reset();
-  assert.deepStrictEqual(chrome.writes[before].sort(), ["xh:saved", "xh:settings"]);
+  assert.deepStrictEqual(chrome.writes[before].sort(), ["xh:hot", "xh:saved", "xh:settings"]);
   assert.ok(chrome.data["xh:settings"].savedClearedAt > 0);
+  assert.ok(chrome.data["xh:settings"].hotClearedAt > 0);
   assert.strictEqual("xh:saved" in chrome.data, false, "then removed with the rest");
 });
 
@@ -2513,4 +2515,65 @@ test("cleanRelations keeps well-formed bookmarks in b, and page entries are alwa
     { id: "222", on: false },
     { id: "333", on: true, page: true },
   ]);
+});
+
+test("hot posts: import keeps valid entries, drops bad and expired ones, caps at MAX_HOT by lowest views per hour", async () => {
+  const chrome = fakeChrome({ "xh:v": 6 });
+  const store = loadStore(chrome);
+  const now = Date.now();
+  const day = 86400000;
+  await store.replaceAll({
+    hot: {
+      "201": { h: "fast_one", n: "Fast", x: "Taking off", t: now - 7200000, v: 10000, l: 300, r: 40, q: 5000, s: now - 1000, extra: 1 },
+      "202": { h: "no_text", t: now - day, v: 2000, q: 1200, s: now - 6 * day },
+      "203": { h: "too_old", t: now - 9 * day, v: 90000, q: 2000, s: now - 8 * day },
+      "204": { t: now, v: 1, q: 1, s: now }, // no author
+      "205": { h: "no_views", t: now, q: 1, s: now },
+      "206": { h: "bad_rate", t: now, v: 5, q: 1.5, s: now },
+      "207": { h: "/evil.com", t: now, v: 5, q: 5, s: now },
+      "208": { h: "bad_counts", t: now, v: 5, q: 5, s: now, l: -1, r: "3" },
+      "20a": { h: "bad_id", t: now, v: 5, q: 5, s: now },
+      "209": { h: "long_text", t: now, v: 5, q: 5, s: now, x: "y".repeat(700), n: "n".repeat(80) },
+      "210": "junk",
+    },
+  });
+  const s = await store.get();
+  assert.deepStrictEqual(s.hot["201"], { h: "fast_one", n: "Fast", x: "Taking off", t: now - 7200000, v: 10000, l: 300, r: 40, q: 5000, s: now - 1000 });
+  assert.deepStrictEqual(s.hot["202"], { h: "no_text", t: now - day, v: 2000, q: 1200, s: now - 6 * day });
+  assert.deepStrictEqual(s.hot["208"], { h: "bad_counts", t: now, v: 5, q: 5, s: now });
+  assert.strictEqual(s.hot["209"].x.length, 600);
+  assert.strictEqual(s.hot["209"].n.length, 50);
+  for (const id of ["203", "204", "205", "206", "207", "20a", "210"]) assert.strictEqual(id in s.hot, false, id);
+  // Expiry also applies on read, not only on import.
+  assert.strictEqual("202" in store.cleanHot(s.hot, now + 2 * day), false);
+  assert.strictEqual("201" in store.cleanHot(s.hot, now + 2 * day), true);
+
+  const many = {};
+  for (let i = 0; i < store.MAX_HOT + 5; i++) many[String(3000 + i)] = { h: "bulk_user", t: now, v: 10, q: 1000 + i, s: now };
+  const capped = store.cleanHot(many, now);
+  assert.strictEqual(Object.keys(capped).length, store.MAX_HOT);
+  for (const id of ["3000", "3004"]) assert.strictEqual(id in capped, false, id);
+  assert.strictEqual("3005" in capped, true);
+});
+
+test("hot posts: an export from before hot posts imports with an empty list, round trips, and reset clears it", async () => {
+  const now = Date.now();
+  const entry = { h: "keep_me", t: now - 3600000, v: 4000, q: 4000, s: now };
+  const chrome = fakeChrome({ "xh:v": 6, "xh:hot": { "1": entry } });
+  const store = loadStore(chrome);
+  assert.deepStrictEqual((await store.get()).hot, { "1": entry });
+  assert.strictEqual(store.DEFAULTS.settings.hotPosts, true);
+  // Export then import: the same list comes back, and the clear time is set so open tabs drop what waits.
+  const exported = JSON.parse(JSON.stringify(await store.get()));
+  await store.replaceAll(exported);
+  const back = await store.get();
+  assert.deepStrictEqual(back.hot, { "1": entry });
+  assert.ok(back.settings.hotClearedAt > 0);
+  await store.replaceAll({ people: { alice: { likes: 1, replies: 0, last: 1 } } });
+  assert.deepStrictEqual((await store.get()).hot, {});
+  await store.update(["hot"], (s) => {
+    s.hot["2"] = { ...entry, h: "again" };
+  });
+  await store.reset();
+  assert.deepStrictEqual((await store.get()).hot, {});
 });

@@ -39,6 +39,7 @@
     "topPosts",
     "review",
     "savedPosts",
+    "hotPosts",
     "localNotes",
     "aiButton",
   ];
@@ -592,6 +593,18 @@
       await store.update(["saved", "settings"], (s) => {
         s.saved = {};
         s.settings.savedClearedAt = Date.now(); // open X tabs drop saves still waiting
+      });
+    });
+  }
+
+  // Empties the hot posts only; the switch and everything else stay.
+  const clearHotBtn = $("clearHot");
+  if (clearHotBtn) {
+    clearHotBtn.addEventListener("click", async () => {
+      if (!confirm(XH.t("opt_clear_hot_confirm"))) return;
+      await store.update(["hot", "settings"], (s) => {
+        s.hot = {};
+        s.settings.hotClearedAt = Date.now(); // open X tabs drop hot posts still waiting
       });
     });
   }

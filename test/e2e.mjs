@@ -322,6 +322,35 @@ const bookmarksPage = { data: { bookmark_timeline_v2: { timeline: { instructions
   bookmarkPost("7002", "saver_two", "Thread format to study later", 1500),
 ] }] } } } };
 
+// Hot posts: invented timeline items, built when requested so their ages are real. extra: reply, promoted,
+// following (X says the user follows the author).
+const hotPost = (id, handle, text, views, ageMs, extra = {}) => ({
+  entryId: "tweet-" + id,
+  content: { itemContent: {
+    ...(extra.promoted ? { promotedMetadata: { advertiser_results: {} } } : {}),
+    tweet_results: { result: {
+      __typename: "Tweet",
+      rest_id: id,
+      core: { user_results: { result: {
+        __typename: "User",
+        rest_id: "7" + id,
+        legacy: { screen_name: handle, name: "Name " + handle },
+        ...(extra.following ? { relationship_perspectives: { following: true, followed_by: false } } : {}),
+      } } },
+      views: { count: String(views) },
+      legacy: {
+        full_text: text,
+        created_at: new Date(Date.now() - ageMs).toUTCString(),
+        favorite_count: 40,
+        reply_count: 6,
+        ...(extra.reply ? { in_reply_to_status_id_str: "111", in_reply_to_screen_name: "alice" } : {}),
+      },
+    } },
+  } },
+});
+let hotItems = []; // [id, handle, text, views, ageMs, extra] served at /graphql/<q>/HomeTimeline?hot=1
+const hotPage = () => ({ data: { home: { home_timeline_urt: { instructions: [{ type: "TimelineAddEntries", entries: hotItems.map((a) => hotPost(...a)) }] } } } });
+
 // Polls a stored part through the options page until check(value) is true (writes are batched).
 async function storedPartUntil(part, check, timeout = 8000) {
   const end = Date.now() + timeout;
@@ -372,6 +401,10 @@ try {
       }
       const body = { data: { [bookmark[1] === "Create" ? "tweet_bookmark_put" : "tweet_bookmark_delete"]: "Done" } };
       return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    }
+    if (/\/graphql\/[^/]+\/HomeTimeline\?hot=1$/.test(r.request().url())) {
+      const resBody = LAYOUT === "modern" ? toModernGraphQL(hotPage()) : hotPage();
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(resBody) });
     }
     if (/\/graphql\/[^/]+\/Bookmarks(\?|$)/.test(r.request().url())) {
       const resBody = LAYOUT === "modern" ? toModernGraphQL(bookmarksPage) : bookmarksPage;
@@ -881,6 +914,163 @@ try {
     await page.waitForTimeout(3000);
     assert.strictEqual(PID("222") in (await storedPart("saved")), false, "nothing is written while switched off");
     await updateSettings({ savedPosts: true });
+  });
+
+  // Like X: the timeline data arrives, then the posts are drawn (copies of #carol pointing at the new ids).
+  // Posts listed in data but not in shown are sent by X and never drawn.
+  const showHotPosts = async (items, shown) => {
+    hotItems = items;
+    await page.evaluate(() => fetch("/i/api/graphql/hT1/HomeTimeline?hot=1").then((r) => r.json()));
+    await page.evaluate((posts) => {
+      const src = document.querySelector("#carol");
+      for (const [id, handle, ageMs] of posts) {
+        const c = src.cloneNode(true);
+        c.id = "hot-" + id;
+        c.removeAttribute("data-xh-tint");
+        c.querySelectorAll(".xh-badge").forEach((n) => n.remove());
+        for (const a of c.querySelectorAll("a[href]")) {
+          const h = a.getAttribute("href");
+          if (h === "/carol") a.setAttribute("href", "/" + handle);
+          else a.setAttribute("href", h.replace(/^\/carol\/status\/\d+/, "/" + handle + "/status/" + id));
+        }
+        const time = c.querySelector("time");
+        if (time) {
+          time.removeAttribute("id");
+          time.setAttribute("datetime", new Date(Date.now() - ageMs).toISOString());
+        }
+        src.before(c);
+      }
+    }, shown);
+  };
+  const removeHotPosts = () => page.evaluate(() => document.querySelectorAll('[id^="hot-"]').forEach((n) => n.remove()));
+  const H = 3600e3;
+
+  await step("hot posts: fast posts shown on the page are kept; slow, reply, own, promoted and unshown ones are not", async () => {
+    await setStoredPart("hot", {});
+    const items = [
+      ["88001", "hot_fast", "Taking off right now", 10000, 2 * H, {}],
+      ["88002", "slow_one", "Barely moving", 300, 1 * H, {}],
+      ["88003", "reply_guy", "A fast reply", 20000, 1 * H, { reply: true }],
+      ["88004", "me_test", "My own fast post", 20000, 1 * H, {}],
+      ["88005", "brand_co", "Buy now", 50000, 1 * H, { promoted: true }],
+      ["88006", "unseen_one", "Sent but never drawn", 20000, 1 * H, {}],
+      ["88007", "friend_fast", "From someone I follow", 8000, 2 * H, { following: true }],
+      ["88008", "too_old", "Old but big", 900000, 60 * H, {}],
+    ];
+    await showHotPosts(items, items.filter(([id]) => id !== "88006").map(([id, h, , , age]) => [id, h, age]));
+    const hot = await storedPartUntil("hot", (v) => v["88001"] && v["88007"]);
+    const e = hot["88001"];
+    assert.strictEqual(e.h, "hot_fast");
+    assert.strictEqual(e.n, "Name hot_fast");
+    assert.strictEqual(e.x, "Taking off right now");
+    assert.strictEqual(e.v, 10000);
+    assert.strictEqual(e.l, 40);
+    assert.strictEqual(e.r, 6);
+    assert.ok(e.q > 4500 && e.q <= 5000, "views per hour: " + e.q);
+    assert.ok(Math.abs(e.s - Date.now()) < 60000, "seen just now");
+    await page.waitForTimeout(6000);
+    const later = await storedPart("hot");
+    for (const id of ["88002", "88003", "88004", "88005", "88006", "88008"]) assert.strictEqual(id in later, false, id);
+  });
+
+  await step("hot posts: scrolling 50 fast posts writes the list a few times, seeing the same numbers again writes nothing", async () => {
+    const counter = await ctx.newPage();
+    try {
+      await counter.goto(`chrome-extension://${extId}/src/options/options.html`);
+      await counter.evaluate(() => {
+        window.hotWrites = 0;
+        chrome.storage.onChanged.addListener((changes) => { if (changes["xh:hot"]) window.hotWrites++; });
+      });
+      await page.bringToFront();
+      await page.waitForTimeout(5500); // past the last write's gap
+      const items = [];
+      for (let i = 0; i < 50; i++) items.push([String(88100 + i), "bulk_" + i, "Bulk post " + i, 5000 + i, 1 * H, {}]);
+      for (let b = 0; b < 5; b++) {
+        await showHotPosts(items, items.slice(b * 10, b * 10 + 10).map(([id, h, , , age]) => [id, h, age]));
+        await page.waitForTimeout(300);
+      }
+      await storedPartUntil("hot", (v) => items.every(([id]) => v[id]), 12000);
+      await page.waitForTimeout(5500);
+      const writes = await counter.evaluate(() => window.hotWrites);
+      assert.ok(writes >= 1 && writes <= 3, "writes while scrolling: " + writes);
+      // Every post is decorated again (a settings change redraws all badges); no number changed, so no write.
+      const showSeen = (await storedPart("settings")).showSeen;
+      await updateSettings({ showSeen: !showSeen });
+      await updateSettings({ showSeen });
+      await page.waitForTimeout(6000);
+      assert.strictEqual(await counter.evaluate(() => window.hotWrites), writes, "no write without a change");
+    } finally {
+      await counter.close();
+    }
+    await removeHotPosts();
+    const hot = await storedPart("hot");
+    for (const id of Object.keys(hot)) if (id.startsWith("881")) delete hot[id];
+    await setStoredPart("hot", hot);
+  });
+
+  await step("hot posts: Alt+T opens the view sorted by views per hour; following tab, search, and the tab restored on reload", async () => {
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await page.keyboard.press("Alt+KeyT");
+    await page.waitForSelector('.xh-panel:not([hidden]) .xh-post-row[href="/hot_fast/status/88001"]');
+    const hrefs = () => page.$$eval(".xh-panel .xh-post-row", (rows) => rows.map((r) => r.getAttribute("href")));
+    let list = await hrefs();
+    assert.ok(list.indexOf("/hot_fast/status/88001") < list.indexOf("/friend_fast/status/88007"), list.join(" "));
+    assert.ok(!list.some((h) => /8800[234568]$/.test(h)), list.join(" "));
+    assert.ok((await page.textContent('.xh-panel .xh-post-row[href="/hot_fast/status/88001"] .xh-panel-meta')).includes("/h"));
+    await page.click('.xh-hot-tab[data-tab="following"]');
+    await page.waitForSelector('.xh-hot-tab[data-tab="following"][aria-pressed="true"]');
+    list = await hrefs();
+    assert.ok(list.includes("/friend_fast/status/88007"), list.join(" "));
+    assert.ok(!list.includes("/hot_fast/status/88001"), list.join(" "));
+    await page.click('.xh-hot-tab[data-tab="seen"]');
+    await page.fill(".xh-panel-search", "TAKING OFF");
+    await page.waitForFunction(() => document.querySelectorAll(".xh-panel .xh-post-row").length === 1);
+    await page.fill(".xh-panel-search", "");
+    await page.click('.xh-hot-tab[data-tab="following"]');
+    await page.reload();
+    await page.waitForSelector('.xh-panel:not([hidden]) .xh-hot-tab[data-tab="following"][aria-pressed="true"]');
+    assert.ok((await hrefs()).includes("/friend_fast/status/88007"));
+    // A tab value that isn't one of ours opens the first tab.
+    await page.evaluate(() => {
+      const st = JSON.parse(sessionStorage.getItem("xh:panel"));
+      sessionStorage.setItem("xh:panel", JSON.stringify({ ...st, h: "<b>bogus</b>" }));
+    });
+    await page.reload();
+    await page.waitForSelector('.xh-panel:not([hidden]) .xh-hot-tab[data-tab="seen"][aria-pressed="true"]');
+    assert.ok((await hrefs()).includes("/hot_fast/status/88001"));
+  });
+
+  await step("hot posts: switched off, the view closes, Alt+T does nothing and nothing is kept", async () => {
+    await updateSettings({ hotPosts: false });
+    await page.waitForSelector(".xh-panel", { state: "hidden" });
+    await page.keyboard.press("Alt+KeyT");
+    await page.waitForTimeout(300);
+    assert.strictEqual(await page.isVisible(".xh-panel"), false);
+    await showHotPosts([["88200", "off_fast", "While off", 20000, 1 * H, {}]], [["88200", "off_fast", 1 * H]]);
+    await page.waitForTimeout(6000);
+    const hot = await storedPart("hot");
+    assert.strictEqual("88200" in hot, false);
+    assert.ok(hot["88001"], "the list is kept while off");
+    await removeHotPosts();
+    await updateSettings({ hotPosts: true });
+  });
+
+  await step("hot posts: clearing empties the list and drops a post still waiting to be written", async () => {
+    const clearHotLikeOptions = async () => {
+      const cur = await storedPart("settings");
+      await setStoredPart("hot", {});
+      await setStoredPart("settings", { ...cur, hotClearedAt: Date.now() });
+    };
+    await page.waitForTimeout(5500);
+    await showHotPosts([["88301", "first_fast", "Written now", 20000, 1 * H, {}]], [["88301", "first_fast", 1 * H]]);
+    await storedPartUntil("hot", (v) => v["88301"]);
+    await showHotPosts([["88302", "second_fast", "Waits for the gap", 20000, 1 * H, {}]], [["88302", "second_fast", 1 * H]]);
+    await removeHotPosts(); // gone from the page, so only the waiting write could bring them back
+    await clearHotLikeOptions();
+    await page.waitForTimeout(6500);
+    const hot = await storedPart("hot");
+    for (const id of ["88001", "88007", "88301", "88302"]) assert.strictEqual(id in hot, false, id);
   });
 
   await step("nested composer text is recorded once", async () => {

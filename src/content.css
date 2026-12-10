@@ -915,6 +915,35 @@ button.xh-note-save:hover {
   line-height: 1.35;
   margin: 2px 0;
 }
+/* Hot posts: two tabs above the list. */
+.xh-hot-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0;
+}
+.xh-hot-tab {
+  padding: 4px 10px;
+  border: 1px solid var(--xh-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--xh-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.xh-hot-tab:hover {
+  color: var(--xh-fg);
+}
+.xh-hot-tab[aria-pressed="true"] {
+  border-color: var(--xh-accent);
+  background: var(--xh-chip);
+  color: var(--xh-fg);
+  font-weight: 600;
+}
+.xh-hot-tab:focus-visible {
+  outline: 2px solid var(--xh-accent);
+  outline-offset: 1px;
+}
 .xh-panel-section {
   padding: 8px 10px 2px;
   color: var(--xh-muted);

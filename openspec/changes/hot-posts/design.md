@@ -18,7 +18,8 @@ A post becomes a hot candidate when all hold:
 
 Ads arrive as ordinary `Tweet` objects inside a timeline item that also has `promotedMetadata`. In
 `collectPosts`, when an object has `promotedMetadata` (or `promoted_metadata`) next to `tweet_results`, the
-post found under it is marked `ad: true`. The content script skips posts marked `ad`. To be confirmed on real
+post found under it is marked `ad: true` (built with `saved-posts` task 2.1, tests in `test/saved.test.js`). The
+content script skips posts marked `ad`, and posts it has no data for from X at all. To be confirmed on real
 X in task 1.1 (old and modern layout); if the marker differs, the confirmed field is used and the fixtures
 follow it.
 
@@ -29,8 +30,13 @@ last seen. `cleanHot` validates like `cleanSaved` and drops entries with `s` old
 and write. Cap 300: over it, the lowest `q` goes first. About 800 bytes each, so at most about 240 KB.
 
 Writes: candidates are merged in memory and written with `store.update(["hot"], ...)` at most once every 5
-seconds, and only when an entry is new or its `v`, `l` or `r` changed. Scrolling never causes a write per
-post.
+seconds, and only when an entry is new, its `v`, `l` or `r` changed, or its text became known. Scrolling never
+causes a write per post.
+
+Clearing: "Clear hot posts", "Delete all data" and import set `settings.hotClearedAt` (like
+`savedClearedAt`). An open X tab that sees the time change drops what is waiting, and a write never includes
+an entry last seen before that time, so cleared posts do not come back from a queued write. A post still on the
+page is seen again and kept again; that is expected.
 
 ## "People I follow"
 
@@ -44,7 +50,8 @@ scroll your Following timeline.
 `PANEL_MODES` gains `hot`; the remembered panel state gains the tab (`seen` or `following`), validated like
 the rest (unknown value -> `seen`). Rows: name and @handle, text (three lines), "12K/h · 3h" (views per hour
 at last sight, age), likes and replies when known, link to the post. The list re-renders when `xh:hot`
-changes while open, keeping the scroll position. `Alt+T`; popup row "Hot posts".
+changes while open, keeping the scroll position. The tabs are two buttons with `aria-pressed`; the panel state in
+`sessionStorage` (`xh:panel`) gains `h` (the tab). `Alt+T`; popup row "Hot posts".
 
 ## Settings
 
