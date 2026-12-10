@@ -8,6 +8,13 @@
 - Bookmarks page: `GET .../graphql/<hash>/Bookmarks?variables=...` answered by a timeline whose entries hold
   ordinary `Tweet` objects (same shape `collectPosts` already walks).
 
+Seen on real X, modern layout, 2026-12-10 (Jack, DevTools Network): bookmarking and removing call
+`CreateBookmark` and `DeleteBookmark`; the removal answered `{"data":{"tweet_bookmark_delete":"Done"}}`. The
+bookmarks page loads `Bookmarks?variables=...` when it opens and again for each page while scrolling (the first
+screen is not inline), plus `BookmarkFoldersSlice`, which the `Bookmarks` name match leaves out. Not seen yet:
+the request body field for the post id, the add answer, the timeline's `Tweet` objects and the old layout;
+task 5.2 (the library matches the loaded bookmarks) covers the first three.
+
 The first task is a manual check in DevTools on a real account that these names and shapes hold, on both the
 old and the modern X layout. Fixtures are then written by hand with invented ids and text in that shape.
 If X uses another field for "Done", `collectBookmark` accepts only the confirmed one.
