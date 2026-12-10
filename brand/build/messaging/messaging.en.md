@@ -8,9 +8,9 @@
 
 Xhandy is your X growth assistant: it uses what you already see and do on X to pick posts worth a reply, keep track of people and draft replies that sound like yours.
 
-### 30s · 85 words
+### 30s · 84 words
 
-Xhandy is a browser extension that helps you grow on X. Next to each post it shows the heat, where you stand with the author and how often you've talked, so you pick the replies worth writing. Notes and key accounts keep track of people. AI drafts take their cue from your most-viewed replies, and the Review panel shows what gets seen. It learns as you go, never sends for you, needs no X API plan, and keeps your data in your browser by default.
+Xhandy is a browser extension that helps you grow on X. Next to each post it shows the heat, where you stand with the author and how often you've talked, so you pick the replies worth writing. Notes and key accounts keep track of people. AI drafts take their cue from your most-viewed replies, and the Review panel shows what gets seen. It grows with you, never sends for you, needs no X API plan, and keeps your data in your browser by default.
 
 ### 2min · 282 words
 
@@ -26,7 +26,7 @@ The free version is on the Chrome Web Store and open source. Pro is $9 a month f
 
 ## Message house
 
-**Roof**: Your X growth assistant that learns as you go: growth help built from what you already see and do on X, while every send stays yours
+**Roof**: Your X growth assistant that grows with you: growth help built from what you already see and do on X, while every send stays yours
 
 ### Spend your time where it counts
 
@@ -36,12 +36,12 @@ Heat, relationship and interaction history sit next to each post, and notes and 
 - Proof: **Remembers where you stand with every author**: Shows follow status (⇄ mutual / → you follow / ← follows you), how often each of you has interacted and when you last did; notes, tags and key accounts are yours to keep
 - Proof: **All of it in one extension**: Post heat and reply signals, follow status, interaction history, notes, key accounts, AI drafts and rewrites, the Review panel, duplicate-reply warnings, daily stats, the follow assistant and the "not following you back" panel
 
-### Learns as you go
+### Grows with you
 
 AI drafts take their cue from your most-viewed replies and Review shows what gets seen; the more you use it, the more it has to work with
 
 - Proof: **AI drafts learn from your own replies**: Style examples carry up to 5 of your most-viewed replies from the last 30 days; About me starts from your X bio and is yours to edit; the Avoid list is editable; you get three drafts to pick from and edit
-- Proof: **Learns as you go**: Interaction history, notes, key accounts and reply views build up in your browser as you use X; AI style examples are picked from your own replies; the Review panel breaks down which replies get seen by reply timing, author size and post heat
+- Proof: **Grows with you**: Interaction history, notes, key accounts and reply views build up in your browser as you use X; AI style examples are picked from your own replies; the Review panel breaks down which replies get seen by reply timing, author size and post heat
 
 ### Your account, your data
 
@@ -56,7 +56,7 @@ It never sends for you, needs no X API plan and no access to your account; your 
 
 ### Users
 
-**What does "learns as you go" mean? Are you collecting my data?** (draft)
+**What does "grows with you" mean? Are you collecting my data?** (draft)
 
 - Short: Your browser does the learning: interaction history, notes and reply views are stored in your own browser, and AI drafts pick examples from there. We don't receive them.
 - Long: As you scroll, reply and take notes, Xhandy records interaction counts, follow status, notes and your replies' views in your own browser. The longer you use it, the more there is: relationship labels fill in, Review gets sharper, and AI drafts can draw on your most-viewed replies. By default none of this leaves your browser. Only when you use AI do the post you picked, your About me and the example replies go to the AI provider you chose, or to Xhandy Cloud, to write that one set of drafts.
@@ -131,7 +131,7 @@ It never sends for you, needs no X API plan and no access to your account; your 
 | Platform / field | Text | Count |
 |---|---|---|
 | X · name (draft) | Xhandy | 6/50 (third-party) |
-| X · bio (draft) | Your X growth assistant that learns as you go. Picks posts worth a reply, remembers people, drafts replies like yours. Data stays in your browser. | 146/160 (third-party) |
+| X · bio (draft) | Your X growth assistant that grows with you. Picks posts worth a reply, remembers people, drafts replies like yours. Data stays in your browser. | 144/160 (third-party) |
 | GitHub repository · description | Browser helpers for people who engage on X by hand. Never clicks, sends or follows for you; all data stays in your browser. | 123/350 (observed) |
 | Chrome Web Store · short description | AI reply drafts for X (Twitter): 30 free a month, or use your own key. Plus post heat, follow status and notes. Offline by default. | 131/132 (verified) |
 | Chrome Web Store · Live today | AI reply drafts for X (Twitter): 30 free a month, or use your own key. Plus post heat, follow status and notes. Offline by default. | 131/132 (`x-helper/_locales/en/messages.json, x-helper/_locales/zh_CN/messages.json`, 2026-12-09) |
@@ -143,13 +143,13 @@ It never sends for you, needs no X API plan and no access to your account; your 
 
 ## Press boilerplate (draft)
 
-### 50 · 58 words
+### 50 · 57 words
 
-Xhandy is a browser extension that helps you grow on X. It works from what you already see and do there to pick posts worth a reply, keep track of people and draft replies modelled on your own, and it learns as you go. It never sends for you and keeps your data in your browser by default.
+Xhandy is a browser extension that helps you grow on X. It works from what you already see and do there to pick posts worth a reply, keep track of people and draft replies modelled on your own, and it grows with you. It never sends for you and keeps your data in your browser by default.
 
-### 100 · 119 words
+### 100 · 118 words
 
-Xhandy is a browser extension that helps you grow on X: followers, connections, customers. It works from what you already see and do there. Labels next to each post show its heat, where you stand with the author and how often you've talked; notes and key accounts keep track of people; AI drafts take their cue from your most-viewed replies. It learns as you go, never sends for you, needs no X API plan and keeps your data in your browser by default. Xhandy runs on Chrome, Edge and Brave; the free version is open source and on the Chrome Web Store. Xhandy is an independent project. It is not affiliated with, endorsed by or sponsored by X Corp.
+Xhandy is a browser extension that helps you grow on X: followers, connections, customers. It works from what you already see and do there. Labels next to each post show its heat, where you stand with the author and how often you've talked; notes and key accounts keep track of people; AI drafts take their cue from your most-viewed replies. It grows with you, never sends for you, needs no X API plan and keeps your data in your browser by default. Xhandy runs on Chrome, Edge and Brave; the free version is open source and on the Chrome Web Store. Xhandy is an independent project. It is not affiliated with, endorsed by or sponsored by X Corp.
 
 ### 250 · 261 words
 

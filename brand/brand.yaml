@@ -12,11 +12,11 @@ meta:
   website: "xhandy.app"
 
 identity:
-  status: confirmed          # v12, 2026-12-09: Jack set the growth-assistant positioning and the zh tagline; the rest written by the CEO under the 2026-11-24 mandate. The English short line is a draft until Jack has seen it.
+  status: confirmed          # v12, 2026-12-09: Jack set the growth-assistant positioning and both taglines; the rest written by the CEO under the 2026-11-24 mandate.
   one_liner:                 # Jack's line 2026-12-09: 「Xhandy，你的 X 增长助手，越用越懂你」; page headings drop the brand name
     short:
       zh: "你的 X 增长助手，越用越懂你"
-      en: "Your X growth assistant that learns as you go"     # draft: Jack has not seen the English yet
+      en: "Your X growth assistant that grows with you"     # Jack picked this English line 2026-12-09
     medium:
       zh: "Xhandy 是你的 X 增长助手：用你在 X 上已经刷到和互动过的内容，帮你挑出值得回的帖子、记住每个人、照你自己的回复起草新回复。用得越久，它越懂你，数据默认只在你的浏览器里。"
       en: "Xhandy helps you grow on X with what you already see and do there: it shows which posts are worth a reply, keeps track of the people you talk to, and drafts replies modelled on your own. The longer you use it, the better it knows you, and your data stays in your browser by default."
@@ -35,7 +35,7 @@ identity:
       en: "Growth help built from what you already see and do on X: no X API plan, no handing your account to anyone, and your data stays in your browser by default"
   positioning:               # Jack 2026-12-09; replaces the 12-07 "manual growth workbench" and the 10-19 "which posts are worth a reply"
     zh: "给想在 X 上增长的人（涨粉、认识人、找客户、让更多人看到你），中文和英文用户都是：Xhandy 是你的 X 增长助手，用你在 X 上已经刷到和互动过的内容，在浏览器里帮你挑帖子、记住人、照你自己的回复起草新回复，接下来也会在你自己的 AI（ChatGPT、Claude）里帮你。用得越久越懂你。网页工具大多要你把 X 账号授权给它们；Xhandy 不用，数据默认只在你的浏览器里，发不发永远由你自己按。"
-    en: "For people who want to grow on X (followers, connections, customers, reach), in Chinese or English: Xhandy is your X growth assistant. It works from what you already see and do on X, right in your browser: it helps you pick posts, keeps track of people and drafts replies modelled on your own, and next it will help inside your own AI tools such as ChatGPT and Claude. It learns as you go. Most web tools need access to your X account; Xhandy doesn't, keeps your data in your browser by default, and leaves every send to you."
+    en: "For people who want to grow on X (followers, connections, customers, reach), in Chinese or English: Xhandy is your X growth assistant. It works from what you already see and do on X, right in your browser: it helps you pick posts, keeps track of people and drafts replies modelled on your own, and next it will help inside your own AI tools such as ChatGPT and Claude. It grows with you. Most web tools need access to your X account; Xhandy doesn't, keeps your data in your browser by default, and leaves every send to you."
   audience:                  # Jack 2026-10-20: Chinese and English users are equal; widened 2026-12-09 to everyone who uses X to grow
     - id: zh-creators
       who:
@@ -147,7 +147,7 @@ identity:
         zh: "风格样例最多带上你最近 30 天浏览最高的 5 条回复；「关于我」默认取你的 X 简介，可以改；避免清单可增删；每次给三条草稿，你选、你改"
         en: "Style examples carry up to 5 of your most-viewed replies from the last 30 days; About me starts from your X bio and is yours to edit; the Avoid list is editable; you get three drafts to pick from and edit"
       source: readme
-    - claim: { zh: "越用越懂你", en: "Learns as you go" }
+    - claim: { zh: "越用越懂你", en: "Grows with you" }
       evidence:
         zh: "互动记录、备注、重点账号和回复的浏览数随你使用积累在浏览器里；AI 的风格样例从你的回复记录里挑；复盘面板按回复时机、作者体量和帖子热度看哪类回复被看到"
         en: "Interaction history, notes, key accounts and reply views build up in your browser as you use X; AI style examples are picked from your own replies; the Review panel breaks down which replies get seen by reply timing, author size and post heat"
@@ -473,7 +473,7 @@ messaging:
       en: "Xhandy is your X growth assistant: it uses what you already see and do on X to pick posts worth a reply, keep track of people and draft replies that sound like yours."
     30s:
       zh: "Xhandy 是帮你在 X 上增长的浏览器插件。帖子旁边标出热度、你和作者的关系、互动过几次，帮你挑值得回的帖子；备注和重点账号帮你记住人；AI 草稿参照你浏览最高的回复来写，复盘面板告诉你哪类回复被看到。用得越久越懂你。它不替你发送，不用付 X 的接口费，数据默认只在你的浏览器里。"
-      en: "Xhandy is a browser extension that helps you grow on X. Next to each post it shows the heat, where you stand with the author and how often you've talked, so you pick the replies worth writing. Notes and key accounts keep track of people. AI drafts take their cue from your most-viewed replies, and the Review panel shows what gets seen. It learns as you go, never sends for you, needs no X API plan, and keeps your data in your browser by default."
+      en: "Xhandy is a browser extension that helps you grow on X. Next to each post it shows the heat, where you stand with the author and how often you've talked, so you pick the replies worth writing. Notes and key accounts keep track of people. AI drafts take their cue from your most-viewed replies, and the Review panel shows what gets seen. It grows with you, never sends for you, needs no X API plan, and keeps your data in your browser by default."
     2min:
       zh: |-
         想在 X 上增长，不管是涨粉、认识人还是找客户，靠的都是每天那几十条回复和帖子。难的是时间：哪条帖子值得回，一眼看不出来；上周聊过的人，转头就忘；用英文写回复又慢，交给通用 AI 写出来和别人的一个样。
@@ -498,7 +498,7 @@ messaging:
   house:                     # message house: roof = the one idea, pillars = what holds it up, proof = identity.proof_points claims
     roof:
       zh: "你的 X 增长助手，越用越懂你：用你在 X 上已经看到和做过的事帮你增长，每一次发送仍由你自己按"
-      en: "Your X growth assistant that learns as you go: growth help built from what you already see and do on X, while every send stays yours"
+      en: "Your X growth assistant that grows with you: growth help built from what you already see and do on X, while every send stays yours"
     pillars:
       - id: spend-time-well
         title: { zh: "时间花在对的帖子和人上", en: "Spend your time where it counts" }
@@ -507,11 +507,11 @@ messaging:
           en: "Heat, relationship and interaction history sit next to each post, and notes and key accounts keep track of people, so you know who to reply to at a glance"
         proof: ["See which posts are taking off", "Remembers where you stand with every author", "All of it in one extension"]
       - id: learns-you
-        title: { zh: "越用越懂你", en: "Learns as you go" }
+        title: { zh: "越用越懂你", en: "Grows with you" }
         message:
           zh: "AI 草稿参照你自己浏览最高的回复，复盘告诉你哪类回复被看到；记录越积越多，帮得越准"
           en: "AI drafts take their cue from your most-viewed replies and Review shows what gets seen; the more you use it, the more it has to work with"
-        proof: ["AI drafts learn from your own replies", "Learns as you go"]
+        proof: ["AI drafts learn from your own replies", "Grows with you"]
       - id: yours
         title: { zh: "账号和数据都是你的", en: "Your account, your data" }
         message:
@@ -520,7 +520,7 @@ messaging:
         proof: ["Never acts for you", "Your data stays in your browser by default", "No X API plan needed", "Free and open source"]
   faq:                       # grouped by audience; short = one line for replies and DMs, long = docs and press
     users:
-      - q: { zh: "「越用越懂你」是什么意思？你们在收集我的数据吗？", en: "What does \"learns as you go\" mean? Are you collecting my data?" }
+      - q: { zh: "「越用越懂你」是什么意思？你们在收集我的数据吗？", en: "What does \"grows with you\" mean? Are you collecting my data?" }
         short:
           zh: "是你的浏览器在积累：互动记录、备注、回复的浏览数都存在你自己的浏览器里，AI 草稿从这里挑样例。我们拿不到。"
           en: "Your browser does the learning: interaction history, notes and reply views are stored in your own browser, and AI drafts pick examples from there. We don't receive them."
@@ -638,12 +638,12 @@ messaging:
       name: Xhandy
       bio:
         zh: "你的 X 增长助手，越用越懂你。帮你挑值得回的帖子、记住每个人、照你的回复起草新回复。数据默认只在你的浏览器里。"
-        en: "Your X growth assistant that learns as you go. Picks posts worth a reply, remembers people, drafts replies like yours. Data stays in your browser."
+        en: "Your X growth assistant that grows with you. Picks posts worth a reply, remembers people, drafts replies like yours. Data stays in your browser."
     github_repo:
       status: confirmed      # the live description of jackxlabs/xhandy (gh repo view, 2026-10-20)
       description: "Browser helpers for people who engage on X by hand. Never clicks, sends or follows for you; all data stays in your browser."
       lang: en
-      # next (draft, set with gh repo edit when the store text changes): "Your X growth assistant that learns as you go: post heat, relationships, notes and AI reply drafts in your browser. You press send."
+      # next (draft, set with gh repo edit when the store text changes): "Your X growth assistant that grows with you: post heat, relationships, notes and AI reply drafts in your browser. You press send."
     chrome_web_store:
       status: confirmed      # 2026-12-03 rewritten for v0.9.1 cloud drafts; both languages ship in _locales. Rewrite for the growth positioning after 0.9.2 clears review
       short_description:
@@ -661,10 +661,10 @@ messaging:
   boilerplate:               # press "about" paragraphs; 50 / 100 / 250 words (zh about 2 字 per word)
     "50":
       zh: "Xhandy 是帮你在 X 上增长的浏览器插件。它用你在 X 上已经刷到和互动过的内容，帮你挑出值得回的帖子、记住每个人、照你自己的回复起草新回复，越用越懂你。它从不替你发送，数据默认只在你的浏览器里。"
-      en: "Xhandy is a browser extension that helps you grow on X. It works from what you already see and do there to pick posts worth a reply, keep track of people and draft replies modelled on your own, and it learns as you go. It never sends for you and keeps your data in your browser by default."
+      en: "Xhandy is a browser extension that helps you grow on X. It works from what you already see and do there to pick posts worth a reply, keep track of people and draft replies modelled on your own, and it grows with you. It never sends for you and keeps your data in your browser by default."
     "100":
       zh: "Xhandy 是帮你在 X 上增长的浏览器插件：涨粉、认识人、找客户。它用你在 X 上已经刷到和互动过的内容：帖子旁边标出热度、你们的关系和互动记录，帮你挑值得回的帖子；备注和重点账号帮你记住人；AI 草稿参照你浏览最高的回复来写。用得越久越懂你。它不替你发送，不用付 X 的接口费，数据默认只在你的浏览器里。Xhandy 支持 Chrome、Edge 和 Brave，免费版开源，可从 Chrome 应用商店安装。Xhandy 是独立项目，与 X Corp. 没有任何关联，也未获其认可或赞助。"
-      en: "Xhandy is a browser extension that helps you grow on X: followers, connections, customers. It works from what you already see and do there. Labels next to each post show its heat, where you stand with the author and how often you've talked; notes and key accounts keep track of people; AI drafts take their cue from your most-viewed replies. It learns as you go, never sends for you, needs no X API plan and keeps your data in your browser by default. Xhandy runs on Chrome, Edge and Brave; the free version is open source and on the Chrome Web Store. Xhandy is an independent project. It is not affiliated with, endorsed by or sponsored by X Corp."
+      en: "Xhandy is a browser extension that helps you grow on X: followers, connections, customers. It works from what you already see and do there. Labels next to each post show its heat, where you stand with the author and how often you've talked; notes and key accounts keep track of people; AI drafts take their cue from your most-viewed replies. It grows with you, never sends for you, needs no X API plan and keeps your data in your browser by default. Xhandy runs on Chrome, Edge and Brave; the free version is open source and on the Chrome Web Store. Xhandy is an independent project. It is not affiliated with, endorsed by or sponsored by X Corp."
     "250":
       zh: |-
         Xhandy 是帮你在 X 上增长的浏览器插件，支持 Chrome、Edge 和 Brave。在 X 上涨粉、认识人、找客户，靠的是每天的回复和帖子，难的是时间：看不出哪条值得回，聊过的人记不住，通用 AI 写的回复和别人的一个样。
@@ -692,8 +692,8 @@ changelog:
     date: "2026-12-09"
     type: minor
     items:
-      - { kind: changed, zh: "定位改为「你的 X 增长助手，越用越懂你」：一句话、类别、定位、受众、拒绝做的事、产品和路线图、论据都按增长结果重写；推翻 10-19「一眼看出该回哪条」和 12-07「工作台」的说法", en: "Positioning is now \"Your X growth assistant that learns as you go\": one-liners, category, positioning, audience, refusals, products and roadmap, and proof points rewritten around growth; replaces the 10-19 \"see which posts are worth a reply\" and the 12-07 \"workbench\"", source: jack-2026-12-09 }
-      - { kind: changed, zh: "说法套件重写：演讲、信息屋（时间花在对的人上、越用越懂你、账号和数据都是你的）、问答（新增「越用越懂你是不是在收集数据」，安装、价格、排期、接口按现状改）、X 简介、新闻稿段落；英文标语等 Jack 看过再定", en: "Messaging rewritten: pitches, message house (spend your time where it counts, learns as you go, your account and data), FAQ (new: does \"learns as you go\" mean collecting data; install, price, scheduling and API brought up to date), X bio, boilerplate; the English tagline waits for Jack", source: jack-2026-12-09 }
+      - { kind: changed, zh: "定位改为「你的 X 增长助手，越用越懂你」：一句话、类别、定位、受众、拒绝做的事、产品和路线图、论据都按增长结果重写；推翻 10-19「一眼看出该回哪条」和 12-07「工作台」的说法", en: "Positioning is now \"Your X growth assistant that grows with you\": one-liners, category, positioning, audience, refusals, products and roadmap, and proof points rewritten around growth; replaces the 10-19 \"see which posts are worth a reply\" and the 12-07 \"workbench\"", source: jack-2026-12-09 }
+      - { kind: changed, zh: "说法套件重写：演讲、信息屋（时间花在对的人上、越用越懂你、账号和数据都是你的）、问答（新增「越用越懂你是不是在收集数据」，安装、价格、排期、接口按现状改）、X 简介、新闻稿段落；英文标语 Jack 定为 Your X growth assistant that grows with you", en: "Messaging rewritten: pitches, message house (spend your time where it counts, grows with you, your account and data), FAQ (new: does \"grows with you\" mean collecting data; install, price, scheduling and API brought up to date), X bio, boilerplate; Jack set the English tagline \"Your X growth assistant that grows with you\"", source: jack-2026-12-09 }
       - { kind: fixed, zh: "过时的事实改掉：Xhandy 已有 AI 草稿（语气规则里「没有 AI」的理由改了）、从商店安装、Pro 已上线、官网是 xhandy.app", en: "Stale facts fixed: Xhandy has AI drafts (the never-say reason no longer says it has no AI), installs from the store, Pro is live, the website is xhandy.app" }
   - version: 11
     date: "2026-10-20"
