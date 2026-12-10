@@ -226,12 +226,13 @@ test("cleanRelations keeps only well-formed users and view counts", () => {
     v: [{ id: "10", views: 5 }],
     f: [],
     l: [],
+    b: [],
     c: [],
     n: [],
     at: 7,
   });
   const empty = store.cleanRelations('{"x":1}');
-  assert.deepStrictEqual(empty, { u: [], v: [], f: [], l: [], c: [], n: [], at: empty.at });
+  assert.deepStrictEqual(empty, { u: [], v: [], f: [], l: [], b: [], c: [], n: [], at: empty.at });
   const f = store.cleanRelations(JSON.stringify({ f: [
     { handle: "carol", name: "Carol", id: "3", on: true },
     { handle: "zed", on: false },
@@ -320,7 +321,7 @@ test("cleanRelations validates id and at on confirmation entries in c", () => {
 
 test("cleanRelations validates review fields likes, at, to, text in v", () => {
   const store = loadStore(fakeChrome());
-  const longText = "a".repeat(120);
+  const longText = "a".repeat(700);
   const r = store.cleanRelations(JSON.stringify({
     v: [
       { id: "100", views: 500, likes: 25, at: 1700000000000, to: "alice", text: "short text" },
@@ -338,7 +339,7 @@ test("cleanRelations validates review fields likes, at, to, text in v", () => {
 
   assert.deepStrictEqual(r.v, [
     { id: "100", views: 500, likes: 25, at: 1700000000000, to: "alice", text: "short text" },
-    { id: "101", likes: 0, at: 0, text: "a".repeat(80) },
+    { id: "101", likes: 0, at: 0, text: "a".repeat(600) },
   ]);
 });
 
@@ -2430,4 +2431,70 @@ test("importing an older export keeps a rating line the user already closed", as
   assert.strictEqual((await store2.get()).settings.rateAskDone, true);
   await store2.replaceAll({ settings: {} });
   assert.strictEqual((await store2.get()).settings.rateAskDone, true);
+});
+
+test("saved posts: import keeps valid entries, drops bad ones, caps at MAX_SAVED by oldest saved time", async () => {
+  const chrome = fakeChrome({ "xh:v": 6 });
+  const store = loadStore(chrome);
+  await store.replaceAll({
+    saved: {
+      "101": { h: "amy_writes", n: "Amy", x: "A hook that worked", t: 10, v: 500, l: 20, r: 3, s: 100 },
+      "102": { s: 200 }, // author and text not seen yet
+      "103": { h: "old_save", s: 50, p: 1, extra: "dropped" },
+      "104": { h: "/evil.com", s: 1 },
+      "105": { h: "no_time" },
+      "106": { h: "bad_count", s: 5, v: -1, l: 2.5, r: "3" },
+      "10a": { h: "bad_id", s: 1 },
+      "107": "junk",
+      "108": { h: "long_text", s: 9, x: "y".repeat(700), n: "n".repeat(80), p: 2 },
+    },
+  });
+  const s = await store.get();
+  assert.deepStrictEqual(s.saved["101"], { h: "amy_writes", n: "Amy", x: "A hook that worked", t: 10, v: 500, l: 20, r: 3, s: 100 });
+  assert.deepStrictEqual(s.saved["102"], { s: 200 });
+  assert.deepStrictEqual(s.saved["103"], { h: "old_save", s: 50, p: 1 });
+  assert.deepStrictEqual(s.saved["106"], { h: "bad_count", s: 5 });
+  assert.strictEqual(s.saved["108"].x.length, 600);
+  assert.strictEqual(s.saved["108"].n.length, 50);
+  assert.strictEqual("p" in s.saved["108"], false);
+  for (const id of ["104", "105", "10a", "107"]) assert.strictEqual(id in s.saved, false, id);
+
+  const many = {};
+  for (let i = 0; i < store.MAX_SAVED + 5; i++) many[String(1000 + i)] = { h: "bulk_user", s: i };
+  const capped = store.cleanSaved(many);
+  assert.strictEqual(Object.keys(capped).length, store.MAX_SAVED);
+  assert.strictEqual("1000" in capped, false);
+  assert.strictEqual("1004" in capped, false);
+  assert.strictEqual("1005" in capped, true);
+});
+
+test("saved posts: an export from before saved posts imports with an empty library, and reset clears it", async () => {
+  const chrome = fakeChrome({ "xh:v": 6, "xh:saved": { "1": { h: "keep_me", s: 1 } } });
+  const store = loadStore(chrome);
+  assert.deepStrictEqual((await store.get()).saved, { "1": { h: "keep_me", s: 1 } });
+  await store.replaceAll({ people: { alice: { likes: 1, replies: 0, last: 1 } } });
+  assert.deepStrictEqual((await store.get()).saved, {});
+  await store.update(["saved"], (s) => {
+    s.saved["2"] = { h: "again", s: 2 };
+  });
+  await store.reset();
+  assert.deepStrictEqual((await store.get()).saved, {});
+});
+
+test("cleanRelations keeps well-formed bookmarks in b, and page entries are always on", () => {
+  const store = loadStore(fakeChrome());
+  const b = store.cleanRelations(JSON.stringify({ b: [
+    { id: "111", on: true },
+    { id: "222", on: false, extra: 1 },
+    { id: "333", on: true, page: true },
+    { id: "444", on: false, page: true },
+    { id: "55a", on: true },
+    { id: "666", on: "true" },
+    "777",
+  ] })).b;
+  assert.deepStrictEqual(b, [
+    { id: "111", on: true },
+    { id: "222", on: false },
+    { id: "333", on: true, page: true },
+  ]);
 });

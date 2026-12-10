@@ -38,6 +38,7 @@
     "keyAccounts",
     "topPosts",
     "review",
+    "savedPosts",
     "localNotes",
     "aiButton",
   ];
@@ -580,6 +581,17 @@
       if (!confirm(XH.t("opt_reset_confirm"))) return;
       await store.reset();
       await load();
+    });
+  }
+
+  // Empties the saved posts library only; the switch and everything else stay.
+  const clearSavedBtn = $("clearSaved");
+  if (clearSavedBtn) {
+    clearSavedBtn.addEventListener("click", async () => {
+      if (!confirm(XH.t("opt_clear_saved_confirm"))) return;
+      await store.update(["saved"], (s) => {
+        s.saved = {};
+      });
     });
   }
 

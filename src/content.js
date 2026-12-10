@@ -37,6 +37,7 @@
   const handleFollowers = new Map(); // handle (lowercase) -> author followers count; memory only
   const postTimes = new Map(); // post id -> created_at (ms); memory only
   const postAuthors = new Map(); // post id -> author handle; memory only
+  const postCopies = new Map(); // post id -> { n?, x?, l?, reply?, ad? } (name, text, likes); memory only
   const MAX_VIEWS = 5000;
   // Memory-only maps stay in arrival order: setting a key moves it to the end, and the oldest go first.
   function remember(map, key, value) {
@@ -1585,6 +1586,9 @@
         if (S && S.settings && S.settings.topPosts) {
           handleAltB();
         }
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyM" && !isTyping(e.target)) {
+        e.preventDefault();
+        if (savedOn()) togglePanel(null, "saved");
       } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyN" && !isTyping(e.target)) {
         e.preventDefault();
         if (S && S.settings && S.settings.localNotes) {
@@ -1864,12 +1868,12 @@
       updateData.k = k;
       updateData.t = p.at;
       if (p.to) updateData.to = p.to;
-      if (p.text) updateData.x = p.text;
+      if (p.text) updateData.x = Array.from(p.text).slice(0, 80).join("");
     } else {
       if (existing.k == null) updateData.k = k;
       if (existing.t == null && typeof p.at === "number") updateData.t = p.at;
       if (existing.to == null && p.to) updateData.to = p.to;
-      if (existing.x == null && p.text) updateData.x = p.text;
+      if (existing.x == null && p.text) updateData.x = Array.from(p.text).slice(0, 80).join("");
     }
 
     let statsChanged = false;
@@ -2061,6 +2065,7 @@
         }
         if (p.author) remember(postAuthors, p.id, p.author);
         if (typeof p.at === "number") remember(postTimes, p.id, p.at);
+        rememberCopy(p);
       }
       // Pass 2: record own replies now that parent times, followers, and viewer followers are populated.
       if (meLower) {
@@ -2070,11 +2075,13 @@
           recordOwnResponse(p, payload.at || Date.now());
         }
       }
-      [views, replyCounts, authorFollowers, handleFollowers, postTimes, postAuthors].forEach((m) => trim(m));
+      [views, replyCounts, authorFollowers, handleFollowers, postTimes, postAuthors, postCopies].forEach((m) => trim(m));
+      fillSavedText(payload.v);
       clearTimeout(annotateTimer);
       annotateTimer = setTimeout(annotateAll, 250);
     }
     payload.l.forEach(onLiked);
+    if (payload.b && payload.b.length) onBookmarks(payload.b);
     // Viewer never lands in xh:rel, even if a legacy payload included it in u.
     const users = meLower ? payload.u.filter((u) => u.handle.toLowerCase() !== meLower) : payload.u;
     if (!users.length) return;
@@ -2151,16 +2158,111 @@
     toast(t(onProfile ? "follow_done_profile" : "follow_done", { h: handle }), "ok", onProfile ? 5000 : 2500);
   }
 
+  // ---------- saved posts: the posts the user bookmarks on X (Alt+M) ----------
+  // Built only from X's answers to the user's own bookmarks and from posts X loads on the bookmarks page.
+  // Xhandy never bookmarks, scrolls or loads anything itself.
+
+  function rememberCopy(p) {
+    const prev = postCopies.get(p.id);
+    const c = prev ? { ...prev } : {};
+    if (p.name) c.n = p.name;
+    if (p.text && (!c.x || p.text.length > c.x.length)) c.x = p.text;
+    if (typeof p.likes === "number") c.l = p.likes;
+    if (p.inReplyTo) c.reply = true;
+    if (p.ad) c.ad = true;
+    remember(postCopies, p.id, c);
+  }
+
+  // What Xhandy knows of a post from this page's memory: { h?, n?, x?, t?, v?, l?, r? }.
+  function postCopy(id) {
+    const c = postCopies.get(id) || {};
+    const out = {};
+    const h = postAuthors.get(id);
+    if (h) out.h = h;
+    if (c.n) out.n = c.n;
+    if (c.x) out.x = c.x;
+    const at = postTimes.get(id);
+    if (typeof at === "number" && at > 0) out.t = at;
+    const v = views.get(id);
+    if (v && typeof v.n === "number") out.v = v.n;
+    if (typeof c.l === "number") out.l = c.l;
+    const r = replyCounts.get(id);
+    if (typeof r === "number") out.r = r;
+    return out;
+  }
+
+  const savedQueue = new Map(); // post id -> { on, page?, fill? }, waiting for the next write
+  let savedTimer = null;
+  let savedLastWrite = 0;
+  const SAVED_WRITE_GAP = 2000; // at most one write every 2 s while the bookmarks page streams in
+
+  function savedOn() {
+    return !!(S && S.settings && S.settings.savedPosts);
+  }
+
+  function queueSaved(entries) {
+    for (const b of entries) {
+      const prev = savedQueue.get(b.id);
+      // The user's own bookmark or removal wins over a sighting or a text fill in the same batch.
+      if (prev && !prev.page && !prev.fill && (b.page || b.fill)) continue;
+      savedQueue.set(b.id, b);
+    }
+    if (!savedQueue.size || savedTimer) return;
+    savedTimer = setTimeout(flushSaved, Math.max(0, SAVED_WRITE_GAP - (Date.now() - savedLastWrite)));
+  }
+
+  function onBookmarks(list) {
+    if (savedOn()) queueSaved(list);
+  }
+
+  // A post saved before its data reached this page gets its text once X sends it.
+  function fillSavedText(posts) {
+    if (!savedOn() || !S.saved) return;
+    const fills = [];
+    for (const p of posts) {
+      const e = S.saved[p.id];
+      if (e && !e.x && p.text) fills.push({ id: p.id, on: true, fill: true });
+    }
+    if (fills.length) queueSaved(fills);
+  }
+
+  function flushSaved() {
+    savedTimer = null;
+    if (!savedQueue.size) return;
+    const batch = [...savedQueue];
+    savedQueue.clear();
+    const now = Date.now();
+    savedLastWrite = now;
+    store.update(["saved"], (s) => {
+      for (const [id, b] of batch) {
+        const prev = s.saved[id];
+        if (!b.on) {
+          delete s.saved[id];
+          continue;
+        }
+        if (b.fill && !prev) continue; // removed meanwhile
+        const entry = { ...(prev || {}), ...postCopy(id) };
+        if (!prev) {
+          // Seen on the bookmarks page first: saved before Xhandy, sorted by when it was posted.
+          entry.s = b.page ? entry.t || now : now;
+          if (b.page) entry.p = 1;
+        }
+        const clean = store.cleanSavedRecord(entry);
+        if (clean) s.saved[id] = clean;
+      }
+    }).catch(() => {});
+  }
+
   // ---------- "not following you back" panel (Alt+U or the toolbar popup) ----------
   // Read-only list of accounts you follow that don't follow you, from data X already sent.
   // Each row only links to the profile; there is no unfollow button and no bulk action.
 
   const PANEL_MAX = 300;
   const PANEL_STORAGE_KEY = "xh:panel";
-  const PANEL_MODES = new Set(["nfb", "keys", "review"]);
+  const PANEL_MODES = new Set(["nfb", "keys", "review", "saved"]);
   let panelEl = null;
   let panelQuery = "";
-  let panelMode = "nfb"; // "nfb", "keys", or "review"
+  let panelMode = "nfb"; // "nfb", "keys", "review" or "saved"
 
   function readPanel() {
     try {
@@ -2221,6 +2323,10 @@
       return;
     }
     if (saved.m === "review" && (!S || !S.settings || !S.settings.review)) {
+      clearPanel();
+      return;
+    }
+    if (saved.m === "saved" && !savedOn()) {
       clearPanel();
       return;
     }
@@ -2398,9 +2504,72 @@
       renderKeysPanel(force);
     } else if (panelMode === "review") {
       renderReviewPanel(force);
+    } else if (panelMode === "saved") {
+      renderSavedPanel(force);
     } else {
       renderNfbPanel(force);
     }
+  }
+
+  // A row for someone else's post: author, up to three lines of text, details. It links to the post on X.
+  function postRow(id, e, meta) {
+    const a = el("a", "xh-panel-row xh-post-row");
+    a.href = (e.h ? "/" + e.h : "/i") + "/status/" + id;
+    const body = el("div", "xh-panel-body");
+    if (e.h) {
+      const user = el("div", "xh-panel-user");
+      user.append(el("span", "xh-panel-name", e.n || e.h), el("span", "xh-panel-handle", "@" + e.h));
+      body.append(user);
+    }
+    body.append(el("span", e.x ? "xh-post-text" : "xh-post-text xh-panel-muted", e.x || t("saved_no_text")));
+    body.append(el("span", "xh-panel-meta", meta));
+    a.append(makeAvatar(e.h || "x", e.n), body);
+    return a;
+  }
+
+  // Counts as last seen; counts never seen are left out, not shown as 0.
+  function postCounts(e) {
+    const parts = [];
+    if (typeof e.v === "number") parts.push(XH.compact(e.v) + " " + t("rev_views"));
+    if (typeof e.l === "number") parts.push(XH.compact(e.l) + " " + t("rev_likes"));
+    if (typeof e.r === "number") parts.push(XH.compact(e.r) + " " + t("unit_replies"));
+    return parts;
+  }
+
+  function postMatches(e) {
+    if (!panelQuery) return true;
+    return [e.x, e.h, e.n].some((v) => typeof v === "string" && v.toLowerCase().includes(panelQuery));
+  }
+
+  function renderSavedPanel(force) {
+    panelEl.setAttribute("aria-label", t("saved_title"));
+    const now = Date.now();
+    const all = Object.entries(S.saved || {}).filter(([id, e]) => store.isId(id) && e && (!e.h || store.isHandle(e.h)));
+    const matching = all.filter(([, e]) => postMatches(e)).sort(([, a], [, b]) => b.s - a.s);
+    const shown = matching.slice(0, PANEL_MAX);
+    const key = JSON.stringify(["saved", shown.map(([id, e]) => [id, e.s, e.v, e.l, e.r, !!e.x, e.n]), all.length, panelQuery]);
+    if (!force && panelEl.dataset.key === key) return;
+    panelEl.dataset.key = key;
+
+    panelEl.querySelector(".xh-panel-title").replaceChildren(t("saved_title"), el("span", "xh-panel-count", String(all.length)));
+    panelEl.querySelector(".xh-panel-info").replaceChildren(el("p", "xh-panel-muted", t("saved_hint")));
+    const list = panelEl.querySelector(".xh-panel-list");
+    list.replaceChildren(
+      ...shown.map(([id, e]) => {
+        const li = el("li");
+        const when = e.p === 1 ? t("saved_before") : t("saved_ago", { ago: XH.ago(e.s, now) });
+        li.append(postRow(id, e, [when, ...postCounts(e)].join(" · ")));
+        return li;
+      })
+    );
+    if (!all.length) {
+      list.append(el("li", "xh-panel-muted xh-panel-empty", t("saved_empty")));
+    } else if (!shown.length) {
+      list.append(el("li", "xh-panel-muted xh-panel-empty", t("nfb_empty")));
+    } else if (matching.length > PANEL_MAX) {
+      list.append(el("li", "xh-panel-muted xh-panel-empty", t("nfb_more", { n: PANEL_MAX, total: matching.length })));
+    }
+    panelEl.querySelector(".xh-panel-foot").replaceChildren(el("div", "xh-panel-foot-text", t("saved_footer", { n: store.MAX_SAVED })));
   }
 
   function renderNfbPanel(force) {
@@ -2816,6 +2985,7 @@
       const mode = msg.mode || "nfb";
       if (mode === "keys" && (!S || !S.settings || !S.settings.keyAccounts)) return;
       if (mode === "review" && (!S || !S.settings || !S.settings.review)) return;
+      if (mode === "saved" && !savedOn()) return;
       togglePanel(true, mode);
     }
   });
@@ -2854,6 +3024,7 @@
     if (!s.settings.dupWarn) hideDup();
     if (panelMode === "keys" && s.settings && !s.settings.keyAccounts) togglePanel(false);
     if (panelMode === "review" && s.settings && !s.settings.review) togglePanel(false);
+    if (panelMode === "saved" && s.settings && !s.settings.savedPosts) togglePanel(false);
     if (!s.settings.localNotes) closeNoteEditor();
     annotateAll();
     renderHud();

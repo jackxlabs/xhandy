@@ -52,6 +52,7 @@
       tintHalfLife: 30, // days until tint strength halves
       review: true, // review panel, reply stats, follower snapshots
       rateAskDone: false, // the popup's store rating line was opened or dismissed; no field on the settings page
+      savedPosts: true, // keep the posts the user bookmarks on X in a local library (saved view, Alt+M)
     },
     people: {}, // handle -> { likes, replies, last, in?: { likes, replies, quotes, mentions, last } }
     sent: [], // { t, text, kind: "reply" | "post", to }
@@ -68,6 +69,7 @@
     keys: {}, // handle (lowercase) -> { h: displayHandle, t: addedAt }
     notes: {}, // handle (lowercase) -> { h, id?, s?, tags?, text?, t, u }
     mine: {}, // id -> { k, t, v?, l?, r?, u?, to?, x?, pt?, pf?, mf?, ph? }
+    saved: {}, // post id -> { h, n?, x?, t?, v?, l?, r?, s, p? } posts the user bookmarked (s: saved at; p: 1 = saved before Xhandy)
   };
   const PARTS = Object.keys(DEFAULTS);
   // Allowed range of each number setting with a field on the settings page. The settings page and import
@@ -99,6 +101,9 @@
   const MAX_KEYS = 1000;
   const MAX_NOTES = 5000;
   const MAX_MINE = 2000;
+  const MAX_SAVED = 3000;
+  const MAX_POST_TEXT = 600; // text kept of other people's posts (saved and hot posts)
+  const MAX_POST_NAME = 50; // author display name kept with them
   const MAX_NOTE_TEXT = 500;
   const MAX_NOTE_TAGS = 5;
   const MAX_TAG_LEN = 20;
@@ -221,6 +226,7 @@
   const capKeys = (k) => capOldest(k, MAX_KEYS, (e) => (e && e.t) || 0); // by added time
   const capNotes = (notes) => capOldest(notes, MAX_NOTES, (e) => (e && e.u) || 0); // by last edit
   const capMine = (mine) => capOldest(mine, MAX_MINE, (e) => (e && e.t) || 0); // newest by creation time
+  const capSaved = (saved) => capOldest(saved, MAX_SAVED, (e) => (e && e.s) || 0); // latest saves
 
   const chars = (x) => Array.from(x);
 
@@ -428,6 +434,41 @@
     return out;
   }
 
+  const isTime = (t) => typeof t === "number" && Number.isFinite(t) && t >= 0;
+
+  // A post kept from someone else's timeline (saved or hot): author, text, posted at, counts. The author may be
+  // unknown (bookmarked before Xhandy saw the post); a handle that is there must be valid.
+  function cleanPostCopy(v, out) {
+    if (!isObj(v) || (v.h != null && !isHandle(v.h))) return null;
+    if (v.h != null) out.h = v.h;
+    if (typeof v.n === "string" && v.n) out.n = chars(v.n).slice(0, MAX_POST_NAME).join("");
+    if (typeof v.x === "string" && v.x) out.x = chars(v.x).slice(0, MAX_POST_TEXT).join("");
+    if (isTime(v.t)) out.t = v.t;
+    for (const k of ["v", "l", "r"]) if (isNonNegInt(v[k])) out[k] = v[k];
+    return out;
+  }
+
+  function cleanSavedRecord(v) {
+    if (!isObj(v) || !isTime(v.s)) return null;
+    const out = cleanPostCopy(v, {});
+    if (!out) return null;
+    out.s = v.s;
+    if (v.p === 1) out.p = 1;
+    return out;
+  }
+
+  function cleanSaved(raw) {
+    if (!isObj(raw)) return {};
+    const out = {};
+    for (const [id, val] of Object.entries(raw)) {
+      if (!isId(id)) continue;
+      const record = cleanSavedRecord(val);
+      if (record) out[id] = record;
+    }
+    capSaved(out);
+    return out;
+  }
+
   // A whole state object from an import file: drop what can't be right, keep the rest.
   function cleanState(data) {
     const s = isObj(data) ? data : {};
@@ -444,6 +485,7 @@
       keys: {},
       notes: {},
       mine: cleanMine(s.mine),
+      saved: cleanSaved(s.saved),
     };
     for (const [h, p] of Object.entries(isObj(s.people) ? s.people : {})) {
       if (isHandle(h) && isObj(p)) {
@@ -570,6 +612,7 @@
       if (x.at != null && !(typeof x.at === "number" && Number.isFinite(x.at) && x.at >= 0)) continue;
       if (x.to != null && !isHandle(x.to)) continue;
       if (x.text != null && typeof x.text !== "string") continue;
+      if (x.name != null && typeof x.name !== "string") continue;
 
       const post = { id: x.id };
       if (isNonNegInt(x.views)) post.views = x.views;
@@ -580,7 +623,9 @@
       if (isNonNegInt(x.likes)) post.likes = x.likes;
       if (typeof x.at === "number" && Number.isFinite(x.at) && x.at >= 0) post.at = x.at;
       if (isHandle(x.to)) post.to = x.to;
-      if (typeof x.text === "string") post.text = chars(x.text).slice(0, 80).join("");
+      if (typeof x.text === "string") post.text = chars(x.text).slice(0, MAX_POST_TEXT).join("");
+      if (typeof x.name === "string" && x.name) post.name = chars(x.name).slice(0, MAX_POST_NAME).join("");
+      if (x.ad === true) post.ad = true;
       v.push(post);
     }
     const f = (Array.isArray(p.f) ? p.f : [])
@@ -589,6 +634,10 @@
     const l = (Array.isArray(p.l) ? p.l : [])
       .filter((x) => isObj(x) && isId(x.id) && typeof x.on === "boolean")
       .map((x) => ({ id: x.id, on: x.on }));
+    // Bookmarks: the user's own (on), and posts on the bookmarks page (page: true, always on).
+    const b = (Array.isArray(p.b) ? p.b : [])
+      .filter((x) => isObj(x) && isId(x.id) && typeof x.on === "boolean" && !(x.page === true && !x.on))
+      .map((x) => (x.page === true ? { id: x.id, on: true, page: true } : { id: x.id, on: x.on }));
     const c = [];
     for (const x of Array.isArray(p.c) ? p.c : []) {
       if (!isObj(x)) continue;
@@ -637,7 +686,7 @@
         at: num(x.at, Date.now()),
       });
     }
-    const out = { u, v, f, l, c, n, at: num(p.at, Date.now()) };
+    const out = { u, v, f, l, b, c, n, at: num(p.at, Date.now()) };
     if (me) out.me = me;
     return out;
   }
@@ -658,6 +707,7 @@
     if (part === "keys") return isObj(v) ? v : {};
     if (part === "notes") return isObj(v) ? v : {};
     if (part === "mine") return cleanMine(v);
+    if (part === "saved") return cleanSaved(v);
     return v || {};
   }
 
@@ -806,6 +856,7 @@
       }
       if (s.keys) capKeys(s.keys);
       if (s.mine) capMine(s.mine);
+      if (s.saved) capSaved(s.saved);
       const out = {};
       for (const part of parts) out[keyOf(part)] = s[part];
       await chrome.storage.local.set(out);
@@ -923,5 +974,5 @@
     return Math.min(8, Math.max(0, Math.round(depth * fade * 8)));
   }
 
-  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, TEXT_LIMITS, cutText, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, ACTIVE_MS, countsTime, RATE_ASK_DAYS, shouldAskRating, replyPace, dayKey, get, update, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine };
+  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, TEXT_LIMITS, cutText, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, ACTIVE_MS, countsTime, RATE_ASK_DAYS, shouldAskRating, replyPace, dayKey, get, update, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine, MAX_SAVED, MAX_POST_TEXT, MAX_POST_NAME, cleanSaved, cleanSavedRecord, cleanPostCopy, capSaved };
 })();

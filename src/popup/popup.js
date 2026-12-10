@@ -82,6 +82,10 @@
   if (keysChevron) {
     keysChevron.replaceChildren(XH.icon("chevron", 14));
   }
+  const savedChevron = document.getElementById("saved-chevron");
+  if (savedChevron) {
+    savedChevron.replaceChildren(XH.icon("chevron", 14));
+  }
   const nfbChevron = document.getElementById("nfb-chevron");
   if (nfbChevron) {
     nfbChevron.replaceChildren(XH.icon("chevron", 14));
@@ -235,8 +239,15 @@
     if (reviewEntry) reviewEntry.hidden = true;
   }
 
+  const savedEntry = document.getElementById("saved");
+  if (savedEntry) {
+    if (s.settings && s.settings.savedPosts === false) savedEntry.hidden = true;
+    const savedCountEl = document.getElementById("saved-count");
+    if (savedCountEl) savedCountEl.textContent = String(Object.keys(s.saved || {}).length);
+  }
+
   // Click handlers: each row opens its panel in the active X tab.
-  for (const mode of ["review", "keys", "nfb"]) {
+  for (const mode of ["review", "keys", "saved", "nfb"]) {
     const row = document.getElementById(mode);
     if (!row) continue;
     row.addEventListener("click", async () => {

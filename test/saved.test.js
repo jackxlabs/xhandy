@@ -1,0 +1,138 @@
+// Saved posts (bookmarks) and promoted-post marks in the page hook. Invented ids, handles and text only.
+const test = require("node:test");
+const assert = require("node:assert");
+const vm = require("node:vm");
+const fs = require("node:fs");
+const path = require("node:path");
+const { collectBookmark, collectPosts } = require("../src/page-hook.js");
+
+const CREATE = "https://x.com/i/api/graphql/aB3dE/CreateBookmark";
+const DELETE = "/i/api/graphql/fG5hI/DeleteBookmark";
+const PAGE = "https://x.com/i/api/graphql/jK7lM/Bookmarks?variables=%7B%22count%22%3A20%7D";
+const body = (id) => JSON.stringify({ variables: { tweet_id: id }, queryId: "q" });
+
+test("collectBookmark reads the user's own bookmark and removal from X's answer, id from X's request", () => {
+  assert.deepStrictEqual(collectBookmark(CREATE, body("111"), { data: { tweet_bookmark_put: "Done" } }), [{ id: "111", on: true }]);
+  assert.deepStrictEqual(collectBookmark(DELETE, body("222"), { data: { tweet_bookmark_delete: "Done" } }), [{ id: "222", on: false }]);
+  // Errors, answers without Done, and requests that do not name a post count nothing.
+  assert.deepStrictEqual(collectBookmark(CREATE, body("111"), { errors: [{ code: 139 }] }), []);
+  assert.deepStrictEqual(collectBookmark(CREATE, body("111"), { data: { tweet_bookmark_put: "Done" }, errors: [{ code: 1 }] }), []);
+  assert.deepStrictEqual(collectBookmark(CREATE, body("111"), { data: { tweet_bookmark_put: "Failed" } }), []);
+  assert.deepStrictEqual(collectBookmark(CREATE, body("111"), { data: null }), []);
+  assert.deepStrictEqual(collectBookmark(CREATE, null, { data: { tweet_bookmark_put: "Done" } }), []);
+  assert.deepStrictEqual(collectBookmark(CREATE, "not json", { data: { tweet_bookmark_put: "Done" } }), []);
+  assert.deepStrictEqual(collectBookmark(CREATE, body("12a"), { data: { tweet_bookmark_put: "Done" } }), []);
+  assert.deepStrictEqual(collectBookmark(CREATE, body("111"), null), []);
+  // Other operations are not bookmarks.
+  assert.deepStrictEqual(collectBookmark("/i/api/graphql/x/FavoriteTweet", body("111"), { data: { favorite_tweet: "Done" } }), []);
+  assert.deepStrictEqual(collectBookmark("/i/api/graphql/x/CreateBookmarkX", body("111"), { data: { tweet_bookmark_put: "Done" } }), []);
+});
+
+test("collectBookmark lists posts on the bookmarks page only, not search or folder timelines", () => {
+  const posts = [{ id: "301" }, { id: "302" }];
+  assert.deepStrictEqual(collectBookmark(PAGE, null, { data: {} }, posts), [
+    { id: "301", on: true, page: true },
+    { id: "302", on: true, page: true },
+  ]);
+  assert.deepStrictEqual(collectBookmark("/i/api/graphql/x/BookmarkSearchTimeline?v=1", null, { data: {} }, posts), []);
+  assert.deepStrictEqual(collectBookmark("/i/api/graphql/x/BookmarkFolderTimeline", null, { data: {} }, posts), []);
+  assert.deepStrictEqual(collectBookmark(PAGE, null, null, posts), []);
+});
+
+function tweet(id, handle, text, extra = {}) {
+  return {
+    __typename: "Tweet",
+    rest_id: id,
+    core: { user_results: { result: { __typename: "User", rest_id: "9" + id, core: { screen_name: handle, name: "Name " + handle } } } },
+    legacy: { full_text: text },
+    ...extra,
+  };
+}
+
+test("collectPosts gives every post its text and author name, and marks promoted posts", () => {
+  const json = {
+    entries: [
+      { content: { itemContent: { tweet_results: { result: tweet("401", "plain_amy", "Ordinary post") } } } },
+      { content: { itemContent: { promotedMetadata: { advertiser_results: {} }, tweet_results: { result: tweet("402", "brand_co", "Buy now") } } } },
+      // Modern shape: the promoted post wrapped in TweetWithVisibilityResults, snake_case marker.
+      { content: { itemContent: { promoted_metadata: {}, tweet_results: { result: { __typename: "TweetWithVisibilityResults", tweet: tweet("403", "brand_two", "Also an ad") } } } } },
+    ],
+  };
+  const byId = Object.fromEntries(collectPosts(json, null).map((p) => [p.id, p]));
+  assert.deepStrictEqual(byId["401"], { id: "401", author: "plain_amy", name: "Name plain_amy", text: "Ordinary post" });
+  assert.strictEqual(byId["402"].ad, true);
+  assert.strictEqual(byId["403"].ad, true);
+  // A long display name is cut at 50 characters.
+  const long = tweet("404", "long_name", "x");
+  long.core.user_results.result.core.name = "N".repeat(80);
+  assert.strictEqual(collectPosts([long], null)[0].name, "N".repeat(50));
+});
+
+function hook({ fetchAnswer, xhrAnswer } = {}) {
+  const events = [];
+  const listeners = {};
+  const sentBodies = [];
+  const window = {
+    addEventListener: (evt, fn) => ((listeners[evt] = listeners[evt] || []).push(fn)),
+    dispatchEvent: (evt) => events.push(JSON.parse(evt.detail)),
+    fetch: async () => ({ ok: true, headers: { get: () => "application/json" }, clone: () => ({ json: async () => fetchAnswer }) }),
+  };
+  class FakeXHR {
+    constructor() {
+      this.listeners = {};
+      this.status = 200;
+      this.responseType = "";
+      this.responseText = JSON.stringify(xhrAnswer || {});
+    }
+    addEventListener(evt, fn) {
+      (this.listeners[evt] = this.listeners[evt] || []).push(fn);
+    }
+    trigger(evt) {
+      for (const fn of this.listeners[evt] || []) fn.call(this);
+    }
+    open() {}
+    send(b) {
+      sentBodies.push(b);
+    }
+  }
+  class CustomEvent {
+    constructor(type, init) {
+      this.type = type;
+      this.detail = init?.detail;
+    }
+  }
+  const ctx = { window, XMLHttpRequest: FakeXHR, CustomEvent, Date, Number, Array, String, JSON, Map, Set, WeakMap, Boolean, console };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../src/page-hook.js"), "utf8"), ctx);
+  for (const fn of listeners["xh-ready"] || []) fn();
+  return { window, FakeXHR, events, sentBodies };
+}
+
+test("a bookmark made through fetch is emitted in b with the id from the request body", async () => {
+  const rt = hook({ fetchAnswer: { data: { tweet_bookmark_put: "Done" } } });
+  await rt.window.fetch(CREATE, { method: "POST", body: body("5551") });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.strictEqual(rt.events.length, 1);
+  assert.deepStrictEqual(rt.events[0].b, [{ id: "5551", on: true }]);
+});
+
+test("a bookmark removed through XMLHttpRequest is emitted, and the call passes through unchanged", () => {
+  const rt = hook({ xhrAnswer: { data: { tweet_bookmark_delete: "Done" } } });
+  const xhr = new rt.FakeXHR();
+  xhr.open("POST", DELETE);
+  xhr.send(body("5552"));
+  xhr.trigger("load");
+  assert.deepStrictEqual(rt.sentBodies, [body("5552")]);
+  assert.strictEqual(rt.events.length, 1);
+  assert.deepStrictEqual(rt.events[0].b, [{ id: "5552", on: false }]);
+});
+
+test("posts loaded for the bookmarks page are emitted as page entries next to their data", async () => {
+  const rt = hook({ fetchAnswer: { data: { bookmark_timeline_v2: { timeline: { instructions: [{ entries: [
+    { content: { itemContent: { tweet_results: { result: tweet("601", "saver_one", "Worth keeping") } } } },
+  ] }] } } } } });
+  await rt.window.fetch(PAGE);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.strictEqual(rt.events.length, 1);
+  assert.deepStrictEqual(rt.events[0].b, [{ id: "601", on: true, page: true }]);
+  assert.strictEqual(rt.events[0].v[0].text, "Worth keeping");
+});

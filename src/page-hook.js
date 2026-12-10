@@ -283,8 +283,10 @@
   }
 
   // Walk any JSON value and collect post stats: [{ id, views?, replies?, likes?, at?, to?, author?, authorFollowers?, inReplyTo?, text? }].
+  // text and name are cut to 600 and 50 characters (store.js MAX_POST_TEXT, MAX_POST_NAME); ad marks a promoted post.
   function collectPosts(root, me) {
     const out = new Map();
+    const ads = new Set(); // ids of posts X shows as ads: the timeline item holding them has promotedMetadata
     const stack = [root];
     while (stack.length) {
       const v = stack.pop();
@@ -292,6 +294,11 @@
       if (Array.isArray(v)) {
         for (let i = v.length - 1; i >= 0; i--) stack.push(v[i]);
         continue;
+      }
+      if ((v.promotedMetadata || v.promoted_metadata) && v.tweet_results) {
+        let ad = v.tweet_results.result;
+        if (ad && ad.tweet) ad = ad.tweet; // TweetWithVisibilityResults
+        if (ad && ad.rest_id) ads.add(String(ad.rest_id));
       }
       if (v.__typename === "Tweet" && v.rest_id) {
         const post = { id: String(v.rest_id) };
@@ -313,23 +320,17 @@
         const reply = postReply(v);
         if (reply.id) post.inReplyTo = reply.id;
         if (reply.handle) post.to = reply.handle;
-        if (me && (me.handle || me.id)) {
-          const myHandle = me.handle && typeof me.handle === "string" ? me.handle.toLowerCase() : null;
-          const myId = me.id != null ? String(me.id) : null;
-          const authorHandle = post.author || (user && user.screen_name) || v.legacy?.screen_name || null;
-          const authorId = (user && (user.rest_id || user.id_str || user.id)) || v.legacy?.user_id_str || null;
-          const isMe = (myId && authorId != null && String(authorId) === myId) ||
-                       (myHandle && authorHandle != null && String(authorHandle).toLowerCase() === myHandle);
-          if (isMe) {
-            const text = postText(v);
-            if (text) {
-              post.text = Array.from(text).slice(0, 80).join("");
-            }
-          }
-        }
+        const name = user && ((user.core && user.core.name) || (user.legacy && user.legacy.name));
+        if (typeof name === "string" && name) post.name = Array.from(name).slice(0, 50).join("");
+        const text = postText(v);
+        if (text) post.text = Array.from(text).slice(0, 600).join("");
         out.set(post.id, mergePost(out.get(post.id), post));
       }
       for (const k in v) stack.push(v[k]);
+    }
+    for (const id of ads) {
+      const post = out.get(id);
+      if (post) post.ad = true;
     }
     return [...out.values()];
   }
@@ -361,6 +362,26 @@
     } catch (_) {}
     const id = vars && vars.tweet_id != null ? String(vars.tweet_id) : "";
     return /^\d{1,20}$/.test(id) ? [{ id, on }] : [];
+  }
+
+  // The user's own bookmark or its removal, read like a like: POST .../CreateBookmark (or DeleteBookmark) answers
+  // without the post, so the id comes from the request X sent. Counted only when X's answer has no errors and
+  // says Done. Posts X loads for the bookmarks page itself (operation Bookmarks, not search or folders) are
+  // listed as page: true, so the library also fills with bookmarks made before Xhandy.
+  const BOOKMARK_URL = /\/graphql\/[^/]+\/(CreateBookmark|DeleteBookmark)(\?|$)/;
+  const BOOKMARKS_URL = /\/graphql\/[^/]+\/Bookmarks(\?|$)/;
+  function collectBookmark(url, body, json, posts) {
+    if (typeof url !== "string" || !json) return [];
+    if (BOOKMARKS_URL.test(url)) return (posts || []).map((p) => ({ id: p.id, on: true, page: true }));
+    const m = BOOKMARK_URL.exec(url);
+    if (!m || !json.data || typeof json.data !== "object" || json.errors) return [];
+    if (!Object.values(json.data).includes("Done")) return [];
+    let vars = null;
+    try {
+      vars = typeof body === "string" ? JSON.parse(body).variables : null;
+    } catch (_) {}
+    const id = vars && vars.tweet_id != null ? String(vars.tweet_id) : "";
+    return /^\d{1,20}$/.test(id) ? [{ id, on: m[1] === "CreateBookmark" }] : [];
   }
 
   // The user's own post or reply, from X's GraphQL mutation: POST .../(CreateTweet|CreateNoteTweet)
@@ -675,6 +696,7 @@
       collectPosts,
       collectFriendship,
       collectLike,
+      collectBookmark,
       collectCreated,
       collectInbound,
       collectMe,
@@ -806,12 +828,13 @@
       const v = ok ? collectPosts(json, me) : [];
       const f = ok ? collectFriendship(url, json) : [];
       const l = ok ? collectLike(url, body, json) : [];
+      const b = ok ? collectBookmark(url, body, json, v) : [];
       const created = collectCreated(url, json, ok);
       const c = created ? [created] : [];
       const n = ok && me ? collectInbound(json, me) : [];
-      if (!u.length && !v.length && !f.length && !l.length && !c.length && !n.length && !mePayload) return;
+      if (!u.length && !v.length && !f.length && !l.length && !b.length && !c.length && !n.length && !mePayload) return;
       // Strings cross the MAIN/isolated world boundary reliably; objects may not.
-      const payload = { u, v, f, l, c, n, at: Date.now() };
+      const payload = { u, v, f, l, b, c, n, at: Date.now() };
       if (mePayload) payload.me = mePayload;
       dispatch(payload);
     } catch (_) {
@@ -916,8 +939,9 @@
       if (url && (API.test(url) || FRIENDSHIP.test(url))) {
         const isPost = POST_URL.test(url);
         if (isPost) emitSeen();
-        // A like's request body names the post (read only, for LIKE_URL; a Request object's body is not read).
-        const body = LIKE_URL.test(url) && init && typeof init.body === "string" ? init.body : null;
+        // A like's or bookmark's request body names the post (read only, for LIKE_URL and BOOKMARK_URL; a Request
+        // object's body is not read).
+        const body = (LIKE_URL.test(url) || BOOKMARK_URL.test(url)) && init && typeof init.body === "string" ? init.body : null;
         // Every step is caught: a failure here must never surface as an error, on X or in chrome://extensions.
         p.then((res) => {
           const ct = res.headers.get("content-type") || "";
@@ -949,14 +973,14 @@
   };
 
   const origOpen = XMLHttpRequest.prototype.open;
-  const likeXhrs = new WeakMap(); // XHR of a like -> the body X sends with it (null until sent)
+  const likeXhrs = new WeakMap(); // XHR of a like or bookmark -> the body X sends with it (null until sent)
   XMLHttpRequest.prototype.open = function (method, url) {
     try {
       const href = url && String(url);
       if (href && (API.test(href) || FRIENDSHIP.test(href))) {
         const isPost = POST_URL.test(href);
         if (isPost) emitSeen();
-        if (LIKE_URL.test(href)) likeXhrs.set(this, null);
+        if (LIKE_URL.test(href) || BOOKMARK_URL.test(href)) likeXhrs.set(this, null);
         this.addEventListener("load", function () {
           try {
             const ok = this.status >= 200 && this.status < 300;

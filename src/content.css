@@ -899,6 +899,22 @@ button.xh-note-save:hover {
 .xh-panel-empty {
   padding: 10px;
 }
+/* Saved and hot posts: the avatar sits at the top, the text shows up to three lines. */
+.xh-post-row {
+  align-items: flex-start;
+}
+.xh-post-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  font-size: 13px;
+  line-height: 1.35;
+  margin: 2px 0;
+}
 .xh-panel-section {
   padding: 8px 10px 2px;
   color: var(--xh-muted);

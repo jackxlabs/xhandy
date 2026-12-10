@@ -24,21 +24,23 @@ It is not synced to other devices. Optional AI inputs and optional account reque
 - **Follow relationships**: for accounts that X has shown in your browser, their handle, display name, user ID,
   whether you follow them and whether they follow you; for mutuals, when Xhandy last saw you follow each other,
   when it noticed they stopped following you back, and when you dismissed that notice; and follower (`fo`) and following (`fg`) counts when X provides them.
-- **Panel state across reloads** (`sessionStorage`): whether the side panel is open, which view it is on (not following back or key accounts), its search text and scroll position (`xh:panel`). It is kept per tab, so the panel is still open after you click an account in it, and is removed when you close the panel or the tab.
+- **Panel state across reloads** (`sessionStorage`): whether the side panel is open, which view it is on (not following back, key accounts, review or saved posts), its search text and scroll position (`xh:panel`). It is kept per tab, so the panel is still open after you click an account in it, and is removed when you close the panel or the tab.
 - **Posts you replied to**: the ids of up to 5,000 posts you replied to, to mark them with `✓ replied`.
 - **Your own account**: your handle, account id, follower count (to show how big an author is compared with you), and your own X bio (only your signed-in account, read from X's responses and your own profile page, used to pre-fill About me).
 - **Key accounts**: up to 1,000 accounts you starred, with the handle and the timestamp when each was added, used to highlight their posts and list them in the quiet accounts panel and settings page.
 - **Notes**: up to 5,000 private notes you wrote about accounts, including each account's status preset, tags, note text, X user ID (when known), and timestamps when created and last edited. Kept only in this browser, never sent anywhere, and can be edited, deleted or cleared from the Options page.
 - **Your recent replies and posts**: the text of your last 300, used to warn you before you send a reply
   that is very similar to one you sent before.
+- **Saved posts**: up to 3,000 posts you bookmarked on X, or that X loaded on your bookmarks page while you had it open: post id, author handle and display name, the first 600 characters of the text, when it was posted, the view, like and reply counts last seen, and when it was saved (for posts first seen on the bookmarks page, that they were saved before Xhandy). Removing a bookmark on X in this browser removes it here; the oldest saves are dropped first. Kept in `xh:saved`, shown in the Saved posts view, and can be turned off or cleared from the Options page without touching your bookmarks on X.
 - **Your own posts and replies performance**: up to 2,000 records of posts and replies written by your signed-in account, holding the post id, whether it is a reply or original post, creation timestamp, the account replied to, the first 80 characters of your text, the latest view, like and reply counts X showed with the time they were received, and reply context available when sent or seen (parent creation time, parent author followers, your followers, and parent views per hour). The oldest records by creation time are dropped first. Kept in `xh:mine` and used for the Review view.
 
 ## Where the data comes from
 
 - The X pages you open and your own actions on them (likes, replies, posts, follows, the accounts you star, and the notes you write).
 - The data X's own website already sends to your browser while you use it. Xhandy reads copies of these
-  responses (follow relationships, view counts, reply and follower counts, your notifications, and X's answers to your own follows, unfollows, likes, posts and
-  replies; a post or reply is recorded only once X confirms it was created; for a like, Xhandy also reads which post X's own like request named).
+  responses (follow relationships, view counts, reply and follower counts, your notifications, and X's answers to your own follows, unfollows, likes, bookmarks, posts and
+  replies; a post or reply is recorded only once X confirms it was created; for a like or bookmark, Xhandy also reads which post X's own request named; and the posts X loads for your bookmarks page).
+  Only the posts X itself loads while you use it are read: Xhandy never scrolls, opens pages or requests more.
   On X's newer pages part of this data arrives inside the first page itself (as text in the page's scripts) instead of a
   separate response; Xhandy reads that text as data only (it never runs it) and treats it the same way. It also reads
   the signed-in account's id and handle that X puts on the page, only to tell your own posts and replies apart, and your own X bio (from X's responses and your own profile page, only your signed-in account) to pre-fill About me.

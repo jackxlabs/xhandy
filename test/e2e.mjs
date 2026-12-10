@@ -306,6 +306,34 @@ async function clearPace() {
   await setStoredPart("pace", { follows: [], unfollows: [] });
 }
 
+// X's bookmarks page: two invented posts, as X loads them while the user scrolls it.
+const bookmarkPost = (id, handle, text, views) => ({
+  entryId: "tweet-" + id,
+  content: { itemContent: { tweet_results: { result: {
+    __typename: "Tweet",
+    rest_id: id,
+    core: { user_results: { result: { __typename: "User", rest_id: "8" + id, legacy: { screen_name: handle, name: "Saver " + id } } } },
+    views: { count: String(views) },
+    legacy: { full_text: text, created_at: "Mon Nov 30 08:00:00 +0000 2026", favorite_count: 12, reply_count: 3 },
+  } } } },
+});
+const bookmarksPage = { data: { bookmark_timeline_v2: { timeline: { instructions: [{ type: "TimelineAddEntries", entries: [
+  bookmarkPost("7001", "saver_one", "Worth keeping: a hook that worked", 800),
+  bookmarkPost("7002", "saver_two", "Thread format to study later", 1500),
+] }] } } } };
+
+// Polls a stored part through the options page until check(value) is true (writes are batched).
+async function storedPartUntil(part, check, timeout = 8000) {
+  const end = Date.now() + timeout;
+  let last;
+  for (;;) {
+    last = await storedPart(part);
+    if (check(last || {})) return last || {};
+    if (Date.now() > end) throw new Error(`xh:${part} never matched: ${JSON.stringify(last).slice(0, 300)}`);
+    await new Promise((res) => setTimeout(res, 400));
+  }
+}
+
 let failed = false;
 const step = async (name, fn) => {
   try {
@@ -333,6 +361,21 @@ try {
       // X answers a like or unlike with "Done" and nothing about the post.
       const body = { data: { [like[1] === "Favorite" ? "favorite_tweet" : "unfavorite_tweet"]: "Done" } };
       return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    }
+    const bookmark = r.request().url().match(/\/graphql\/[^/]+\/(Create|Delete)Bookmark$/);
+    if (bookmark) {
+      // Shape to be confirmed on real X (saved-posts task 1.1): "Done" without the post, id in the request.
+      let id = "";
+      try { id = String(JSON.parse(r.request().postData() || "{}").variables.tweet_id); } catch (_) {}
+      if (id === "404") {
+        return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ errors: [{ code: 144, message: "No status found with that ID." }] }) });
+      }
+      const body = { data: { [bookmark[1] === "Create" ? "tweet_bookmark_put" : "tweet_bookmark_delete"]: "Done" } };
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    }
+    if (/\/graphql\/[^/]+\/Bookmarks(\?|$)/.test(r.request().url())) {
+      const resBody = LAYOUT === "modern" ? toModernGraphQL(bookmarksPage) : bookmarksPage;
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(resBody) });
     }
     const createTweet = r.request().url().match(/\/graphql\/[^/]+\/CreateTweet(\?|$)/);
     if (createTweet) {
@@ -722,6 +765,85 @@ try {
       await page.waitForFunction(() => document.querySelector(".xh-hud [data-k=likes] b")?.textContent === "1", null, { timeout: 3000 });
     });
   }
+
+  await step("saved posts: X's answer to a bookmark saves the post, an error saves nothing, removal deletes it", async () => {
+    const mark = (id, on) =>
+      page.evaluate(([id, on]) => fetch("/i/api/graphql/bK1mA/" + (on ? "CreateBookmark" : "DeleteBookmark"), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ variables: { tweet_id: id }, queryId: "bK1mA" }),
+      }), [id, on]);
+    await setStoredPart("saved", {});
+    await mark(PID("111"), true);
+    await mark("404", true); // X refuses it
+    const saved = await storedPartUntil("saved", (v) => v[PID("111")]);
+    const e = saved[PID("111")];
+    assert.strictEqual(e.h, "alice");
+    assert.ok(typeof e.x === "string" && e.x.includes("111"), "text from the timeline X already sent: " + e.x);
+    assert.ok(Math.abs(e.s - Date.now()) < 60000, "saved just now");
+    assert.strictEqual(e.p, undefined);
+    await page.waitForTimeout(2500);
+    assert.strictEqual("404" in (await storedPart("saved")), false, "a refused bookmark is not saved");
+    await mark(PID("111"), false);
+    await storedPartUntil("saved", (v) => !v[PID("111")]);
+  });
+
+  await step("saved posts: the bookmarks page fills the library, keeps earlier saved times and fills missing text", async () => {
+    await setStoredPart("saved", {});
+    // Bookmarked before this page saw the post: saved without text.
+    await page.evaluate(() => fetch("/i/api/graphql/bK1mA/CreateBookmark", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ variables: { tweet_id: "7001" } }),
+    }));
+    const first = (await storedPartUntil("saved", (v) => v["7001"]))["7001"];
+    assert.strictEqual(first.x, undefined);
+    // The user opens the bookmarks page; X loads it (Xhandy requests nothing).
+    await page.evaluate(() => fetch("/i/api/graphql/jK7lM/Bookmarks?variables=%7B%7D").then((r) => r.json()));
+    const saved = await storedPartUntil("saved", (v) => v["7002"] && v["7001"] && v["7001"].x);
+    assert.strictEqual(saved["7001"].s, first.s, "earlier saved time kept");
+    assert.ok(saved["7001"].x.startsWith("Worth keeping"));
+    assert.strictEqual(saved["7002"].p, 1, "first seen on the bookmarks page");
+    assert.strictEqual(saved["7002"].s, saved["7002"].t, "sorted by when it was posted");
+    assert.strictEqual(saved["7002"].h, "saver_two");
+    assert.strictEqual(saved["7002"].v, 1500);
+  });
+
+  await step("saved posts: Alt+M opens the view, search filters, rows link to posts, reload restores it", async () => {
+    await page.keyboard.press("Escape");
+    // Alt+M is ignored while typing (like Alt+R); earlier steps leave focus in the composer.
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await page.keyboard.press("Alt+KeyM");
+    await page.waitForSelector(".xh-panel:not([hidden]) .xh-post-row");
+    assert.strictEqual(await page.locator(".xh-panel .xh-post-row").count(), 2);
+    await page.fill(".xh-panel-search", "THREAD FORMAT");
+    await page.waitForFunction(() => document.querySelectorAll(".xh-panel .xh-post-row").length === 1);
+    assert.strictEqual(await page.getAttribute(".xh-panel .xh-post-row", "href"), "/saver_two/status/7002");
+    assert.ok((await page.textContent(".xh-panel .xh-post-row .xh-panel-meta")).includes("1.5K"));
+    await page.reload();
+    await page.waitForSelector(".xh-panel:not([hidden]) .xh-post-row");
+    assert.strictEqual(await page.inputValue(".xh-panel-search"), "THREAD FORMAT");
+    assert.strictEqual(await page.locator(".xh-panel .xh-post-row").count(), 1);
+  });
+
+  await step("saved posts: switched off, the view closes, Alt+M does nothing and bookmarks are not saved", async () => {
+    await updateSettings({ savedPosts: false });
+    await page.waitForSelector(".xh-panel", { state: "hidden" });
+    await page.keyboard.press("Alt+KeyM");
+    await page.waitForTimeout(300);
+    assert.strictEqual(await page.isVisible(".xh-panel"), false);
+    await page.evaluate(() => fetch("/i/api/graphql/bK1mA/CreateBookmark", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ variables: { tweet_id: "7003" } }),
+    }));
+    await page.waitForTimeout(2500);
+    const saved = await storedPart("saved");
+    assert.strictEqual("7003" in saved, false);
+    assert.ok(saved["7002"], "the library is kept while off");
+    await updateSettings({ savedPosts: true });
+    await setStoredPart("saved", {});
+  });
 
   await step("nested composer text is recorded once", async () => {
     if (LAYOUT !== "modern") {

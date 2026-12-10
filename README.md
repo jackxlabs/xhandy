@@ -52,6 +52,12 @@ AI is off by default. Local data stays in your browser except optional account r
   Xhandy noticed and when you were last seen as mutuals. It notices from the same data as you browse (no extra
   requests), so it only catches accounts X shows you again. Unfollows you make yourself never show up there.
   `×` moves an account down into the normal list.
+- **Saved posts** (`Alt+M`, or the row in the toolbar popup): every post you bookmark on X goes into a private,
+  searchable library in this browser, with its author, text (up to 600 characters) and the counts last seen. It
+  is filled from X's answer to your own bookmark (removing the bookmark on X removes it here) and, when you open
+  your bookmarks page, from the posts X loads there as you scroll, so bookmarks made before Xhandy come in too.
+  Xhandy never bookmarks, scrolls or loads anything itself. Keeps your latest 3,000 saves. Options → features
+  can turn it off; Options → Data → "Clear saved posts" empties it (your bookmarks on X stay).
 - **Follow assistant** (`Shift+F` on a post selected with `j`/`k`): finds the author's own Follow button
   (already on the page, e.g. in a hover card you opened by pointing at the author, or else on the author's
   profile) and focuses it. You press `Enter` to follow or `Esc` to cancel (`Alt+←` returns from the profile);
@@ -64,13 +70,13 @@ AI is off by default. Local data stays in your browser except optional account r
   or if you are about to send the same short reply ("great!", "加油") for the third time.
   Repetitive replies are what spam filters look for.
 - **Daily stats**: a rounded pill in the bottom-right corner with today's likes, replies, posts, follows and time on X, plus an optional daily reply goal. It sits where it won't cover the reply box, and you can drag it anywhere in the window (clamped inside on resize; position saved locally and can be reset in Options). `Alt+H` hides it, and it fades while you scroll. Time on X counts only while you scroll, type or click (a tab left open doesn't count); Options → General → "Count time on X" turns it off. Once you've replied at least once and spent 5 minutes, the popup adds one line such as "1 reply every 6 min on X today".
-- **Toolbar popup**: today's five numbers, a 7-day replies bar chart with weekly total and daily average, quick-access rows for Review (`Alt+R`), Key accounts (with quiet count and `Alt+K`) and Not following back (with count and `Alt+U`), an Options button, a bottom privacy line that links to sign in to xhandy.app (or shows that you are signed in), checked locally with no network request, and a link to the author's X account for questions and ideas. After you have used Xhandy on X on three different days, the popup shows one line asking for a Chrome Web Store rating, with a link to the store's review page; opening the link or closing the line hides it for good, and nothing is sent. If X changes its page so that Xhandy can no longer find the posts on it, the popup says so and offers a report to copy and send yourself: only the page's structure (element names and X's layout marks), no text, names or links, and nothing is sent by Xhandy.
+- **Toolbar popup**: today's five numbers, a 7-day replies bar chart with weekly total and daily average, quick-access rows for Review (`Alt+R`), Key accounts (with quiet count and `Alt+K`), Saved posts (with count and `Alt+M`) and Not following back (with count and `Alt+U`), an Options button, a bottom privacy line that links to sign in to xhandy.app (or shows that you are signed in), checked locally with no network request, and a link to the author's X account for questions and ideas. After you have used Xhandy on X on three different days, the popup shows one line asking for a Chrome Web Store rating, with a link to the store's review page; opening the link or closing the line hides it for good, and nothing is sent. If X changes its page so that Xhandy can no longer find the posts on it, the popup says so and offers a report to copy and send yourself: only the page's structure (element names and X's layout marks), no text, names or links, and nothing is sent by Xhandy.
 - **Looks at home on X**: post badges use X's own colours and follow its Default, Dim and Lights out themes.
   Xhandy's own surfaces (stats bar, panels, toasts, popup, settings) share one neutral look matching X, stroke SVG icons, and proportional numbers with tabular figures. Toasts ignore the mouse
   (`pointer-events: none`), so they never block a click on X; the stats bar takes the mouse only so you can drag it.
 
 X's own shortcuts already cover navigation and actions (`j`/`k`, `l` like, `r` reply, `t` repost, `?` for the list),
-and Xhandy adds `Alt+S` (star/unstar selected post's author), `Alt+B` (top posts search), `Alt+N` (edit note), `Alt+K` (key accounts panel), `Alt+U` (not following you back panel), `Alt+R` (review panel), `Shift+F` (follow assistant), and `Alt+H` (toggle stats bar).
+and Xhandy adds `Alt+S` (star/unstar selected post's author), `Alt+B` (top posts search), `Alt+N` (edit note), `Alt+K` (key accounts panel), `Alt+M` (saved posts panel), `Alt+U` (not following you back panel), `Alt+R` (review panel), `Shift+F` (follow assistant), and `Alt+H` (toggle stats bar).
 
 ## Install
 
@@ -101,11 +107,11 @@ Keep the folder where it is: the extension ID, and with it your data, is tied to
   the text of your last 300 replies and posts (used for the duplicate-reply warning), the ids of up to 5,000
   posts you replied to (for the `✓ replied` mark), your own handle, follower count and X bio (read from X's responses and your own profile page, only your signed-in account, used to pre-fill About me), how often each account
   liked, replied to, quoted or mentioned you, up to 20,000 ids of those interactions so each is counted once,
-  up to 1,000 key accounts you starred, with the time each was added, up to 5,000 private notes you wrote about accounts (status, tags, text, and when each was created and last edited), and up to 2,000 records of your own posts and replies (post id, reply or post kind, created time, account replied to, the first 80 characters of your text, latest views/likes/reply count and when received, and reply context such as parent creation time, parent author followers, your followers, and parent views per hour; oldest by creation time dropped first, used for the Review view).
+  up to 1,000 key accounts you starred, with the time each was added, up to 5,000 private notes you wrote about accounts (status, tags, text, and when each was created and last edited), and up to 2,000 records of your own posts and replies (post id, reply or post kind, created time, account replied to, the first 80 characters of your text, latest views/likes/reply count and when received, and reply context such as parent creation time, parent author followers, your followers, and parent views per hour; oldest by creation time dropped first, used for the Review view), and up to 3,000 saved posts: posts you bookmarked on X or that X loaded on your bookmarks page (post id, author handle and display name, the first 600 characters of the text, when it was posted, views/likes/replies as last seen, and when it was saved; oldest saves dropped first).
 - In tab session storage (`sessionStorage`): panel open state (view, search text, scroll position) across reloads within the same tab, cleared when the panel or tab is closed.
 - `src/page-hook.js` runs in the page so it can read X's own API responses (follow relationships,
-  view counts, and X's answers to your own follows, unfollows, likes, posts and replies; for a like, also which
-  post X's own request named). It clones responses and never changes or sends anything. On X's newer pages it also reads
+  view counts, and X's answers to your own follows, unfollows, likes, bookmarks, posts and replies; for a like or bookmark,
+  also which post X's own request named; the posts X loads for your bookmarks page). It clones responses and never changes or sends anything. On X's newer pages it also reads
   the same kind of data from the first page's inline scripts (as text, with `JSON.parse`; it never runs them) and the
   signed-in account's id and handle X puts on the page. A reply or post is recorded only after X confirms it was created.
 - No network requests by default, no analytics, no remote code. AI is optional: after enabling it and granting the selected provider origin, the background worker sends original post text and author, your composer text, and (if enabled) up to five style-example replies directly from your browser to your selected provider, without passing through Xhandy when using your own key. The provider processes that text under its own policy.
@@ -193,10 +199,11 @@ Xhandy 是独立项目，与 X Corp. 没有任何关联，也未获其认可或�
 - **可选账号与云端 AI**：在设置 → 账号登录 xhandy.app（免费，每月 30 次云端 AI，不用密钥），在设置 → AI 选择「Xhandy 云端」并开启 AI。账号页显示邮箱、档位和本月用量，可刷新、退出或升级；候选区显示剩余次数，额度用完提示重置日期。登录本身不会开启 AI，AI 关闭时 X 页面上不显示任何 AI 控件。登录后仅查询账号与用量；明确选用云端、开启 AI 并发起生成时，才向 xhandy.app 发送原帖、作者、框内文字、语言、语气、可选样例，以及已设置的「关于我」、「避免」和其他要求；在自己主页点「生成关于我」时只发送简介和本页已显示的你自己的帖子。xhandy.app 不保存这些内容、候选或生成的介绍，只按账号记录每次请求的用量、成本、模型和结果，用来执行额度；请求经由 xhandy.app 发往 OpenRouter，按 OpenRouter 的隐私政策处理，并且只交给它标注为不收集数据的托管商（当前模型为由其中一家托管商运行的 DeepSeek V4.1 Flash，不可用时回退到 Qwen3 235B）。登录令牌只存本机，不进导出、导入不覆盖、清空时删除；如果网站未提供会话 ID 或撤销失败，会提示去网站账号页手动撤销。
 - **AI 草稿与改写**：默认关闭，在设置里打开之前，X 页面上不出现任何 AI 按钮。在设置 → AI 中，可以在「Xhandy 云端」（免费账号每月 30 次，不用密钥，可就地登录）和「自己的服务商」（自带接口密钥，服务商和模型自选）之间二选一，选好语言和语气，点「应用」保存并授权域名。小的「AI 草稿」按钮和 `Alt+G` 只出现在回复框里（回复弹窗和帖子详情页的内嵌回复框，不出现在发新帖或引用框），位于工具栏里「回复」按钮旁边（回复框收起、还没有工具栏时，在输入框下方单独一行的同一位置，不挤占输入框），按 `Alt+G` 或点它打开面板：在面板里选语气和输出语言，获取三个候选或重新生成；已有文字可润色、缩短、翻译或变得更口语。不想让回复框里多出按钮，可在设置 → AI 关掉「在回复框显示 AI 按钮」，`Alt+G` 照常可用。选中候选才填入，`Esc` 关闭，发送由你操作。X 的编辑器不能直接填入时（回复框还是空的，或改写的文字有好几行），会把选中的候选复制下来：面板标出这条候选并在它下面写明「已复制」，光标已在回复框里，你按 Ctrl+V（Mac 上按 ⌘V）粘贴。浏览器两种复制方式都不让用时，草稿会显示出来并选中，你按 Ctrl+C 复制。输出语言选「跟原帖相同」时，按原帖的语言（X 给帖子标的语言）生成，不会跟着参考样例的语言走。可参考近 30 天浏览最多且能关联原文的最多五条回复（可关）。Ollama 本地服务不需要密钥。
 - **草稿的口吻**（设置 → AI）：告诉 AI 你是谁（「关于我」，最多 600 字；打开一次 x.com 后会自动填入你自己的 X 简介，改完也可点「改回我的 X 简介」恢复）、要避免什么（「避免」，每行一条；默认列表包括空洞的夸奖和附和开头、AI 腔的词、长破折号、话题标签、一条里超过一个表情、每条都以问句结尾，可以改也可以清空，点「恢复默认」找回），以及其他要求（最多 500 字）。边打边保存，每次生成和改写都会带上，发给你自选的服务商或 Xhandy 云端。Xhandy 的固定规则始终优先：三条草稿、长度上限、不编造事实和经历、不替你声称做过什么、不自称 AI、按要求的语言写。AI 开启后（使用自己的密钥或 Xhandy 云端；用 Xhandy 云端时算一次云端 AI），打开自己的主页，简介下方有「生成关于我」按钮：它读取你的简介和本页已显示的你的帖子，请 AI 写一段介绍，显示出来让你修改，点「保存」才会存下。模型返回的草稿读不出来时，会自动再请求一次，仍不行才报错。
+- **收藏**（`Alt+M`，或工具栏弹窗入口）：你在 X 上加书签的帖子会存进这个浏览器里的收藏库，可以搜索，带作者、正文（最多 600 字）和最近看到的浏览、点赞、回复数。来源是 X 对你自己加书签的回应（在 X 上取消书签，这里也删掉），以及你打开书签页时 X 随你往下翻加载出来的帖子，所以装 Xhandy 之前的书签也能补进来。Xhandy 自己不加书签、不翻页、不加载任何东西。保留最近 3000 条。设置里可以关掉，「数据」里的「清空收藏库」可以清空（X 上的书签不受影响）。
 - **防重复回复**：写回复时如果和你最近发过的某条很像，或者同一句短回复（比如「加油」）要发第三次了，右下角会提醒。重复的回复最容易被当成垃圾内容。
 - **效果复盘**（`Alt+R`，或工具栏弹窗入口）：复盘你的回复效果与粉丝增长。显示近 7 天回复数与中位数浏览量、近 7 天和 30 天粉丝增量、近 30 天每日回复柱状图与粉丝折线图（未打开的日子保留折线缺口，不虚报为 0）、按回复时机/对方粉丝量/原帖热度三个维度的效果对比（有明显优势的标为「最佳」），以及近 30 天最受关注的前 10 条回复，附「回复」页面链接以刷新数据。数据仅保存在本浏览器，可在设置中关闭。
 - **今日统计**：页面右下角的圆角统计条显示今天的点赞、回复、发帖、关注数和在线时长，不遮挡回复框，滚动时会变淡。在线时长只算你在滚动、打字或点击的时间（标签页开着不动不算），设置页「通用」里的「统计在 X 上的时间」可以关掉。当天回复过、在线满 5 分钟后，弹窗会多一行，比如「今天每 6 分钟回复 1 条」。按住可以随意拖拽到屏幕任何位置（调整窗口大小时始终留在窗口内，设置页可一键重置回默认位置）。
-- **工具栏弹窗**：点击工具栏上的 Xhandy 图标可以看今日 5 项数据、近 7 天回复柱状图（含总计与日均），以及「效果复盘」（带 Alt+R 提示）、「重点账号」（带沉寂数和 Alt+K 提示）与「没回关我」（带未回关数和 Alt+U 提示）的快捷入口；底部的隐私说明行附带登录 xhandy.app 的链接（已登录时显示已登录状态），仅在本地检查、不联网；最下面有作者的 X 账号链接，有问题或建议可以找我。在 X 上用满三天后，弹窗会出现一行「去商店评分」，点链接（打开商店评论页）或关掉后就不再出现，不发送任何东西。如果 X 改了页面、Xhandy 找不到上面的帖子，弹窗会说明，并提供一份报告让你复制后自己发给我：报告里只有页面结构（元素名和 X 的页面标记），没有文字、名字和链接，Xhandy 不会自己发送任何东西。
+- **工具栏弹窗**：点击工具栏上的 Xhandy 图标可以看今日 5 项数据、近 7 天回复柱状图（含总计与日均），以及「效果复盘」（带 Alt+R 提示）、「重点账号」（带沉寂数和 Alt+K 提示）、「收藏」（带条数和 Alt+M 提示）与「没回关我」（带未回关数和 Alt+U 提示）的快捷入口；底部的隐私说明行附带登录 xhandy.app 的链接（已登录时显示已登录状态），仅在本地检查、不联网；最下面有作者的 X 账号链接，有问题或建议可以找我。在 X 上用满三天后，弹窗会出现一行「去商店评分」，点链接（打开商店评论页）或关掉后就不再出现，不发送任何东西。如果 X 改了页面、Xhandy 找不到上面的帖子，弹窗会说明，并提供一份报告让你复制后自己发给我：报告里只有页面结构（元素名和 X 的页面标记），没有文字、名字和链接，Xhandy 不会自己发送任何东西。
 
 ### 快捷键
 
@@ -208,6 +215,7 @@ Xhandy 是独立项目，与 X Corp. 没有任何关联，也未获其认可或�
 | `Alt+N` | 账号备注：打开选中帖子作者或当前主页的备注编辑器，`Esc` 关闭 |
 | `Alt+K` | 打开或关闭「重点账号」面板，按最久未互动排序并标出沉寂账号，`Esc` 关闭 |
 | `Alt+R` | 打开或关闭「效果复盘」面板，查看回复表现与粉丝增长趋势，`Esc` 关闭 |
+| `Alt+M` | 打开或关闭「收藏」面板，可以搜索，`Esc` 关闭 |
 | `Shift+F` | 关注助手：找到选中帖子作者的「关注」按钮并让它获得焦点。页面上已有就直接用（比如你把鼠标移到作者头像上弹出的资料卡），没有就跳到作者主页 |
 | `Enter` / `Esc` | 关注助手出现后：按 `Enter` 关注，按 `Esc` 取消。插件自己永远不会点 |
 | `Alt+←` | 浏览器自带的后退：关注助手跳到作者主页后，用它回到时间线 |

@@ -225,6 +225,8 @@ test("collectPosts extracts reply count, author handle, followers, inReplyTo, an
     replies: 23,
     author: "dev_alice",
     authorFollowers: 46000,
+    name: "Alice Developer",
+    text: "Original tweet text",
   });
 
   // Post 1001: reply to 1000 -> has inReplyTo
@@ -235,6 +237,8 @@ test("collectPosts extracts reply count, author handle, followers, inReplyTo, an
     author: "coder_bob",
     authorFollowers: 3800,
     inReplyTo: "1000",
+    name: "Bob Coder",
+    text: "@dev_alice Great point!",
   });
 
   // Post 1002: post without views count
@@ -243,12 +247,14 @@ test("collectPosts extracts reply count, author handle, followers, inReplyTo, an
     replies: 0,
     author: "charlie_test",
     authorFollowers: 120,
+    text: "A post without views",
   });
 
   // Post 1003: post without views, without replies, without author followers
   assert.deepStrictEqual(byId["1003"], {
     id: "1003",
     author: "dan_no_followers",
+    text: "A post without relationship_counts",
   });
 });
 
@@ -544,7 +550,7 @@ test("collectPosts reads likes, time, and to; leaves absent when omitted", () =>
   assert.strictEqual("to" in p2, false, "missing in_reply_to_screen_name leaves to absent");
 });
 
-test("collectPosts extracts text only for own posts (matched by handle or id), never for others, and absent when me is null", () => {
+test("collectPosts extracts text for every post, with or without me (saved and hot posts need other people's text)", () => {
   const json = [
     {
       __typename: "Tweet",
@@ -593,7 +599,7 @@ test("collectPosts extracts text only for own posts (matched by handle or id), n
         },
       },
       legacy: {
-        full_text: "Someone else's text must never be included",
+        full_text: "Someone else's text is included",
       },
     },
   ];
@@ -604,18 +610,14 @@ test("collectPosts extracts text only for own posts (matched by handle or id), n
 
   assert.strictEqual(byId["601"].text, "My own tweet text & thoughts");
   assert.strictEqual(byId["602"].text, "Matched by ID only");
-  assert.strictEqual("text" in byId["603"], false, "other people's post text must never be in payload");
-
-  // When me is null, no post has text
+  assert.strictEqual(byId["603"].text, "Someone else's text is included", "fixture text");
   const postsWithoutMe = collectPosts(json, null);
-  for (const p of postsWithoutMe) {
-    assert.strictEqual("text" in p, false, "text is absent when me is null");
-  }
+  assert.deepStrictEqual(postsWithoutMe.map((p) => p.text).sort(), postsWithMe.map((p) => p.text).sort());
 });
 
-test("collectPosts prefers note_tweet text over full_text, uses display range, and cuts to 80 chars", () => {
+test("collectPosts prefers note_tweet text over full_text, uses display range, and cuts to 600 chars", () => {
   const me = { handle: "dev_alice", id: "100" };
-  const longNote = "🌟 ".repeat(50); // > 80 code points
+  const longNote = "🌟 ".repeat(400); // > 600 code points
   const json = [
     {
       __typename: "Tweet",
@@ -662,9 +664,9 @@ test("collectPosts prefers note_tweet text over full_text, uses display range, a
   const posts = collectPosts(json, me);
   const byId = Object.fromEntries(posts.map((p) => [p.id, p]));
 
-  // 701: note_tweet preferred, cut to 80 code points without corrupting emoji
-  assert.strictEqual(Array.from(byId["701"].text).length, 80);
-  assert.strictEqual(byId["701"].text, Array.from(longNote).slice(0, 80).join(""));
+  // 701: note_tweet preferred, cut to 600 code points without corrupting emoji
+  assert.strictEqual(Array.from(byId["701"].text).length, 600);
+  assert.strictEqual(byId["701"].text, Array.from(longNote).slice(0, 600).join(""));
 
   // 702: display_text_range applied and entities decoded
   assert.strictEqual(byId["702"].text, "Useful reply <3");
