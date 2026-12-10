@@ -28,6 +28,31 @@ test("collectBookmark reads the user's own bookmark and removal from X's answer,
   assert.deepStrictEqual(collectBookmark("/i/api/graphql/x/CreateBookmarkX", body("111"), { data: { tweet_bookmark_put: "Done" } }), []);
 });
 
+test("X's new page (seen 2026-12-10): BookmarkAdd, BookmarkDelete, tweetId, and BookmarkTimeline with content.content", () => {
+  const ADD = "https://x.com/i/api/graphql/Qw1Er2Ty3Ui4Op5As6Df7G/BookmarkAdd";
+  const DEL = "https://x.com/i/api/graphql/Hj8Kl9Zx0Cv1Bn2Mq3Wr4T/BookmarkDelete";
+  const TIMELINE = "https://x.com/i/api/graphql/Yu5Io6Pa7Sd8Fg9Hj0Kl1Z/BookmarkTimeline?variables=%7B%22count%22%3A20%7D";
+  const newBody = (id) => JSON.stringify({ queryId: "q", variables: { tweetId: id } });
+  assert.deepStrictEqual(collectBookmark(ADD, newBody("611"), { data: { tweet_bookmark_put: "Done" } }), [{ id: "611", on: true }]);
+  assert.deepStrictEqual(collectBookmark(DEL, newBody("611"), { data: { tweet_bookmark_delete: "Done" } }), [{ id: "611", on: false }]);
+  // X's answer decides the direction; an answer saying both or neither counts nothing.
+  assert.deepStrictEqual(collectBookmark(ADD, newBody("611"), { data: { tweet_bookmark_put: "Done", tweet_bookmark_delete: "Done" } }), []);
+  assert.deepStrictEqual(collectBookmark(ADD, newBody("611"), { data: { other: "Done" } }), []);
+  assert.deepStrictEqual(collectBookmark(ADD, newBody("61x"), { data: { tweet_bookmark_put: "Done" } }), []);
+  // The new bookmarks timeline: the item holds tweet_results (with its own rest_id too) in content.content.
+  const quoting = tweet("621", "quoter_new", "Look");
+  quoting.quoted_status_result = { result: tweet("629", "quoted_new", "Quoted") };
+  const page = { data: { bookmark_timeline_v2: { id: "t", timeline: { id: "t", instructions: [{ entries: [
+    { content: { content: { tweet_results: { rest_id: "621", result: quoting } } } },
+    { content: { content: { tweet_results: { rest_id: "622", result: { __typename: "TweetWithVisibilityResults", tweet: tweet("622", "hidden_new", "x") } } } } },
+  ] }], response_objects: {} } } } };
+  assert.deepStrictEqual(collectBookmark(TIMELINE, null, page), [
+    { id: "621", on: true, page: true },
+    { id: "622", on: true, page: true },
+  ]);
+  assert.deepStrictEqual(collectBookmark("/i/api/graphql/x/BookmarkFoldersSlice?variables=%7B%7D", null, page), []);
+});
+
 test("collectBookmark lists the bookmarks page's own posts, not the posts they quote, and not search or folders", () => {
   const quoting = tweet("301", "quoter_one", "Look at this");
   quoting.quoted_status_result = { result: tweet("309", "quoted_two", "The quoted post") };

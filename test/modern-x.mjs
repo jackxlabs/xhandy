@@ -426,6 +426,23 @@ export function modernHtml(html, kind, idMap = {}) {
       "timeline: reply link click preventDefault"
     );
 
+    // X's new page (seen 2026-12-10): the id is variables.tweetId next to an engagementRequest, and the unlike
+    // is renamed likeButtonControlUnfavoriteMutation.
+    out = must(
+      out,
+      `        fetch("/i/api/graphql/lI07N6Ot/" + (on ? "FavoriteTweet" : "UnfavoriteTweet"), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ variables: { tweet_id: id }, queryId: "lI07N6Ot" }),
+        });`,
+      `        fetch(on ? "/i/api/graphql/lI07N6Ot/FavoriteTweet" : "/i/api/graphql/Zq3nWk2pQ8rT5vX1yB7cDe/likeButtonControlUnfavoriteMutation", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ queryId: "lI07N6Ot", variables: { tweetId: id, engagementRequest: { impression_id: "e2e" } } }),
+        });`,
+      "timeline: new page like request"
+    );
+
     // j/k focuses the div[role="link"] wrapper around <article>, and composer is a <textarea>.
     out = must(
       out,

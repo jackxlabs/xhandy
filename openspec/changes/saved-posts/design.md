@@ -8,12 +8,16 @@
 - Bookmarks page: `GET .../graphql/<hash>/Bookmarks?variables=...` answered by a timeline whose entries hold
   ordinary `Tweet` objects (same shape `collectPosts` already walks).
 
-Seen on real X, modern layout, 2026-12-10 (Jack, DevTools Network): bookmarking and removing call
-`CreateBookmark` and `DeleteBookmark`; the removal answered `{"data":{"tweet_bookmark_delete":"Done"}}`. The
-bookmarks page loads `Bookmarks?variables=...` when it opens and again for each page while scrolling (the first
-screen is not inline), plus `BookmarkFoldersSlice`, which the `Bookmarks` name match leaves out. Not seen yet:
-the request body field for the post id, the add answer, the timeline's `Tweet` objects and the old layout;
-task 5.2 (the library matches the loaded bookmarks) covers the first three.
+Seen on real X, 2026-12-10 (Jack, DevTools). X serves two pages. In the morning the Network tab showed
+`CreateBookmark` and `DeleteBookmark` (removal answered `{"data":{"tweet_bookmark_delete":"Done"}}`) and
+`Bookmarks` for the bookmarks page, plus `BookmarkFoldersSlice`. Later the same account got X's new page (a new
+script bundle, requests through fetch): `BookmarkAdd` and `BookmarkDelete` with body
+`{"queryId","variables":{"tweetId"}}` (camel case), answered `tweet_bookmark_put` / `tweet_bookmark_delete`
+"Done"; the bookmarks page loads `BookmarkTimeline`, answered `data.bookmark_timeline_v2.timeline.instructions[]
+.entries[].content.content.tweet_results` (the item in `content.content`, not `content.itemContent`; the
+`tweet_results` object also has its own `rest_id`). The like changed too (`tweetId`, unlike renamed
+`likeButtonControlUnfavoriteMutation`), fixed in 0.9.3. page-hook reads both pages; the direction comes from
+X's answer, not the operation name. Not seen yet: the old layout's bookmarks-page response.
 
 The first task is a manual check in DevTools on a real account that these names and shapes hold, on both the
 old and the modern X layout. Fixtures are then written by hand with invented ids and text in that shape.

@@ -385,29 +385,36 @@ try {
       const user = { id_str: body.get("user_id"), screen_name: h, name: h[0].toUpperCase() + h.slice(1), following: friendship[1] === "create" };
       return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(user) });
     }
-    const like = r.request().url().match(/\/graphql\/[^/]+\/(Favorite|Unfavorite)Tweet$/);
+    // The new page (modern layout) unlikes with likeButtonControlUnfavoriteMutation.
+    const like = r.request().url().match(/\/graphql\/[^/]+\/(FavoriteTweet|UnfavoriteTweet|likeButtonControlUnfavoriteMutation)$/);
     if (like) {
       // X answers a like or unlike with "Done" and nothing about the post.
-      const body = { data: { [like[1] === "Favorite" ? "favorite_tweet" : "unfavorite_tweet"]: "Done" } };
+      const body = { data: { [like[1] === "FavoriteTweet" ? "favorite_tweet" : "unfavorite_tweet"]: "Done" } };
       return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
     }
-    const bookmark = r.request().url().match(/\/graphql\/[^/]+\/(Create|Delete)Bookmark$/);
+    const bookmark = r.request().url().match(/\/graphql\/[^/]+\/(CreateBookmark|DeleteBookmark|BookmarkAdd|BookmarkDelete)$/);
     if (bookmark) {
-      // Shape to be confirmed on real X (saved-posts task 1.1): "Done" without the post, id in the request.
+      // As on real X (2026-12-10): "Done" without the post, the id in the request (tweet_id, or tweetId on the
+      // new page).
       let id = "";
-      try { id = String(JSON.parse(r.request().postData() || "{}").variables.tweet_id); } catch (_) {}
+      try {
+        const v = JSON.parse(r.request().postData() || "{}").variables;
+        id = String(v.tweet_id != null ? v.tweet_id : v.tweetId);
+      } catch (_) {}
       if (id === "404") {
         return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ errors: [{ code: 144, message: "No status found with that ID." }] }) });
       }
-      const body = { data: { [bookmark[1] === "Create" ? "tweet_bookmark_put" : "tweet_bookmark_delete"]: "Done" } };
+      const put = bookmark[1] === "CreateBookmark" || bookmark[1] === "BookmarkAdd";
+      const body = { data: { [put ? "tweet_bookmark_put" : "tweet_bookmark_delete"]: "Done" } };
       return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
     }
     if (/\/graphql\/[^/]+\/HomeTimeline\?hot=1$/.test(r.request().url())) {
       const resBody = LAYOUT === "modern" ? toModernGraphQL(hotPage()) : hotPage();
       return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(resBody) });
     }
-    if (/\/graphql\/[^/]+\/Bookmarks(\?|$)/.test(r.request().url())) {
-      const resBody = LAYOUT === "modern" ? toModernGraphQL(bookmarksPage) : bookmarksPage;
+    if (/\/graphql\/[^/]+\/(Bookmarks|BookmarkTimeline)(\?|$)/.test(r.request().url())) {
+      // X's new page holds each item's post in content.content instead of content.itemContent.
+      const resBody = LAYOUT === "modern" ? JSON.parse(JSON.stringify(toModernGraphQL(bookmarksPage)).replaceAll('"itemContent":', '"content":')) : bookmarksPage;
       return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(resBody) });
     }
     const createTweet = r.request().url().match(/\/graphql\/[^/]+\/CreateTweet(\?|$)/);
@@ -799,13 +806,18 @@ try {
     });
   }
 
+  // A bookmark request as X sends it: the modern layout uses X's new page (seen 2026-12-10): BookmarkAdd and
+  // BookmarkDelete naming the post as tweetId, and BookmarkTimeline for the bookmarks page.
+  const bookmarkReq = (id, on = true) =>
+    LAYOUT === "modern"
+      ? ["/i/api/graphql/Qw1Er2Ty3Ui4Op5As6Df7G/" + (on ? "BookmarkAdd" : "BookmarkDelete"), JSON.stringify({ queryId: "q", variables: { tweetId: id } })]
+      : ["/i/api/graphql/bK1mA/" + (on ? "CreateBookmark" : "DeleteBookmark"), JSON.stringify({ variables: { tweet_id: id }, queryId: "bK1mA" })];
+  const sendBookmark = (id, on = true) =>
+    page.evaluate(([u, b]) => fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: b }), bookmarkReq(id, on));
+  const BOOKMARKS_PAGE_URL = LAYOUT === "modern" ? "/i/api/graphql/Yu5Io6Pa7Sd8Fg9Hj0Kl1Z/BookmarkTimeline?variables=%7B%7D" : "/i/api/graphql/jK7lM/Bookmarks?variables=%7B%7D";
+
   await step("saved posts: X's answer to a bookmark saves the post, an error saves nothing, removal deletes it", async () => {
-    const mark = (id, on) =>
-      page.evaluate(([id, on]) => fetch("/i/api/graphql/bK1mA/" + (on ? "CreateBookmark" : "DeleteBookmark"), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ variables: { tweet_id: id }, queryId: "bK1mA" }),
-      }), [id, on]);
+    const mark = sendBookmark;
     await setStoredPart("saved", {});
     await mark(PID("111"), true);
     await mark("404", true); // X refuses it
@@ -824,15 +836,11 @@ try {
   await step("saved posts: the bookmarks page fills the library, keeps earlier saved times and fills missing text", async () => {
     await setStoredPart("saved", {});
     // Bookmarked before this page saw the post: saved without text.
-    await page.evaluate(() => fetch("/i/api/graphql/bK1mA/CreateBookmark", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ variables: { tweet_id: "7001" } }),
-    }));
+    await sendBookmark("7001");
     const first = (await storedPartUntil("saved", (v) => v["7001"]))["7001"];
     assert.strictEqual(first.x, undefined);
     // The user opens the bookmarks page; X loads it (Xhandy requests nothing).
-    await page.evaluate(() => fetch("/i/api/graphql/jK7lM/Bookmarks?variables=%7B%7D").then((r) => r.json()));
+    await page.evaluate((u) => fetch(u).then((r) => r.json()), BOOKMARKS_PAGE_URL);
     const saved = await storedPartUntil("saved", (v) => v["7002"] && v["7001"] && v["7001"].x);
     assert.strictEqual(saved["7001"].s, first.s, "earlier saved time kept");
     assert.ok(saved["7001"].x.startsWith("Worth keeping"));
@@ -865,11 +873,7 @@ try {
     await page.keyboard.press("Alt+KeyM");
     await page.waitForTimeout(300);
     assert.strictEqual(await page.isVisible(".xh-panel"), false);
-    await page.evaluate(() => fetch("/i/api/graphql/bK1mA/CreateBookmark", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ variables: { tweet_id: "7003" } }),
-    }));
+    await sendBookmark("7003");
     await page.waitForTimeout(2500);
     const saved = await storedPart("saved");
     assert.strictEqual("7003" in saved, false);
@@ -879,12 +883,7 @@ try {
   });
 
   await step("saved posts: a save still waiting is dropped when the library is cleared or the feature is switched off", async () => {
-    const mark = (id) =>
-      page.evaluate((id) => fetch("/i/api/graphql/bK1mA/CreateBookmark", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ variables: { tweet_id: id } }),
-      }), id);
+    const mark = (id) => sendBookmark(id);
     // What Options → Clear saved posts writes.
     const clearSavedLikeOptions = async () => {
       const cur = await storedPart("settings");

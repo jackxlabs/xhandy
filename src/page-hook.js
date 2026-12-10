@@ -346,31 +346,42 @@
     return [{ handle: json.screen_name, name: json.name || null, id: json.id_str || null, on: m[1] === "create" }];
   }
 
-  // The user's own like or unlike, from X's answer to its GraphQL mutation: POST .../FavoriteTweet (or
-  // UnfavoriteTweet) answers {"data":{"favorite_tweet":"Done"}} without the post, so the post's id is read from
-  // the request X itself sent. Seeing X's answer rather than a button means likes count even when X's page has
-  // no like-button mark, and failed ones don't.
-  const LIKE_URL = /\/graphql\/[^/]+\/(FavoriteTweet|UnfavoriteTweet)(\?|$)/;
+  // The user's own like or unlike, from X's answer to its GraphQL mutation, which comes without the post, so the
+  // post's id is read from the request X itself sent. Seeing X's answer rather than a button means likes count
+  // even when X's page has no like-button mark, and failed ones don't. Only the operations seen on real X are read
+  // (their request body too): FavoriteTweet, UnfavoriteTweet, and the unlike X's new page sends since 2026-12,
+  // likeButtonControlUnfavoriteMutation. X's answer decides the direction: {"data":{"favorite_tweet":"Done"}} or
+  // {"data":{"unfavorite_tweet":"Done"}}. The id is variables.tweet_id, or variables.tweetId on the new page.
+  const LIKE_URL = /\/graphql\/[^/]+\/(FavoriteTweet|UnfavoriteTweet|likeButtonControlUnfavoriteMutation)(\?|$)/;
   function collectLike(url, body, json) {
-    const m = typeof url === "string" ? LIKE_URL.exec(url) : null;
-    if (!m || !json || !json.data) return [];
-    const on = m[1] === "FavoriteTweet";
-    if (json.data[on ? "favorite_tweet" : "unfavorite_tweet"] !== "Done") return [];
+    if (typeof url !== "string" || !LIKE_URL.test(url) || !json || !json.data || typeof json.data !== "object") return [];
+    const liked = json.data.favorite_tweet === "Done";
+    const unliked = json.data.unfavorite_tweet === "Done";
+    if (liked === unliked) return [];
+    return requestPostId(body).map((id) => ({ id, on: liked }));
+  }
+
+  // The post a like or bookmark request names: variables.tweet_id, or variables.tweetId on X's new page.
+  function requestPostId(body) {
     let vars = null;
     try {
       vars = typeof body === "string" ? JSON.parse(body).variables : null;
     } catch (_) {}
-    const id = vars && vars.tweet_id != null ? String(vars.tweet_id) : "";
-    return /^\d{1,20}$/.test(id) ? [{ id, on }] : [];
+    const raw = vars && typeof vars === "object" ? (vars.tweet_id != null ? vars.tweet_id : vars.tweetId) : null;
+    const id = raw != null ? String(raw) : "";
+    return /^\d{1,20}$/.test(id) ? [id] : [];
   }
 
-  // The user's own bookmark or its removal, read like a like: POST .../CreateBookmark (or DeleteBookmark) answers
-  // without the post, so the id comes from the request X sent. Counted only when X's answer has no errors and
-  // says Done. Posts X loads for the bookmarks page itself (operation Bookmarks, not search or folders) are
-  // listed as page: true, so the library also fills with bookmarks made before Xhandy.
-  const BOOKMARK_URL = /\/graphql\/[^/]+\/(CreateBookmark|DeleteBookmark)(\?|$)/;
-  const BOOKMARKS_URL = /\/graphql\/[^/]+\/Bookmarks(\?|$)/;
-  // Only each timeline item's own post is bookmarked: a post it quotes (quoted_status_result) is not.
+  // The user's own bookmark or its removal, read like a like: the mutation answers without the post, so the id
+  // comes from the request X sent. Only the operations seen on real X are read: CreateBookmark and DeleteBookmark,
+  // and BookmarkAdd and BookmarkDelete on X's new page (2026-12-10). X's answer decides, when it has no errors:
+  // {"data":{"tweet_bookmark_put":"Done"}} is a bookmark, {"data":{"tweet_bookmark_delete":"Done"}} a removal.
+  // Posts X loads for the bookmarks page itself (operation Bookmarks, or BookmarkTimeline on the new page; not
+  // search or folders) are listed as page: true, so the library also fills with bookmarks made before Xhandy.
+  const BOOKMARK_URL = /\/graphql\/[^/]+\/(CreateBookmark|DeleteBookmark|BookmarkAdd|BookmarkDelete)(\?|$)/;
+  const BOOKMARKS_URL = /\/graphql\/[^/]+\/(Bookmarks|BookmarkTimeline)(\?|$)/;
+  // Only each timeline item's own post is bookmarked: a post it quotes (quoted_status_result) is not. The item
+  // holds tweet_results in itemContent, or in content.content on X's new page.
   function bookmarkedIds(root) {
     const ids = new Set();
     const stack = [root];
@@ -381,10 +392,11 @@
         for (let i = v.length - 1; i >= 0; i--) stack.push(v[i]);
         continue;
       }
-      if (v.itemContent && v.itemContent.tweet_results) {
-        let t = v.itemContent.tweet_results.result;
+      if (v.tweet_results && typeof v.tweet_results === "object") {
+        let t = v.tweet_results.result;
         if (t && t.tweet) t = t.tweet; // TweetWithVisibilityResults
-        if (t && t.rest_id && /^\d{1,20}$/.test(String(t.rest_id))) ids.add(String(t.rest_id));
+        const id = t && t.rest_id != null ? t.rest_id : v.tweet_results.rest_id;
+        if (id != null && /^\d{1,20}$/.test(String(id))) ids.add(String(id));
         continue;
       }
       for (const k in v) stack.push(v[k]);
@@ -395,15 +407,11 @@
   function collectBookmark(url, body, json) {
     if (typeof url !== "string" || !json) return [];
     if (BOOKMARKS_URL.test(url)) return bookmarkedIds(json).map((id) => ({ id, on: true, page: true }));
-    const m = BOOKMARK_URL.exec(url);
-    if (!m || !json.data || typeof json.data !== "object" || json.errors) return [];
-    if (!Object.values(json.data).includes("Done")) return [];
-    let vars = null;
-    try {
-      vars = typeof body === "string" ? JSON.parse(body).variables : null;
-    } catch (_) {}
-    const id = vars && vars.tweet_id != null ? String(vars.tweet_id) : "";
-    return /^\d{1,20}$/.test(id) ? [{ id, on: m[1] === "CreateBookmark" }] : [];
+    if (!BOOKMARK_URL.test(url) || !json.data || typeof json.data !== "object" || json.errors) return [];
+    const put = json.data.tweet_bookmark_put === "Done";
+    const removed = json.data.tweet_bookmark_delete === "Done";
+    if (put === removed) return [];
+    return requestPostId(body).map((id) => ({ id, on: put }));
   }
 
   // The user's own post or reply, from X's GraphQL mutation: POST .../(CreateTweet|CreateNoteTweet)
