@@ -10,6 +10,17 @@ Versioning: `meta.version` in brand.yaml is a single counter, bumped when the ow
 
 > Generated from brand.yaml by changelog.py. Do not edit by hand.
 
+## [12] - 2026-12-09 · minor
+
+### Changed
+
+- Positioning is now "Your X growth assistant that learns as you go": one-liners, category, positioning, audience, refusals, products and roadmap, and proof points rewritten around growth; replaces the 10-19 "see which posts are worth a reply" and the 12-07 "workbench"
+- Messaging rewritten: pitches, message house (spend your time where it counts, learns as you go, your account and data), FAQ (new: does "learns as you go" mean collecting data; install, price, scheduling and API brought up to date), X bio, boilerplate; the English tagline waits for Jack
+
+### Fixed
+
+- Stale facts fixed: Xhandy has AI drafts (the never-say reason no longer says it has no AI), installs from the store, Pro is live, the website is xhandy.app
+
 ## [11] - 2026-10-20 · minor
 
 ### Changed

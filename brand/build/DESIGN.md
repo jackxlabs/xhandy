@@ -1,8 +1,10 @@
 ---
 version: alpha
 name: Xhandy
-description: Xhandy puts post heat, your relationship with the author and your interaction
-  history next to every post, so you can see which ones are worth a reply.
+description: 'Xhandy helps you grow on X with what you already see and do there: it
+  shows which posts are worth a reply, keeps track of the people you talk to, and
+  drafts replies modelled on your own. The longer you use it, the better it knows
+  you, and your data stays in your browser by default.'
 colors:
   brand-cyan: '#06b6d4'
   brand-violet: '#8b5cf6'
@@ -217,7 +219,7 @@ components:
 > Generated from brand.yaml by brand-kit compile.py. Edit brand.yaml instead.
 
 ## Overview
-Xhandy is a browser extension for people who engage on X by hand. Next to every post it shows how old the post is and how fast it is getting views, whether you and the author follow each other, and how often you have interacted. It warns you before you send a near-duplicate reply. It never clicks or sends anything for you, keeps all data in your browser, and is free and open source.
+Xhandy is a browser extension that helps you grow on X: more followers, more people who know you, more customers, more reach. It works from what you already see and do on X. Labels next to each post show its heat, whether you follow each other and how often you've talked, so you can pick the replies worth writing. Notes and key accounts keep track of people. AI drafts take their cue from your most-viewed replies and your About me. The Review panel shows which kinds of replies get seen. The more you use it, the more it has to work with. It never clicks or sends for you, needs no X API plan, and keeps your data in your browser by default.
 
 Personality: Plain (not a flashy analytics dashboard); Savvy (not preachy); Handy (not feature bloat)
 
@@ -292,7 +294,7 @@ Use the role colours (bg, surface, border, text, text-muted, solid, link, focus)
 - reads_as: Two facing crescents that read as both X and H (X + handy)
 - clear_space: 25% of the icon height
 - min_size: Icon 16 px, lockup 96 px wide
-- files: logo/export/
+- files: {'export': 'logo/export/'}
 
 ## Shapes
 

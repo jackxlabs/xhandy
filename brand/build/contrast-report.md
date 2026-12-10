@@ -20,7 +20,7 @@ WCAG 2.x ratios for every role pair. Text needs 4.5, focus rings and large UI el
 | dark | text on bg | 15.54 | 4.5 | pass |  |
 | dark | text-muted on bg | 6.57 | 4.5 | pass |  |
 | dark | white text on solid | 5.45 | 4.5 | pass | moved from violet.500 to violet.600 |
-| dark | link on bg | 9.0 | 4.5 | pass |  |
+| dark | link on surface | 6.99 | 4.5 | pass |  |
 | dark | focus ring on bg | 6.31 | 3.0 | pass |  |
 | dark | white text on success-solid | 4.64 | 4.5 | pass |  |
 | dark | success-text on bg | 9.72 | 4.5 | pass |  |

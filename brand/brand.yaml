@@ -4,65 +4,67 @@
 meta:
   name: Xhandy
   slug: xhandy
-  version: 11
-  updated: "2026-10-20"
+  version: 12
+  updated: "2026-12-09"
   parent: null
   languages: [zh, en]
   owner: Jack
-  website: "github.com/jackxlabs/xhandy"
+  website: "xhandy.app"
 
 identity:
-  status: confirmed          # core approved by Jack 2026-10-19 (zh); English reviewed by Claude, approved per Jack 2026-10-20
-  one_liner:                 # Jack picked the short line 2026-10-19
+  status: confirmed          # v12, 2026-12-09: Jack set the growth-assistant positioning and the zh tagline; the rest written by the CEO under the 2026-11-24 mandate. The English short line is a draft until Jack has seen it.
+  one_liner:                 # Jack's line 2026-12-09: 「Xhandy，你的 X 增长助手，越用越懂你」; page headings drop the brand name
     short:
-      zh: "刷 X 时的顺手提示"
-      en: "Quiet hints while you use X"
+      zh: "你的 X 增长助手，越用越懂你"
+      en: "Your X growth assistant that learns as you go"     # draft: Jack has not seen the English yet
     medium:
-      zh: "Xhandy 是刷 X 时的顺手提示：帖子热度、你们的关系和互动记录标在每条帖子旁边，一眼看出该回哪条。"
-      en: "Xhandy puts post heat, your relationship with the author and your interaction history next to every post, so you can see which ones are worth a reply."
+      zh: "Xhandy 是你的 X 增长助手：用你在 X 上已经刷到和互动过的内容，帮你挑出值得回的帖子、记住每个人、照你自己的回复起草新回复。用得越久，它越懂你，数据默认只在你的浏览器里。"
+      en: "Xhandy helps you grow on X with what you already see and do there: it shows which posts are worth a reply, keeps track of the people you talk to, and drafts replies modelled on your own. The longer you use it, the better it knows you, and your data stays in your browser by default."
     long:
-      zh: "Xhandy 是给手动玩 X 的创作者用的浏览器插件。刷 X 时，它把帖子发了多久、每小时多少浏览、你和作者是否互关、互动过几次，直接标在每条帖子旁边，一眼看出该回哪条；打字时还会提醒你别发重复回复。它从不替你点击或发送，数据只存在你的浏览器里，开源免费。"
-      en: "Xhandy is a browser extension for people who engage on X by hand. Next to every post it shows how old the post is and how fast it is getting views, whether you and the author follow each other, and how often you have interacted. It warns you before you send a near-duplicate reply. It never clicks or sends anything for you, keeps all data in your browser, and is free and open source."
+      zh: "Xhandy 是帮你在 X 上增长的浏览器插件：涨粉、认识人、找到客户、让更多人看到你。它用你在 X 上已经刷到、点赞、回复过的内容工作：帖子旁边标出热度、你们的关系和互动记录，帮你挑值得回的帖子；备注和重点账号帮你记住每个人；AI 草稿参照你浏览最高的回复和「关于我」来写；复盘面板告诉你哪类回复被看到。用得越久，积累的记录越多，它越懂你。它不替你点击或发送，不用付 X 的接口费，数据默认只在你的浏览器里。"
+      en: "Xhandy is a browser extension that helps you grow on X: more followers, more people who know you, more customers, more reach. It works from what you already see and do on X. Labels next to each post show its heat, whether you follow each other and how often you've talked, so you can pick the replies worth writing. Notes and key accounts keep track of people. AI drafts take their cue from your most-viewed replies and your About me. The Review panel shows which kinds of replies get seen. The more you use it, the more it has to work with. It never clicks or sends for you, needs no X API plan, and keeps your data in your browser by default."
   category:
     stated:
-      zh: "X 浏览器插件：给手动玩 X 的人用的提示工具"
-      en: "A browser extension for X: hints for people who engage by hand"
+      zh: "X 增长助手：装在浏览器里，陪你刷 X"
+      en: "An X growth assistant that lives in your browser while you use X"
     actual:
-      zh: "纯手动刷 + 靠脑子记；想知道关系只能点进主页或悬浮在头像上看；或者用其他 X 浏览器插件"
-      en: "Scrolling by hand and remembering who is who; opening profiles or hovering over avatars to check follow status; or other X browser extensions"
-    opportunity: ""
-  positioning:               # Jack picked A1 after the competitor check, 2026-10-19; "all in one" is the product direction (Jack 2026-10-20)
-    zh: "给靠手动互动起号的创作者，中文和英文用户都是：Xhandy 把帖子热度、你们的关系和互动记录一起标在每条帖子旁边，一眼看出该回哪条。别的插件各管一项，Xhandy 一个全有，而且从不替你操作。"
-    en: "For people who grow on X by replying and engaging by hand, in Chinese or English: Xhandy shows post heat, your relationship with the author and your interaction history right next to every post, so you can see which ones are worth a reply. Other extensions each cover one of these; Xhandy covers them all, and never acts for you."
-  audience:                  # Jack 2026-10-20: Chinese and English users are equal; every user-facing surface ships in both
+      zh: "手动刷、靠脑子记；把帖子复制进 ChatGPT 写回复；或者 Circleboom、Fedica、Typefully 这类网页工具，要把 X 账号授权给它们"
+      en: "Scrolling by hand and remembering who is who; pasting posts into ChatGPT to write replies; or web tools such as Circleboom, Fedica and Typefully that need access to your X account"   # source: site-compare-2026-12
+    opportunity:
+      zh: "用你在 X 上已经看到和做过的事来帮你增长：不用付 X 的接口费，不用把账号交给别人，数据默认留在你的浏览器里"
+      en: "Growth help built from what you already see and do on X: no X API plan, no handing your account to anyone, and your data stays in your browser by default"
+  positioning:               # Jack 2026-12-09; replaces the 12-07 "manual growth workbench" and the 10-19 "which posts are worth a reply"
+    zh: "给想在 X 上增长的人（涨粉、认识人、找客户、让更多人看到你），中文和英文用户都是：Xhandy 是你的 X 增长助手，用你在 X 上已经刷到和互动过的内容，在浏览器里帮你挑帖子、记住人、照你自己的回复起草新回复，接下来也会在你自己的 AI（ChatGPT、Claude）里帮你。用得越久越懂你。网页工具大多要你把 X 账号授权给它们；Xhandy 不用，数据默认只在你的浏览器里，发不发永远由你自己按。"
+    en: "For people who want to grow on X (followers, connections, customers, reach), in Chinese or English: Xhandy is your X growth assistant. It works from what you already see and do on X, right in your browser: it helps you pick posts, keeps track of people and drafts replies modelled on your own, and next it will help inside your own AI tools such as ChatGPT and Claude. It learns as you go. Most web tools need access to your X account; Xhandy doesn't, keeps your data in your browser by default, and leaves every send to you."
+  audience:                  # Jack 2026-10-20: Chinese and English users are equal; widened 2026-12-09 to everyone who uses X to grow
     - id: zh-creators
       who:
-        zh: "简中蓝 V 创作者：靠手动互动起号、在意浏览和收益的中文 X 用户（核心受众，与英文用户并列）"
-        en: "Simplified-Chinese creators with X Premium who grow by engaging by hand and care about views and payouts (core audience, equal to English-speaking users)"
+        zh: "想在 X 上增长的中文用户：创作者、独立开发者和做生意的人，很多开了蓝 V，在意浏览、收益和客户（核心受众，与英文用户并列）"
+        en: "Chinese-speaking people who want to grow on X: creators, indie builders and business owners, many with X Premium, who care about views, payouts and customers (core audience, equal to English-speaking users)"
       problem:
-        zh: "不知道哪条帖子值得回；和谁互关、互动过几次只能点进主页或悬浮在头像上看，不直观"
-        en: "They can't tell which posts are worth replying to, and checking who follows them back or how often they've talked means opening profiles or hovering over avatars"
+        zh: "时间有限，看不出哪条值得回；聊过的人记不住；用英文写回复又慢又不像自己；工具要么只管一项，要么要把账号授权出去"
+        en: "Little time, so they can't tell which posts deserve a reply; they lose track of people they've talked to; replies in English are slow to write and don't sound like them; tools either do one thing or want access to their account"
       lexicon: []            # todo: collect their own words from real posts and replies
       where: [X]
-      source: jack-2026-10-19
+      source: jack-2026-12-09
     - id: en-engagers
       who:
-        zh: "靠手动互动起号的英文 X 用户（核心受众，与中文用户并列）"
-        en: "English-speaking X users who grow by engaging by hand (core audience, equal to Chinese users)"
+        zh: "想在 X 上增长的英文用户：创作者、创业者和独立开发者，想要粉丝、人脉和客户（核心受众，与中文用户并列）"
+        en: "English-speaking creators, founders and indie builders who want followers, connections and customers from X (core audience, equal to Chinese-speaking users)"
       problem:
-        zh: "同上：不知道该回哪条，关系和互动记录要一个个点开才能看到"
-        en: "The same: no quick way to see which posts deserve a reply, and follow status and past interactions are hidden behind clicks"
+        zh: "没时间什么都看，看不出该回哪条；聊过的人转头就忘；通用 AI 写的回复和别人的一个样"
+        en: "No time to read everything, so they can't tell which posts deserve a reply; people they've talked to slip from memory; generic AI replies sound like everyone else's"
       lexicon: []
       where: [X, GitHub]
-      source: jack-2026-10-19
+      source: jack-2026-12-09
   not_for:                    # Jack 2026-10-19
     - zh: "想全自动涨粉的人：要自动关注、自动回复、挂机互动的"
       en: "People who want growth on autopilot: auto-follow, auto-reply, engagement bots"
-  refuses_to_be:              # confirmed by Jack 2026-10-19
-    - zh: "替用户操作的工具：不点击、不输入、不发送、不点赞、不关注、不取关，也不做批量动作"
-      en: "A tool that acts for you: it never clicks, types, sends, likes, follows or unfollows, and does nothing in bulk"
-    - zh: "收集数据的工具：不做统计、不加载远程代码；默认不联网，联网功能（如多端同步）要用户自己打开"
-      en: "A data collector: no analytics, no remote code; offline by default, and network features such as sync stay off until you turn them on"
+  refuses_to_be:              # confirmed by Jack 2026-10-19; first two updated 2026-12-09 (official-API scheduling, network features that exist now)
+    - zh: "在 X 页面上替你操作的工具：插件不点击、不发送、不点赞、不关注、不取关，也不做批量动作。以后的排期发帖只走 X 官方接口、由你授权，放在更高的付费档"
+      en: "A tool that acts for you on X's pages: the extension never clicks, sends, likes, follows or unfollows, and does nothing in bulk. Scheduled posting, when it comes, goes only through X's official API with your permission, on a higher paid plan"   # source: jack-2026-12-09
+    - zh: "收集数据的工具：插件里不做统计、不加载远程代码；数据默认只在你的浏览器里，联网功能（Xhandy 账号、云端 AI、你自己的 AI 服务商、多端同步）都要你自己打开"
+      en: "A data collector: no analytics and no remote code in the extension; your data stays in your browser by default, and network features (an Xhandy account, cloud AI, your own AI provider, sync) are off until you turn them on"   # source: readme
     - zh: "让账号看起来像机器人的加速器：关注、取关有软上限提醒，重复回复会提醒"
       en: "A speed tool that makes accounts look like bots: soft daily limits on follows and unfollows, and warnings on repeated replies"
   personality:                # Jack picked 3 of 4, 2026-10-19
@@ -81,26 +83,36 @@ identity:
         zh: "不打扰、快捷键直达、浮层不挡点击"
         en: "Stays out of the way: keyboard shortcuts, overlays that never block a click"
       is_not: { zh: "功能堆砌", en: "feature bloat" }
-  products:
+  products:                   # updated 2026-12-09; order of the roadmap set by Jack 2026-12-09
     - name: Xhandy
       what:
-        zh: "Chromium 浏览器扩展（Chrome、Edge、Brave），在 X 上显示帖子时效和每小时浏览量、关注关系、互动记忆、重复回复提醒、每日统计；关注助手和「没回关我」面板"
-        en: "A Chromium extension (Chrome, Edge, Brave) that adds post age and views per hour, follow status, interaction history, duplicate-reply warnings and daily stats to X, plus a follow assistant and a \"not following you back\" panel"
-      status: { zh: "已上线，v0.4.7，从 GitHub 发布页下载", en: "Live, v0.4.7, download from GitHub Releases" }
-    - name: "v0.5"
+        zh: "Chromium 浏览器扩展（Chrome、Edge、Brave）：帖子热度和回复信号、关注关系、互动记录、备注、重点账号、高赞帖子搜索、AI 回复草稿和改写、复盘面板、重复回复提醒、每日统计、关注助手、「没回关我」面板"
+        en: "A Chromium extension (Chrome, Edge, Brave): post heat and reply signals, follow status, interaction history, notes, key accounts, top-posts search, AI reply drafts and rewrites, a Review panel, duplicate-reply warnings, daily stats, a follow assistant and a \"not following you back\" panel"
+      status: { zh: "已上线，Chrome 应用商店 0.9.1（0.9.2 审核中）", en: "Live, Chrome Web Store 0.9.1 (0.9.2 in review)" }
+    - name: "Xhandy Pro"
       what:
-        zh: "路线图：互动队列、灵感清单、引用草稿预填、导出和推送到自定义地址"
-        en: "Roadmap: interaction queue, local idea list, draft prefill for quote posts, export and a generic webhook"
+        zh: "付费档：每月 9 美元或每年 90 美元，每月 1500 次云端 AI；免费版每月 30 次，用你自己的密钥 Xhandy 不收费、不限次"
+        en: "Paid plan: $9 a month or $90 a year, 1,500 cloud AI uses a month; the free plan has 30, and with your own key Xhandy charges nothing and sets no limit"
+      status: live
+    - name: "sync"
+      what:
+        zh: "路线图：可选的多端同步（联网，要你在设置里打开）"
+        en: "Roadmap: optional sync across devices (online, off until you turn it on)"
       status: planned
-    - name: "v0.6"
+    - name: "saves and hot posts"
       what:
-        zh: "路线图：可选的 Notion 同步、上架商店"
-        en: "Roadmap: optional Notion sync, store listing"
+        zh: "路线图：收藏的帖子存进素材库；热帖分「我刷到的」和「我关注的人的」两栏，都来自你自己刷到的内容"
+        en: "Roadmap: posts you bookmark go into your library; hot posts in two columns, from your feed and from people you follow, all from what you have already seen"
       status: planned
-    - name: "later"            # Jack 2026-10-20: users asked for multi-device sync
+    - name: "API and MCP"
       what:
-        zh: "方向：可选的多端同步（联网，要你在设置里打开）"
-        en: "Direction: optional sync across devices (online, off until you turn it on)"
+        zh: "路线图：在你自己的 AI（ChatGPT、Claude）里读你的备注、收藏、热帖和账号数据，只读，Pro"
+        en: "Roadmap: read your notes, saved posts, hot posts and account data from your own AI tools such as ChatGPT and Claude; read-only, Pro"
+      status: planned
+    - name: "scheduling"
+      what:
+        zh: "路线图：排期发帖，走 X 官方接口、由你授权，更高的付费档"
+        en: "Roadmap: scheduled posting through X's official API with your permission, on a higher paid plan"
       status: planned
   naming:
     - zh: "对外名称 Xhandy（X 大写，其余小写），不写 XHandy、X-handy、X Handy"
@@ -112,13 +124,13 @@ identity:
   proof_points:
     - claim: { zh: "从不替你操作", en: "Never acts for you" }
       evidence:
-        zh: "不点击、不输入、不发送、不点赞、不关注；关注助手只把焦点放到 X 自己的关注按钮上，按 Enter 的是用户。端到端测试里的「插件从不自行点击」和「从不伪造鼠标或指针事件」两项保证这一点"
-        en: "It never clicks, types, sends, likes or follows. The follow assistant only moves focus to X's own Follow button; you press Enter. End-to-end tests (\"extension never clicks anything by itself\", \"never fakes mouse or pointer events\") enforce it"
+        zh: "不点击、不发送、不点赞、不关注；AI 草稿只在你点选后才放进回复框，发送由你按；关注助手只把焦点放到 X 自己的关注按钮上，按 Enter 的是你。端到端测试里的「插件从不自行点击」和「从不伪造鼠标或指针事件」两项保证这一点"
+        en: "It never clicks, sends, likes or follows. An AI draft goes into the reply box only after you pick it, and you press send. The follow assistant only moves focus to X's own Follow button; you press Enter. End-to-end tests (\"extension never clicks anything by itself\", \"never fakes mouse or pointer events\") enforce it"
       source: readme
-    - claim: { zh: "默认不联网，数据只在你的浏览器里", en: "Offline by default, your data stays in your browser" }
+    - claim: { zh: "数据默认只在你的浏览器里", en: "Your data stays in your browser by default" }
       evidence:
-        zh: "只申请「存储」和「无限存储」两个权限；没有网络请求、统计或远程代码；可导出、导入、清空。以后的联网功能（如多端同步）要你在设置里打开，联网权限到那时才申请"
-        en: "Only two permissions, storage and unlimitedStorage; no network requests, analytics or remote code; export, import or delete everything. Network features to come, such as sync, stay off until you turn them on, and only then ask for network access"
+        zh: "必需权限只有「存储」和「无限存储」；插件里没有统计和远程代码；只有你打开的功能才联网：登录 Xhandy 账号、云端 AI、你自己的 AI 服务商，访问权限到那时才申请；可导出、导入、清空"
+        en: "The only required permissions are storage and unlimitedStorage; no analytics or remote code in the extension; it goes online only for features you turn on (your Xhandy account, cloud AI, your own AI provider), and asks for that access only then; export, import or delete everything"
       source: readme
     - claim: { zh: "一眼看出哪条帖子正火", en: "See which posts are taking off" }
       evidence:
@@ -127,23 +139,38 @@ identity:
       source: readme
     - claim: { zh: "记得你和每个作者的关系", en: "Remembers where you stand with every author" }
       evidence:
-        zh: "显示互关状态（⇄ 互关 / → 我关注他 / ← 他关注我 / 未关注）和互动次数、最近一次时间"
-        en: "Shows follow status (⇄ mutual / → you follow / ← follows you / not following), how often you have interacted and when you last did"
+        zh: "显示互关状态（⇄ 互关 / → 我关注他 / ← 他关注我）和两边的互动次数、最近一次时间；备注、标签和重点账号由你自己记"
+        en: "Shows follow status (⇄ mutual / → you follow / ← follows you), how often each of you has interacted and when you last did; notes, tags and key accounts are yours to keep"
+      source: readme
+    - claim: { zh: "AI 草稿参照你自己的回复", en: "AI drafts learn from your own replies" }
+      evidence:
+        zh: "风格样例最多带上你最近 30 天浏览最高的 5 条回复；「关于我」默认取你的 X 简介，可以改；避免清单可增删；每次给三条草稿，你选、你改"
+        en: "Style examples carry up to 5 of your most-viewed replies from the last 30 days; About me starts from your X bio and is yours to edit; the Avoid list is editable; you get three drafts to pick from and edit"
+      source: readme
+    - claim: { zh: "越用越懂你", en: "Learns as you go" }
+      evidence:
+        zh: "互动记录、备注、重点账号和回复的浏览数随你使用积累在浏览器里；AI 的风格样例从你的回复记录里挑；复盘面板按回复时机、作者体量和帖子热度看哪类回复被看到"
+        en: "Interaction history, notes, key accounts and reply views build up in your browser as you use X; AI style examples are picked from your own replies; the Review panel breaks down which replies get seen by reply timing, author size and post heat"
+      source: readme
+    - claim: { zh: "不用付 X 的接口费", en: "No X API plan needed" }
+      evidence:
+        zh: "热度、关系和互动记录都来自 X 在你浏览时已经发给浏览器的数据，插件不另外向 X 请求，也不用你把账号授权出去"
+        en: "Heat, follow status and interaction history come from data X already sends to your browser as you scroll; the extension makes no extra requests to X and needs no access to your account"
       source: readme
     - claim: { zh: "一个插件全有", en: "All of it in one extension" }
       evidence:
-        zh: "热度和时效标记、关注关系、互动次数和最近一次时间、重复回复提醒、每日统计、关注助手、没回关我面板，都在同一个插件里"
-        en: "Post age and heat, follow status, interaction history, duplicate-reply warnings, daily stats, the follow assistant and the \"not following you back\" panel"
+        zh: "热度和回复信号、关注关系、互动记录、备注、重点账号、AI 草稿和改写、复盘、重复回复提醒、每日统计、关注助手、没回关我面板，都在同一个插件里"
+        en: "Post heat and reply signals, follow status, interaction history, notes, key accounts, AI drafts and rewrites, the Review panel, duplicate-reply warnings, daily stats, the follow assistant and the \"not following you back\" panel"
       source: readme
-    - claim: { zh: "开源，免费", en: "Free and open source" }
+    - claim: { zh: "免费版开源", en: "Free and open source" }
       evidence:
-        zh: "公开仓库 jackxlabs/xhandy，从 GitHub 发布页下载"
-        en: "Public repository jackxlabs/xhandy; download from GitHub Releases"
+        zh: "插件从 Chrome 应用商店免费安装，源码在公开仓库 jackxlabs/xhandy（MIT 协议）；Pro 现在多的是云端 AI 次数，以后的云端功能也放在 Pro"
+        en: "Install free from the Chrome Web Store; the source is public at jackxlabs/xhandy (MIT licence); Pro adds cloud AI uses now and the cloud features as they ship"
       source: readme
     - claim: { zh: "中英文界面", en: "Chinese and English interface" }
       evidence:
-        zh: "浏览器语言是中文时显示中文，否则英文"
-        en: "Chinese when the browser language is Chinese, English otherwise"
+        zh: "设置页顶部选中文或英文，默认跟随浏览器语言"
+        en: "Pick English or Chinese at the top of Options; by default it follows the browser language"
       source: readme
 
 competitors:               # confirmed list by Jack 2026-10-19; user numbers not checked (store pages block scraping)
@@ -254,7 +281,7 @@ voice:
   vocabulary:
     # English words allowed inside Chinese copy (proper nouns only), checked by brand-kit langmix.py; Jack 2026-10-20:
     # Chinese copy carries no other English, English copy carries no Chinese
-    keep_latin: [Jack, Corp, SuperX, BlackMagic, AutoFollowers, Following, Tracker, Follower, Lens, Handy, X-handy, handy, elonmusk]
+    keep_latin: [Jack, Corp, SuperX, BlackMagic, AutoFollowers, Following, Tracker, Follower, Lens, Handy, X-handy, handy, elonmusk, Pro, Circleboom, Fedica, Typefully, Buffer]
     use:
       - { lang: zh, use: "帖子", not: "推文、推特", reason: "README 和界面统一用帖子；平台已改名 X", source: readme }
       - { lang: en, use: "post", not: "tweet", reason: "X's own term since 2023; the README and UI use post", source: readme }
@@ -267,8 +294,8 @@ voice:
     never_say:
       - { lang: zh, word: "保证不封号、绝对安全", reason: "太绝对，做不到保证；只能说不替你操作、有软上限提醒", source: jack-2026-10-19 }
       - { lang: en, word: "ban-proof, guaranteed safe, 100% safe", reason: "Too absolute and not something Xhandy can promise; say it never acts for you and has soft limits", source: jack-2026-10-19 }
-      - { lang: zh, word: "智能、AI 分析", reason: "Xhandy 没有 AI 功能，所有标记都是规则和 X 自己的数据", source: readme }
-      - { lang: en, word: "AI-powered, smart engine, intelligent", reason: "Xhandy has no AI; every label comes from rules and X's own data", source: readme }
+      - { lang: zh, word: "智能、AI 分析", reason: "标签都来自规则和 X 自己的数据，不是 AI 分析；AI 只用来起草和改写回复，直接说「AI 草稿」", source: readme }
+      - { lang: en, word: "AI-powered, smart engine, intelligent", reason: "Labels come from rules and X's own data, not AI analysis; AI only drafts and rewrites replies, so say \"AI drafts\"", source: readme }
       - { lang: zh, word: "流量密码、黑科技、神器、赋能", reason: "空洞的营销腔，和直白的个性冲突", source: jack-2026-10-19 }
       - { lang: en, word: "growth hack, game-changer, supercharge, 10x, unlock", reason: "Empty hype that clashes with being plain", source: jack-2026-10-19 }
       - { lang: zh, word: "永不联网、完全离线", reason: "要做多端同步等联网功能，只能说「默认不联网」", source: jack-2026-10-20 }
@@ -402,7 +429,7 @@ visual:
       en: "Two facing crescents that read as both X and H (X + handy)"
     clear_space: { zh: "图标高度的 25%", en: "25% of the icon height" }
     min_size: { zh: "图标 16px，横版 96px 宽", en: "Icon 16 px, lockup 96 px wide" }
-    files: logo/export/
+    files: { export: logo/export/ }
   imagery:                   # draft from README practice, Jack to confirm
     status: draft
     style:
@@ -423,7 +450,7 @@ visual:
       severity: soft
 
 sources:
-  - { id: readme, what: { zh: "Xhandy 的 README（功能、隐私、中文说明）", en: "Xhandy README (features, privacy, Chinese guide)" }, where: "README.md", date: "2026-10-19" }
+  - { id: readme, what: { zh: "Xhandy 的 README（功能、隐私、中文说明）", en: "Xhandy README (features, privacy, Chinese guide)" }, where: "README.md", date: "2026-12-09" }
   - { id: dev-rules, what: { zh: "x-helper 仓库的 CLAUDE.md（不能破的规矩）", en: "x-helper CLAUDE.md, rules that must not break" }, where: "CLAUDE.md", date: "2026-10-19" }
   - { id: logo-decisions, what: { zh: "标志设计决策记录", en: "Logo design decision log" }, where: "brand/logo/decisions.md", date: "2026-10-19" }
   - { id: web-2026-10-19, what: { zh: "竞品搜索：Chrome 应用商店的标题和描述、GitHub 仓库、第三方盘点文章", en: "Competitor search: Chrome Web Store titles and descriptions, GitHub repos, third-party round-ups" }, where: "chromewebstore.google.com, github.com, xengageai.com, contentdrips.com", date: "2026-10-19" }
@@ -432,121 +459,126 @@ sources:
   - { id: x-voice-guide, what: { zh: "Jack 的个人 X 语气指南（中文 AI 腔清单的来源）", en: "Jack's personal X voice guide (source of the zh AI-ism list)" }, where: "jack-personal-brand/personal-brand/x-voice-guide.md", date: "2026-10-13" }
   - { id: jack-2026-10-20, what: { zh: "Jack 审阅品牌包时的决定（中英文并列、联网方向、截图打码例外）", en: "Jack's decisions while reviewing the kit (equal Chinese and English, network direction, screenshot exception)" }, where: "conversation", date: "2026-10-20" }
   - { id: content-css, what: { zh: "插件界面的颜色", en: "Extension UI colours" }, where: "src/content.css", date: "2026-10-19" }
+  - { id: jack-2026-12-09, what: { zh: "Jack 定的新定位：标语、增长结果、路线图顺序、官方接口排期", en: "Jack's new positioning: tagline, growth as the outcome, roadmap order, scheduling through the official API" }, where: "xhandy-web .agents/memory/positioning-growth-assistant-2026-12-09.md", date: "2026-12-09" }
+  - { id: site-claims, what: { zh: "官网文案的论断底账（价格、云端 AI 次数、Pro 已上线）", en: "The site copy's claims ledger (prices, cloud AI quotas, Pro live)" }, where: "xhandy-web website-copy/evidence/claims.md (C54, C57, C58, C150)", date: "2026-12-09" }
+  - { id: site-compare-2026-12, what: { zh: "官网对比页的竞品事实（要不要授权 X 账号、价格），每条带来源和查证日期", en: "Competitor facts behind the site's comparison pages (account access, prices), each with source and date" }, where: "xhandy-web website-copy/evidence/compare/", date: "2026-12-07" }
 
-# Messaging kit (messaging.py validates lengths and renders build/messaging/). Composed 2026-10-20 from the confirmed
-# identity, proof points and README; every newly written line is status: draft until Jack approves it.
+# Messaging kit (messaging.py validates lengths and renders build/messaging/). Rewritten 2026-12-09 (v12) for the growth-assistant
+# positioning; written by the CEO from the identity block, README and the site's claims ledger. Lines stay draft until Jack has read them.
 messaging:
   status: draft
   pitch:                     # spoken lengths: 10 s ≈ 30 words / 70 字, 30 s ≈ 75 words / 180 字, 2 min ≈ 300 words / 600 字
     10s:
-      zh: "Xhandy 是刷 X 时的顺手提示：每条帖子旁边标出热度、你和作者的关系、互动过几次，一眼看出该回哪条。它从不替你操作。"
-      en: "Xhandy is a browser extension that shows post heat, follow status and your interaction history next to every post on X, so you can see which ones are worth a reply."
+      zh: "Xhandy 是你的 X 增长助手：用你在 X 上已经刷到和互动过的内容，帮你挑帖子、记住人、照你自己的回复起草新回复，越用越懂你。"
+      en: "Xhandy is your X growth assistant: it uses what you already see and do on X to pick posts worth a reply, keep track of people and draft replies that sound like yours."
     30s:
-      zh: "Xhandy 是给手动玩 X 的人用的浏览器插件，开源免费。刷 X 时，它在每条帖子旁边标出发了多久、每小时多少浏览，你和作者是否互关、互动过几次，一眼看出该回哪条；打字时还会提醒你别发重复回复。它不点击、不发送、不关注，数据只存在你的浏览器里。"
-      en: "Xhandy is a free, open-source browser extension for people who engage on X by hand. Next to every post it shows how old the post is and how fast it is getting views, whether you and the author follow each other, and how often you have interacted. It warns you before you send a near-duplicate reply. It never clicks or sends anything for you, and all data stays in your browser."
+      zh: "Xhandy 是帮你在 X 上增长的浏览器插件。帖子旁边标出热度、你和作者的关系、互动过几次，帮你挑值得回的帖子；备注和重点账号帮你记住人；AI 草稿参照你浏览最高的回复来写，复盘面板告诉你哪类回复被看到。用得越久越懂你。它不替你发送，不用付 X 的接口费，数据默认只在你的浏览器里。"
+      en: "Xhandy is a browser extension that helps you grow on X. Next to each post it shows the heat, where you stand with the author and how often you've talked, so you pick the replies worth writing. Notes and key accounts keep track of people. AI drafts take their cue from your most-viewed replies, and the Review panel shows what gets seen. It learns as you go, never sends for you, needs no X API plan, and keeps your data in your browser by default."
     2min:
       zh: |-
-        靠手动回复起号的人，最费劲的是挑帖子：哪条正在火，一眼看不出来；和作者有没有互关、之前聊过几次，只能点进主页或者把鼠标移到头像上看。
+        想在 X 上增长，不管是涨粉、认识人还是找客户，靠的都是每天那几十条回复和帖子。难的是时间：哪条帖子值得回，一眼看不出来；上周聊过的人，转头就忘；用英文写回复又慢，交给通用 AI 写出来和别人的一个样。
 
-        Xhandy 是一个浏览器插件，支持 Chrome、Edge 和 Brave，把这些信息直接标在每条帖子旁边。作者名旁的小标签写着发了多久和每小时浏览量，例如「2小时 · 1.5万/时」：每小时 1000 以上变橙，1 万以上变红，超过 48 小时的帖子变灰。旁边是你们的关注关系（⇄ 互关、→ 我关注他、← 他关注我）和互动记录，例如「互动3次 · 今天」。
+        Xhandy 是一个浏览器插件，支持 Chrome、Edge 和 Brave，用你在 X 上已经刷到和互动过的内容帮你。帖子旁边标着发了多久和每小时浏览，例如「2小时 · 1.5万/时」，还有你们是否互关、两边各互动过几次。重要的人可以加星、写备注和标签，下次刷到一眼认出来。
 
-        写回复时，如果和你最近发过的某条很像，Xhandy 会提醒你：重复的回复最容易被当成垃圾内容。页面底部的小条统计今天的点赞、回复、发帖、关注数和在线时长。按 Alt+U 打开「没回关我」列表，只能看，没有取关按钮；选中帖子按 Shift+F，焦点跳到作者的关注按钮上，按 Enter 的是你自己。
+        在回复框里按 Alt+G，AI 给你三条草稿。它参照你最近 30 天浏览最高的几条回复和你的「关于我」来写，你选一条、改一改，发送还是你自己按。可以用每月 30 次免费的云端 AI，也可以用你自己的密钥，Xhandy 不收费、不限次。复盘面板按回复时机、作者体量和帖子热度，告诉你哪类回复被看到。
 
-        Xhandy 不点击、不输入、不发送、不点赞、不关注。它只申请「存储」和「无限存储」两个权限，默认不联网、不做统计、不加载远程代码，数据只在你的浏览器里，可以随时导出或清空。
+        这些记录都存在你的浏览器里，用得越久越多，Xhandy 也就越懂你。插件不点击、不发送、不点赞、不关注，不用付 X 的接口费，也不用把账号授权给谁。
 
-        Xhandy 开源免费，从 GitHub 发布页下载：github.com/jackxlabs/xhandy。路线图上接下来是互动队列、灵感清单和导出，之后是可选的多端同步和上架商店。
+        免费版从 Chrome 应用商店安装，开源；Pro 每月 9 美元，每月 1500 次云端 AI。接下来是多端同步、收藏和热帖，再往后，你能在自己的 ChatGPT 或 Claude 里用这些数据。
       en: |-
-        If you grow on X by replying and engaging by hand, the hard part is choosing where to spend your replies. You can't tell at a glance which posts are taking off, and checking whether someone follows you back, or how often you've talked, means opening profiles or hovering over avatars.
+        Growing on X, whether that means followers, connections or customers, comes down to the replies and posts you write every day. Time is the hard part. You can't tell at a glance which posts deserve a reply, the person you talked to last week is already a blur, and generic AI replies read like everyone else's.
 
-        Xhandy is a browser extension for Chrome, Edge and Brave that puts those answers next to every post. A small label shows the post's age and views per hour, like "2h · 15K/h": orange from 1,000 views an hour, red from 10,000, grey after 48 hours. Next to it you see whether you follow each other (⇄ mutual, → you follow, ← follows you), how many times you've interacted with the author and when you last did.
+        Xhandy is a browser extension for Chrome, Edge and Brave that works from what you already see and do on X. Next to each post you get its age and views per hour, like "2h · 15K/h", whether you follow each other, and how often each of you has interacted. Star the people who matter and add notes and tags, so you recognise them the next time they show up.
 
-        While you type, Xhandy warns you if a reply is very similar to one you sent recently, since repeated replies are what spam filters look for. A small bar shows today's likes, replies, posts, follows and time on X. Alt+U opens a read-only list of accounts that don't follow you back, and Shift+F moves focus to an author's Follow button so you can press Enter yourself.
+        In a reply box, press Alt+G for three AI drafts. They take their cue from your most-viewed replies of the last 30 days and your About me. You pick one, edit it and press send yourself. Use 30 free cloud AI requests a month, or your own key, with no charge or limit from Xhandy. The Review panel shows which replies get seen, by reply timing, author size and post heat.
 
-        Xhandy never clicks, types, sends, likes or follows for you. It asks for two permissions, storage and unlimitedStorage, makes no network requests by default, runs no analytics and keeps all data in your browser, where you can export or delete it at any time.
+        All of this builds up in your browser as you go, so Xhandy knows you better the longer you use it. It never clicks, sends, likes or follows for you, needs no X API plan, and never asks for access to your account.
 
-        It is free and open source, on GitHub Releases at github.com/jackxlabs/xhandy. Next on the roadmap: an interaction queue, a local idea list and export, then optional sync across devices and a store listing.
+        The free version is on the Chrome Web Store and open source. Pro is $9 a month for 1,500 cloud AI requests. Next: sync across devices, saved posts and hot posts, and then your data inside your own ChatGPT or Claude.
   house:                     # message house: roof = the one idea, pillars = what holds it up, proof = identity.proof_points claims
     roof:
-      zh: "刷 X 时一眼看出该回哪条，每个操作仍由你自己完成"
-      en: "See which posts are worth a reply as you scroll X, while every action stays yours"
+      zh: "你的 X 增长助手，越用越懂你：用你在 X 上已经看到和做过的事帮你增长，每一次发送仍由你自己按"
+      en: "Your X growth assistant that learns as you go: growth help built from what you already see and do on X, while every send stays yours"
     pillars:
-      - id: at-a-glance
-        title: { zh: "一眼看懂", en: "At a glance" }
+      - id: spend-time-well
+        title: { zh: "时间花在对的帖子和人上", en: "Spend your time where it counts" }
         message:
-          zh: "热度、关系和互动记录放在同一个标签里，标在帖子旁边"
-          en: "Heat, relationship and interaction history share one label, right next to the post"
+          zh: "热度、关系和互动记录标在帖子旁边，备注和重点账号帮你记住人，看一眼就知道该回谁"
+          en: "Heat, relationship and interaction history sit next to each post, and notes and key accounts keep track of people, so you know who to reply to at a glance"
         proof: ["See which posts are taking off", "Remembers where you stand with every author", "All of it in one extension"]
-      - id: never-acts
-        title: { zh: "从不替你操作", en: "Never acts for you" }
+      - id: learns-you
+        title: { zh: "越用越懂你", en: "Learns as you go" }
         message:
-          zh: "不点击、不发送、不关注；关注助手只把焦点放到 X 自己的按钮上，按键的是你"
-          en: "No clicks, no sends, no follows; the follow assistant only moves focus to X's own button and you press the key"
-        proof: ["Never acts for you"]
-      - id: your-data
-        title: { zh: "数据留在你这里", en: "Your data stays with you" }
+          zh: "AI 草稿参照你自己浏览最高的回复，复盘告诉你哪类回复被看到；记录越积越多，帮得越准"
+          en: "AI drafts take their cue from your most-viewed replies and Review shows what gets seen; the more you use it, the more it has to work with"
+        proof: ["AI drafts learn from your own replies", "Learns as you go"]
+      - id: yours
+        title: { zh: "账号和数据都是你的", en: "Your account, your data" }
         message:
-          zh: "默认不联网、不做统计，数据只在你的浏览器里；以后的同步由你决定开不开；代码公开，可以自己查"
-          en: "Offline by default and no analytics; data lives in your browser, sync will be yours to turn on, and the code is public for anyone to check"
-        proof: ["Offline by default, your data stays in your browser", "Free and open source"]
+          zh: "不替你发送，不用付 X 的接口费，不用授权账号；数据默认只在你的浏览器里，代码公开可查"
+          en: "It never sends for you, needs no X API plan and no access to your account; your data stays in your browser by default, and the code is public"
+        proof: ["Never acts for you", "Your data stays in your browser by default", "No X API plan needed", "Free and open source"]
   faq:                       # grouped by audience; short = one line for replies and DMs, long = docs and press
     users:
+      - q: { zh: "「越用越懂你」是什么意思？你们在收集我的数据吗？", en: "What does \"learns as you go\" mean? Are you collecting my data?" }
+        short:
+          zh: "是你的浏览器在积累：互动记录、备注、回复的浏览数都存在你自己的浏览器里，AI 草稿从这里挑样例。我们拿不到。"
+          en: "Your browser does the learning: interaction history, notes and reply views are stored in your own browser, and AI drafts pick examples from there. We don't receive them."
+        long:
+          zh: "你刷 X、回复、加备注的时候，Xhandy 把互动次数、关注关系、备注和你回复的浏览数记在你自己的浏览器里。时间越长，记录越多：帖子旁的关系标签越全，复盘越准，AI 草稿也能从你浏览最高的回复里挑样例。这些数据默认不离开你的浏览器。只有你用 AI 时，你选中的帖子、你的「关于我」和样例回复会发给你选的 AI 服务商或 Xhandy 云端，用来写这一次草稿。"
+          en: "As you scroll, reply and take notes, Xhandy records interaction counts, follow status, notes and your replies' views in your own browser. The longer you use it, the more there is: relationship labels fill in, Review gets sharper, and AI drafts can draw on your most-viewed replies. By default none of this leaves your browser. Only when you use AI do the post you picked, your About me and the example replies go to the AI provider you chose, or to Xhandy Cloud, to write that one set of drafts."
+        source: readme
+        checked: "2026-12-09"
+        status: draft
       - q: { zh: "用 Xhandy 会不会被封号？", en: "Can Xhandy get my account limited?" }
         short:
           zh: "Xhandy 不替你点击、发送或关注，关注和取关超过每日软上限会提醒你。没有哪个工具能保证账号不被限流。"
           en: "Xhandy never clicks, sends or follows for you, and it reminds you when follows or unfollows pass a daily soft limit. No tool can promise an account won't be limited."
         long:
-          zh: "Xhandy 只读取页面和你自己的操作，不点击、不输入、不发送、不点赞、不关注，也不模拟鼠标事件，端到端测试会检查这一点。关注和取关默认每天超过 20 个会提醒（只提醒，不拦截），因为关注太快容易被限流；写回复时，和最近发过的很像也会提醒。账号会不会被限流最终由 X 决定，Xhandy 只能帮你避开最常见的问题。"
-          en: "Xhandy only reads the page and your own actions. It never clicks, types, sends, likes or follows, and never fakes mouse events; end-to-end tests check this. By default it reminds you after 20 follows or 20 unfollows a day (a reminder only, nothing is blocked), because following fast is what gets accounts limited, and it warns you when a reply is very similar to a recent one. Whether an account gets limited is X's call; Xhandy helps you avoid the most common causes."
+          zh: "Xhandy 只读取页面和你自己的操作，不点击、不发送、不点赞、不关注，也不模拟鼠标事件，端到端测试会检查这一点；AI 草稿只在你点选后放进回复框，发送由你按。关注和取关默认每天超过 20 个会提醒（只提醒，不拦截），因为关注太快容易被限流；写回复时，和最近发过的很像也会提醒。账号会不会被限流最终由 X 决定，Xhandy 只能帮你避开最常见的问题。"
+          en: "Xhandy only reads the page and your own actions. It never clicks, sends, likes or follows, and never fakes mouse events; end-to-end tests check this. An AI draft goes into the reply box only when you pick it, and you press send. By default it reminds you after 20 follows or 20 unfollows a day (a reminder only, nothing is blocked), because following fast is what gets accounts limited, and it warns you when a reply is very similar to a recent one. Whether an account gets limited is X's call; Xhandy helps you avoid the most common causes."
         source: readme
-        checked: "2026-10-20"
-        status: draft
-      - q: { zh: "Xhandy 会收集我的数据吗？", en: "Does Xhandy collect my data?" }
-        short:
-          zh: "不会。它默认不联网、不做统计、不加载远程代码，数据只存在你的浏览器里。"
-          en: "No. It is offline by default, runs no analytics and loads no remote code; your data stays in your browser."
-        long:
-          zh: "Xhandy 只申请「存储」和「无限存储」两个权限，只在 x.com 和 twitter.com 上运行。存在你浏览器里的有：设置、每日计数、每个作者的点赞和回复次数、关注关系，以及你最近 300 条回复和帖子的文字（用来提醒重复回复）。在设置页可以导出、导入或清空全部数据。以后加入的联网功能（例如多端同步）默认关闭，要你在设置里打开才会联网。完整隐私政策见仓库里的 PRIVACY.md。"
-          en: "Xhandy has two permissions, storage and unlimitedStorage, and runs only on x.com and twitter.com. What it keeps in your browser: your settings, daily counts, per-author like and reply counts, follow relationships, and the text of your last 300 replies and posts (for the duplicate-reply warning). You can export, import or delete everything from the Options page. Network features added later, such as sync across devices, are off by default and only connect once you turn them on. The full privacy policy is PRIVACY.md in the repository."
-        source: readme
-        checked: "2026-10-20"
+        checked: "2026-12-09"
         status: draft
       - q: { zh: "支持哪些浏览器？怎么安装？", en: "Which browsers does it support, and how do I install it?" }
         short:
-          zh: "Chrome、Edge、Brave。从 GitHub 发布页下载压缩包，解压后在 chrome://extensions 打开开发者模式，加载已解压的扩展程序。"
-          en: "Chrome, Edge and Brave. Download the zip from GitHub Releases, unzip it, turn on Developer mode in chrome://extensions and choose Load unpacked."
+          zh: "电脑上的 Chrome、Edge、Brave。从 Chrome 应用商店安装，会自动更新。"
+          en: "Chrome, Edge and Brave on desktop. Install it from the Chrome Web Store; it updates by itself."
         long:
-          zh: "到 github.com/jackxlabs/xhandy 的发布页下载 xhandy-版本号.zip，解压得到 xhandy 文件夹，把它放在以后不会动的位置。在 chrome://extensions 打开开发者模式，点「加载已解压的扩展程序」，选 xhandy 文件夹。更新时解压覆盖原文件夹，再点「重新加载」。不要换文件夹位置：扩展 ID 跟着路径走，换了位置原来的数据就读不到了。"
-          en: "Download xhandy-<version>.zip from Releases at github.com/jackxlabs/xhandy and unzip it somewhere it can stay. Open chrome://extensions, turn on Developer mode, click Load unpacked and choose the xhandy folder. To update, unzip the new release over the same folder and click reload. Keep the folder where it is: the extension ID, and with it your data, is tied to the folder's path."
+          zh: "在 Chrome 应用商店搜 Xhandy 或从 xhandy.app 点「添加至 Chrome」，Edge 和 Brave 也能从同一个商店页安装，之后自动更新。以前用解压版的，先在旧版设置里导出数据，装好商店版再导入：两个版本的扩展 ID 不同，数据不会自动带过去。"
+          en: "Search for Xhandy on the Chrome Web Store or click Add to Chrome on xhandy.app; Edge and Brave install from the same store page, and it updates by itself. If you used the unpacked version, export your data from its Options first and import it into the store version: the two have different extension IDs, so data doesn't carry over on its own."
         source: readme
-        checked: "2026-10-20"
+        checked: "2026-12-09"
         status: draft
       - q: { zh: "收费吗？", en: "Is it free?" }
-        short: { zh: "免费，代码以 MIT 协议开源。", en: "Yes. The code is open source under the MIT licence." }
+        short:
+          zh: "免费版包含全部本地功能，用你自己的密钥写 AI 草稿不限次，登录后每月还有 30 次云端 AI。Pro 每月 9 美元，每月 1500 次云端 AI。"
+          en: "Free covers every local feature and unlimited AI drafts on your own key, plus 30 cloud AI requests a month once you sign in. Pro is $9 a month for 1,500 cloud AI requests."
         long:
-          zh: "Xhandy 免费，源码在 github.com/jackxlabs/xhandy，以 MIT 协议开源。"
-          en: "Xhandy is free. The source is at github.com/jackxlabs/xhandy under the MIT licence."
-        source: readme
-        checked: "2026-10-20"
+          zh: "免费版包含全部本地功能；用你自己的服务商密钥写 AI 草稿，Xhandy 不收费、不限次，费用由服务商按用量收；登录 Xhandy 账号后每月还有 30 次云端 AI，不用密钥。Pro 每月 9 美元或每年 90 美元，每月 1500 次云端 AI，以后的云端功能（多端同步、接口）也在 Pro 里。源码以 MIT 协议开源。"
+          en: "Free covers every local feature. AI drafts on your own provider key carry no charge or limit from Xhandy; your provider bills you for what you use. Sign in to an Xhandy account and you also get 30 cloud AI requests a month with no key. Pro is $9 a month or $90 a year for 1,500 cloud AI requests a month, and the cloud features to come (sync, the API) are part of Pro. The source is open under the MIT licence."
+        source: site-claims
+        checked: "2026-12-09"
         status: draft
       - q: { zh: "「没回关我」列表为什么不全？", en: "Why is the \"not following you back\" list incomplete?" }
         short:
           zh: "列表只用你刷 X 时已经加载过的数据。先打开自己的「正在关注」页面滚到底，再按 Alt+U。"
           en: "It only uses data X has already loaded while you scrolled. Open your own Following page, scroll to the bottom once, then press Alt+U."
         long:
-          zh: "Xhandy 不额外联网，关系数据来自 X 在你浏览时已经发给浏览器的内容。想要完整名单，打开自己主页的「正在关注」页面一直滚到底，再按 Alt+U。如果你关注的人里一个回关的都没显示，列表会提示 X 可能改了数据，这时别信这份列表。"
-          en: "Xhandy makes no extra requests; follow data comes from what X already sends to your browser as you scroll. For the full list, open your own Following page and scroll to the bottom once, then press Alt+U. If none of the accounts you follow shows as following you back, the panel warns that X may have changed its data, so don't trust that list."
+          zh: "Xhandy 不另外向 X 请求，关系数据来自 X 在你浏览时已经发给浏览器的内容。想要完整名单，打开自己主页的「正在关注」页面一直滚到底，再按 Alt+U。如果你关注的人里一个回关的都没显示，列表会提示 X 可能改了数据，这时别信这份列表。"
+          en: "Xhandy makes no extra requests to X; follow data comes from what X already sends to your browser as you scroll. For the full list, open your own Following page and scroll to the bottom once, then press Alt+U. If none of the accounts you follow shows as following you back, the panel warns that X may have changed its data, so don't trust that list."
         source: readme
-        checked: "2026-10-20"
+        checked: "2026-12-09"
         status: draft
-      - q: { zh: "能自动关注或自动回复吗？", en: "Can it follow or reply automatically?" }
+      - q: { zh: "能自动关注、自动回复或者排期发帖吗？", en: "Can it follow, reply or post automatically?" }
         short:
-          zh: "不能，以后也不会。Xhandy 只给提示，每个操作都由你自己完成。"
-          en: "No, and it won't. Xhandy only shows hints; you take every action yourself."
+          zh: "自动关注和自动回复不做，以后也不做。排期发帖在路线图上，只走 X 官方接口、由你授权。"
+          en: "Auto-follow and auto-reply: no, and that won't change. Scheduled posting is on the roadmap, only through X's official API with your permission."
         long:
-          zh: "从不替用户操作是 Xhandy 的第一条规矩：不点击、不输入、不发送、不点赞、不关注、不取关，也不做批量动作。想要挂机涨粉的人不是 Xhandy 的用户。"
-          en: "Never acting for the user is Xhandy's first rule: it never clicks, types, sends, likes, follows or unfollows, and does nothing in bulk. It is not built for people who want growth on autopilot."
-        source: dev-rules
-        checked: "2026-10-20"
+          zh: "在 X 页面上，Xhandy 从不替你操作：不点击、不发送、不点赞、不关注、不取关，也不做批量动作，想挂机涨粉的人不是 Xhandy 的用户。排期发帖是另一回事：以后会像 Buffer 那样走 X 官方接口、由你授权，放在更高的付费档，排在路线图最后。"
+          en: "On X's pages, Xhandy never acts for you: it never clicks, sends, likes, follows or unfollows, and does nothing in bulk. It is not built for growth on autopilot. Scheduled posting is different: it will go through X's official API with your permission, the way Buffer does, on a higher paid plan, and it comes last on the roadmap."
+        source: jack-2026-12-09
+        checked: "2026-12-09"
         status: draft
     press:
       - q: { zh: "Xhandy 是谁做的？", en: "Who makes Xhandy?" }
@@ -557,7 +589,7 @@ messaging:
           zh: "Xhandy 是独立项目，由 Jack 维护，反馈可以在 X 上私信 @JackHuang47，也可以在 github.com/jackxlabs/xhandy/issues 提问题。"
           en: "Xhandy is an independent project maintained by Jack. Send feedback to @JackHuang47 on X or open an issue at github.com/jackxlabs/xhandy/issues."
         source: readme
-        checked: "2026-10-20"
+        checked: "2026-12-09"
         status: draft
       - q: { zh: "Xhandy 和 X 官方有关系吗？", en: "Is Xhandy affiliated with X?" }
         short:
@@ -567,28 +599,28 @@ messaging:
           zh: "Xhandy 是独立项目，与 X Corp. 没有任何关联，也未获其认可或赞助。Xhandy 的标志也刻意避开了 X 那个标志的造型。"
           en: "Xhandy is an independent project. It is not affiliated with, endorsed by or sponsored by X Corp. Its logo is deliberately built differently from X's."
         source: readme
-        checked: "2026-10-20"
+        checked: "2026-12-09"
         status: draft
       - q: { zh: "在哪里下载？接下来做什么？", en: "Where do I get it, and what comes next?" }
         short:
-          zh: "从 GitHub 发布页下载最新版。上架商店在 v0.6 的路线图上。"
-          en: "From GitHub Releases. A store listing is on the v0.6 roadmap."
+          zh: "在 Chrome 应用商店。接下来是多端同步，然后是收藏和热帖。"
+          en: "On the Chrome Web Store. Next comes sync across devices, then saved posts and hot posts."
         long:
-          zh: "在 github.com/jackxlabs/xhandy 的发布页下载最新版，手动加载到 Chrome、Edge 或 Brave。路线图：v0.5 互动队列、本地灵感清单、引用草稿预填、导出和推送到自定义地址；v0.6 可选的 Notion 同步和上架商店；再往后是可选的多端同步。"
-          en: "Download the latest release from github.com/jackxlabs/xhandy and load it into Chrome, Edge or Brave by hand. Roadmap: v0.5 adds an interaction queue, a local idea list, draft prefill for quote posts, export and a generic webhook; v0.6 adds optional Notion sync and a store listing; optional sync across devices comes after that."
-        source: readme
-        checked: "2026-10-20"
+          zh: "从 Chrome 应用商店安装，或者到 xhandy.app 点「添加至 Chrome」。路线图依次是：可选的多端同步；收藏和热帖（都来自你自己刷到的内容）；在你自己的 ChatGPT 或 Claude 里读备注、收藏、热帖和账号数据的接口；最后是走 X 官方接口的排期发帖，放在更高的付费档。"
+          en: "Install it from the Chrome Web Store, or click Add to Chrome on xhandy.app. The roadmap, in order: optional sync across devices; saved posts and hot posts, both from what you have already seen; an API so your own ChatGPT or Claude can read your notes, saved posts, hot posts and account data; and last, scheduled posting through X's official API on a higher paid plan."
+        source: jack-2026-12-09
+        checked: "2026-12-09"
         status: draft
     partners:
       - q: { zh: "Xhandy 有接口或集成吗？", en: "Does Xhandy have an API or integrations?" }
         short:
-          zh: "现在没有，当前版本不联网。导出和推送到自定义地址在 v0.5 路线图上，可选的 Notion 同步在 v0.6。"
-          en: "Not yet: the current version makes no network requests. Export and a generic webhook are on the v0.5 roadmap, optional Notion sync on v0.6."
+          zh: "还没有上线。接口和 MCP 在路线图上，先开放备注、收藏、热帖和账号数据，只读，在 Pro 里。"
+          en: "Not live yet. An API and MCP server are on the roadmap: notes, saved posts, hot posts and account data, read-only, in Pro."
         long:
-          zh: "现在没有，当前版本不联网。导出和推送到自定义地址在 v0.5 路线图上，可选的 Notion 同步在 v0.6。想聊集成，在 X 上私信 @JackHuang47。"
-          en: "Not yet: the current version makes no network requests. Export and a generic webhook are on the v0.5 roadmap, optional Notion sync on v0.6. To talk about an integration, message @JackHuang47 on X."
-        source: readme
-        checked: "2026-10-20"
+          zh: "还没有上线。接口和 MCP 在路线图上，让你在自己的 AI 工具（ChatGPT、Claude 等）里读备注、收藏、热帖和账号数据，只读，在 Pro 里。想聊集成，在 X 上私信 @JackHuang47。"
+          en: "Not live yet. An API and MCP server are on the roadmap, so your own AI tools such as ChatGPT and Claude can read your notes, saved posts, hot posts and account data; read-only, in Pro. To talk about an integration, message @JackHuang47 on X."
+        source: jack-2026-12-09
+        checked: "2026-12-09"
         status: draft
       - q: { zh: "可以使用 Xhandy 的名字和标志吗？", en: "Can I use the Xhandy name and logo?" }
         short:
@@ -598,28 +630,29 @@ messaging:
           zh: "代码是 MIT 协议，名字和标志不在这个协议里。介绍 Xhandy 时请用品牌包里的原文件，不改形状和颜色，也不要让人以为你的产品就是 Xhandy。"
           en: "The MIT licence covers the code, not the name or logo. When writing about Xhandy, use the files in the brand kit unchanged, and don't present your own product as Xhandy."
         source: readme
-        checked: "2026-10-20"
+        checked: "2026-12-09"
         status: draft
   bios:                      # one entry per platform field; limits live in messaging.py (override under messaging.limits)
     x:
       status: draft          # no Xhandy account yet; for a future account
       name: Xhandy
       bio:
-        zh: "刷 X 时的顺手提示：帖子热度、互关状态和互动记录标在每条帖子旁边。从不替你操作，数据只在你的浏览器里。开源免费。"
-        en: "Quiet hints while you use X: post heat, follow status and interaction history next to every post. Never acts for you. Your data stays in your browser."
+        zh: "你的 X 增长助手，越用越懂你。帮你挑值得回的帖子、记住每个人、照你的回复起草新回复。数据默认只在你的浏览器里。"
+        en: "Your X growth assistant that learns as you go. Picks posts worth a reply, remembers people, drafts replies like yours. Data stays in your browser."
     github_repo:
       status: confirmed      # the live description of jackxlabs/xhandy (gh repo view, 2026-10-20)
       description: "Browser helpers for people who engage on X by hand. Never clicks, sends or follows for you; all data stays in your browser."
       lang: en
+      # next (draft, set with gh repo edit when the store text changes): "Your X growth assistant that learns as you go: post heat, relationships, notes and AI reply drafts in your browser. You press send."
     chrome_web_store:
-      status: confirmed      # 2026-12-03 rewritten for v0.9.1 cloud drafts; both languages ship in _locales
+      status: confirmed      # 2026-12-03 rewritten for v0.9.1 cloud drafts; both languages ship in _locales. Rewrite for the growth positioning after 0.9.2 clears review
       short_description:
         zh: "X（推特）回复助手：AI 起草回复（每月 30 次免费云端草稿，或用你自己的密钥），加上帖子热度、互关状态和笔记。发不发由你决定，默认不联网。"
         en: "AI reply drafts for X (Twitter): 30 free a month, or use your own key. Plus post heat, follow status and notes. Offline by default."
       live:                  # what ships today: manifest.json "description" is __MSG_description__, one file per language
-        text: "Hints for engaging on X by hand: post heat, follow status, interaction history and duplicate-reply warnings. Data stays local."
+        text: "AI reply drafts for X (Twitter): 30 free a month, or use your own key. Plus post heat, follow status and notes. Offline by default."
         where: "x-helper/_locales/en/messages.json, x-helper/_locales/zh_CN/messages.json"
-        checked: "2026-10-20"
+        checked: "2026-12-09"
     github_org: { status: todo }    # jackxlabs org describes more than Xhandy; Jack to decide
     linkedin: { status: todo }      # no account
     youtube: { status: todo }       # no account
@@ -627,37 +660,41 @@ messaging:
     xiaohongshu: { status: todo }   # no account
   boilerplate:               # press "about" paragraphs; 50 / 100 / 250 words (zh about 2 字 per word)
     "50":
-      zh: "Xhandy 是给手动玩 X 的人用的浏览器插件，开源免费。它把帖子热度、你和作者的关注关系、互动记录标在每条帖子旁边，一眼看出该回哪条。它从不替你操作，数据只在你的浏览器里。"
-      en: "Xhandy is a free, open-source browser extension for people who engage on X by hand. Next to every post it shows post heat, follow status and interaction history, so you can see which posts are worth a reply. It never acts for you and keeps all data in your browser."
+      zh: "Xhandy 是帮你在 X 上增长的浏览器插件。它用你在 X 上已经刷到和互动过的内容，帮你挑出值得回的帖子、记住每个人、照你自己的回复起草新回复，越用越懂你。它从不替你发送，数据默认只在你的浏览器里。"
+      en: "Xhandy is a browser extension that helps you grow on X. It works from what you already see and do there to pick posts worth a reply, keep track of people and draft replies modelled on your own, and it learns as you go. It never sends for you and keeps your data in your browser by default."
     "100":
-      zh: "Xhandy 是给手动玩 X 的创作者用的浏览器插件。刷 X 时，它把帖子发了多久、每小时多少浏览、你和作者是否互关、互动过几次，直接标在每条帖子旁边，一眼看出该回哪条；打字时还会提醒你别发重复回复。它从不替你点击或发送，数据只存在你的浏览器里，开源免费。Xhandy 支持 Chrome、Edge 和 Brave，可从 GitHub 发布页下载。Xhandy 是独立项目，与 X Corp. 没有任何关联，也未获其认可或赞助。"
-      en: "Xhandy is a browser extension for people who engage on X by hand. Next to every post it shows how old the post is and how fast it is getting views, whether you and the author follow each other, and how often you have interacted. It warns you before you send a near-duplicate reply. It never clicks or sends anything for you, keeps all data in your browser, and is free and open source. Xhandy runs on Chrome, Edge and Brave; download it from GitHub Releases. Xhandy is an independent project. It is not affiliated with, endorsed by or sponsored by X Corp."
+      zh: "Xhandy 是帮你在 X 上增长的浏览器插件：涨粉、认识人、找客户。它用你在 X 上已经刷到和互动过的内容：帖子旁边标出热度、你们的关系和互动记录，帮你挑值得回的帖子；备注和重点账号帮你记住人；AI 草稿参照你浏览最高的回复来写。用得越久越懂你。它不替你发送，不用付 X 的接口费，数据默认只在你的浏览器里。Xhandy 支持 Chrome、Edge 和 Brave，免费版开源，可从 Chrome 应用商店安装。Xhandy 是独立项目，与 X Corp. 没有任何关联，也未获其认可或赞助。"
+      en: "Xhandy is a browser extension that helps you grow on X: followers, connections, customers. It works from what you already see and do there. Labels next to each post show its heat, where you stand with the author and how often you've talked; notes and key accounts keep track of people; AI drafts take their cue from your most-viewed replies. It learns as you go, never sends for you, needs no X API plan and keeps your data in your browser by default. Xhandy runs on Chrome, Edge and Brave; the free version is open source and on the Chrome Web Store. Xhandy is an independent project. It is not affiliated with, endorsed by or sponsored by X Corp."
     "250":
       zh: |-
-        Xhandy 是给手动玩 X 的创作者用的浏览器插件，支持 Chrome、Edge 和 Brave。靠手动回复起号的人，最难的是判断哪条帖子值得回、和作者是什么关系。Xhandy 把答案标在每条帖子旁边：发了多久和每小时浏览量（每小时 1000 以上标橙，1 万以上标红，超过 48 小时变灰），你和作者是否互关，互动过几次、最近一次是什么时候。
+        Xhandy 是帮你在 X 上增长的浏览器插件，支持 Chrome、Edge 和 Brave。在 X 上涨粉、认识人、找客户，靠的是每天的回复和帖子，难的是时间：看不出哪条值得回，聊过的人记不住，通用 AI 写的回复和别人的一个样。
 
-        写回复时，如果和最近发过的很像，Xhandy 会提醒你；页面底部统计今天的点赞、回复、发帖、关注数和在线时长；「没回关我」列表只读，没有取关按钮；关注和取关超过每日软上限会提醒。
+        Xhandy 用你在 X 上已经刷到和互动过的内容来帮你。帖子旁边标着发了多久和每小时浏览（每小时 1000 以上标橙，1 万以上标红，超过 48 小时变灰），你们是否互关，两边各互动过几次。重要的人可以加星、写备注和标签。在回复框里按 Alt+G，AI 参照你最近浏览最高的回复和「关于我」给出三条草稿，你选、你改、你自己按发送。复盘面板告诉你哪类回复被看到。这些记录存在你的浏览器里，用得越久越多，Xhandy 也越懂你。
 
-        Xhandy 从不替你操作：不点击、不输入、不发送、不点赞、不关注。它只申请「存储」和「无限存储」两个权限，默认不联网、不做统计、不加载远程代码，数据只在你的浏览器里。界面跟随浏览器语言显示中文或英文。
+        Xhandy 不点击、不发送、不点赞、不关注，不用付 X 的接口费，也不用授权账号；插件里没有统计，数据默认只在你的浏览器里。免费版开源，用你自己的密钥写 AI 草稿不限次；Pro 每月 9 美元，每月 1500 次云端 AI。
 
-        Xhandy 开源免费，在 github.com/jackxlabs/xhandy 下载。Xhandy 是独立项目，与 X Corp. 没有任何关联，也未获其认可或赞助。
+        Xhandy 在 Chrome 应用商店，官网 xhandy.app。Xhandy 是独立项目，与 X Corp. 没有任何关联，也未获其认可或赞助。
       en: |-
-        Xhandy is a browser extension for people who engage on X by hand, available for Chrome, Edge and Brave. For anyone growing an account through replies, the hard part is knowing which posts deserve one and where you stand with the author. Xhandy puts the answers next to every post: how old it is and how many views it is getting per hour (orange from 1,000 an hour, red from 10,000, grey after 48 hours), whether you and the author follow each other, and how often you have interacted and when you last did.
+        Xhandy is a browser extension for Chrome, Edge and Brave that helps you grow on X. Followers, connections and customers on X come from the replies and posts you write every day, and time is the hard part: you can't tell which posts deserve a reply, people you've talked to slip from memory, and generic AI replies sound like everyone else's.
 
-        While you type, Xhandy warns you if a reply is very similar to one you sent recently. A small bar tracks today's likes, replies, posts, follows and time on X. A read-only "not following you back" panel has no unfollow button, and soft daily limits remind you before you follow or unfollow too fast.
+        Xhandy works from what you already see and do on X. Next to each post you see its age and views per hour (orange from 1,000 an hour, red from 10,000, grey after 48 hours), whether you follow each other, and how often each of you has interacted. Star the people who matter and add notes and tags. In a reply box, Alt+G gives you three AI drafts modelled on your most-viewed recent replies and your About me; you pick, edit and press send yourself. The Review panel shows which replies get seen. All of it builds up in your browser, so Xhandy knows you better the longer you use it.
 
-        Xhandy never acts for you: it does not click, type, send, like or follow. It has two permissions, storage and unlimitedStorage, makes no network requests by default, runs no analytics and loads no remote code, so all data stays in your browser. The interface follows your browser language, in Chinese or English.
+        Xhandy never clicks, sends, likes or follows for you, needs no X API plan and no access to your account, runs no analytics in the extension and keeps your data in your browser by default. The free version is open source, with unlimited AI drafts on your own key; Pro is $9 a month for 1,500 cloud AI requests.
 
-        Xhandy is free and open source. Download it at github.com/jackxlabs/xhandy. Xhandy is an independent project. It is not affiliated with, endorsed by or sponsored by X Corp.
+        Get Xhandy on the Chrome Web Store or at xhandy.app. Xhandy is an independent project. It is not affiliated with, endorsed by or sponsored by X Corp.
   contacts:                  # for press/ in the distribution kit
     - role: { zh: "反馈", en: "Feedback" }
       value: "X @JackHuang47 · github.com/jackxlabs/xhandy/issues"
       source: readme
 
-# Brand kit releases. changelog.py renders build/CHANGELOG.md. type: major (name, primary logo or primary colour changes),
-# minor (new assets, tokens, templates, blocks), patch (fixes and wording). v1-v5 were reconstructed on 2026-10-20 from
-# logo/decisions.md and brand.yaml comments: the order inside 2026-10-19 is inferred (reconstructed: true), Jack to check.
 changelog:
+  - version: 12
+    date: "2026-12-09"
+    type: minor
+    items:
+      - { kind: changed, zh: "定位改为「你的 X 增长助手，越用越懂你」：一句话、类别、定位、受众、拒绝做的事、产品和路线图、论据都按增长结果重写；推翻 10-19「一眼看出该回哪条」和 12-07「工作台」的说法", en: "Positioning is now \"Your X growth assistant that learns as you go\": one-liners, category, positioning, audience, refusals, products and roadmap, and proof points rewritten around growth; replaces the 10-19 \"see which posts are worth a reply\" and the 12-07 \"workbench\"", source: jack-2026-12-09 }
+      - { kind: changed, zh: "说法套件重写：演讲、信息屋（时间花在对的人上、越用越懂你、账号和数据都是你的）、问答（新增「越用越懂你是不是在收集数据」，安装、价格、排期、接口按现状改）、X 简介、新闻稿段落；英文标语等 Jack 看过再定", en: "Messaging rewritten: pitches, message house (spend your time where it counts, learns as you go, your account and data), FAQ (new: does \"learns as you go\" mean collecting data; install, price, scheduling and API brought up to date), X bio, boilerplate; the English tagline waits for Jack", source: jack-2026-12-09 }
+      - { kind: fixed, zh: "过时的事实改掉：Xhandy 已有 AI 草稿（语气规则里「没有 AI」的理由改了）、从商店安装、Pro 已上线、官网是 xhandy.app", en: "Stale facts fixed: Xhandy has AI drafts (the never-say reason no longer says it has no AI), installs from the store, Pro is live, the website is xhandy.app" }
   - version: 11
     date: "2026-10-20"
     type: minor
