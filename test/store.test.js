@@ -2611,3 +2611,58 @@ test("update can read parts it does not write: a write waiting in line sees a cl
   assert.deepStrictEqual(chrome.writes.slice(before), [["xh:hot"]]);
   assert.throws(() => store.update(["hot"], () => {}, ["nope"]), /unknown part nope/);
 });
+
+test("updateClearable: skips items older than a clear, writes nothing while off, and undoes a write a clear raced", async () => {
+  const day = (t) => ({ h: "racer_" + t, t: t - 1000, v: 9000, q: 9000, s: t });
+  const apply = (s, id, e) => { s.hot[id] = e; };
+  const keys = { on: "hotPosts", cleared: "hotClearedAt" };
+  const t0 = Date.now() - 10000;
+
+  // No clear: written.
+  let chrome = fakeChrome({ "xh:v": 6, "xh:settings": {}, "xh:hot": {} });
+  let store = loadStore(chrome);
+  await store.updateClearable("hot", keys, [["1", t0, day(t0)]], apply);
+  assert.ok(chrome.data["xh:hot"]["1"]);
+
+  // Cleared after the item was queued, before the write runs: skipped. Switched off: nothing written.
+  chrome = fakeChrome({ "xh:v": 6, "xh:settings": { hotClearedAt: t0 + 1 }, "xh:hot": {} });
+  store = loadStore(chrome);
+  await store.updateClearable("hot", keys, [["1", t0, day(t0)], ["2", t0 + 5, day(t0 + 5)]], apply);
+  assert.deepStrictEqual(Object.keys(chrome.data["xh:hot"]), ["2"]);
+  chrome.data["xh:settings"].hotPosts = false;
+  await store.updateClearable("hot", keys, [["3", t0 + 9, day(t0 + 9)]], apply);
+  assert.strictEqual("3" in chrome.data["xh:hot"], false);
+
+  // Another page clears between this write's read and its write: the write lands, then is undone. An entry
+  // someone changed after this write is left alone.
+  chrome = fakeChrome({ "xh:v": 6, "xh:settings": {}, "xh:hot": {} });
+  store = loadStore(chrome);
+  await store.get();
+  const set = chrome.storage.local.set;
+  let raced = false;
+  chrome.storage.local.set = async (obj) => {
+    if (!raced && "xh:hot" in obj) {
+      raced = true;
+      await set({ "xh:hot": {}, "xh:settings": { ...chrome.data["xh:settings"], hotClearedAt: Date.now() } });
+    }
+    return set(obj);
+  };
+  await store.updateClearable("hot", keys, [["1", t0, day(t0)], ["2", t0, day(t0)]], apply);
+  assert.ok(raced);
+  assert.deepStrictEqual(chrome.data["xh:hot"], {}, "cleared posts must not come back");
+
+  chrome.storage.local.set = set;
+  raced = false;
+  chrome.storage.local.set = async (obj) => {
+    if (!raced && "xh:hot" in obj) {
+      raced = true;
+      await set(obj);
+      // The clear lands, then another tab writes post 5 again with new numbers after it.
+      await set({ "xh:hot": { "5": day(Date.now()) }, "xh:settings": { ...chrome.data["xh:settings"], hotClearedAt: Date.now() - 1 } });
+      return;
+    }
+    return set(obj);
+  };
+  await store.updateClearable("hot", keys, [["5", t0, day(t0)]], apply);
+  assert.ok(chrome.data["xh:hot"]["5"], "a newer entry from after the clear stays");
+});

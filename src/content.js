@@ -2251,29 +2251,25 @@
     savedQueue.clear();
     const now = Date.now();
     savedLastWrite = now;
-    // Checked again when the write runs: it may wait behind other writes of this page while the library is
-    // cleared or the feature switched off.
-    store.update(["saved"], (s) => {
-      if (!s.settings.savedPosts) return;
-      const clearedNow = s.settings.savedClearedAt;
-      for (const [id, b] of batch) {
-        if (clearedNow > 0 && clearedNow <= Date.now() && b.q <= clearedNow) continue;
-        const prev = s.saved[id];
-        if (!b.on) {
-          delete s.saved[id];
-          continue;
-        }
-        if (b.fill && !prev) continue; // removed meanwhile
-        const entry = { ...(prev || {}), ...postCopy(id) };
-        if (!prev) {
-          // Seen on the bookmarks page first: saved before Xhandy, sorted by when it was posted.
-          entry.s = b.page ? entry.t || now : now;
-          if (b.page) entry.p = 1;
-        }
-        const clean = store.cleanSavedRecord(entry);
-        if (clean) s.saved[id] = clean;
+    // The switch and clear time are checked again when the write runs, and a clear landing during it is undone
+    // (store.updateClearable).
+    const items = batch.map(([id, b]) => [id, b.q, b]);
+    store.updateClearable("saved", { on: "savedPosts", cleared: "savedClearedAt" }, items, (s, id, b) => {
+      const prev = s.saved[id];
+      if (!b.on) {
+        delete s.saved[id];
+        return;
       }
-    }, ["settings"]).catch(() => {});
+      if (b.fill && !prev) return; // removed meanwhile
+      const entry = { ...(prev || {}), ...postCopy(id) };
+      if (!prev) {
+        // Seen on the bookmarks page first: saved before Xhandy, sorted by when it was posted.
+        entry.s = b.page ? entry.t || now : now;
+        if (b.page) entry.p = 1;
+      }
+      const clean = store.cleanSavedRecord(entry);
+      if (clean) s.saved[id] = clean;
+    }).catch(() => {});
   }
 
   // ---------- hot posts: fast-growing posts the user scrolled past (Alt+T) ----------
@@ -2325,20 +2321,16 @@
     hotQueue.clear();
     if (!batch.length) return;
     hotLastWrite = Date.now();
-    // Checked again when the write runs: it may wait behind other writes of this page while the list is cleared
-    // or the feature switched off.
-    store.update(["hot"], (s) => {
-      if (!s.settings.hotPosts) return;
-      const clearedNow = s.settings.hotClearedAt;
-      for (const [id, e] of batch) {
-        if (clearedNow > 0 && clearedNow <= Date.now() && e.s <= clearedNow) continue;
-        const prev = s.hot[id] || {};
-        const entry = { ...prev, ...e };
-        if (prev.x && (!e.x || prev.x.length > e.x.length)) entry.x = prev.x; // keep the fuller text
-        const clean = store.cleanHotRecord(entry);
-        if (clean) s.hot[id] = clean;
-      }
-    }, ["settings"]).catch(() => {});
+    // The switch and clear time are checked again when the write runs, and a clear landing during it is undone
+    // (store.updateClearable).
+    const items = batch.map(([id, e]) => [id, e.s, e]);
+    store.updateClearable("hot", { on: "hotPosts", cleared: "hotClearedAt" }, items, (s, id, e) => {
+      const prev = s.hot[id] || {};
+      const entry = { ...prev, ...e };
+      if (prev.x && (!e.x || prev.x.length > e.x.length)) entry.x = prev.x; // keep the fuller text
+      const clean = store.cleanHotRecord(entry);
+      if (clean) s.hot[id] = clean;
+    }).catch(() => {});
   }
 
   // ---------- "not following you back" panel (Alt+U or the toolbar popup) ----------

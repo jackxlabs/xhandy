@@ -900,6 +900,35 @@
     return next;
   }
 
+  // Writes a batch queued in a page to a list Options can clear (saved, hot). batch: [[id, queuedAt, data]];
+  // keys: { on: the feature's switch, cleared: the setting holding the last clear time }; apply(s, id, data)
+  // changes s[part] for one item. Items queued before the clear time are skipped, and nothing is written while
+  // switched off. chrome.storage has no transactions, so a clear from another page can also land between this
+  // write's read and its write: afterwards the clear time is read again, and the entries this write left that
+  // predate a newer clear are removed (only if nothing changed them since).
+  async function updateClearable(part, keys, batch, apply) {
+    const valid = (c) => c > 0 && c <= Date.now();
+    let seenClear = 0;
+    const written = new Map(); // id -> the entry this write left, as JSON
+    await update([part], (s) => {
+      if (!s.settings[keys.on]) return;
+      seenClear = s.settings[keys.cleared];
+      for (const [id, at, data] of batch) {
+        if (valid(seenClear) && at <= seenClear) continue;
+        apply(s, id, data);
+        if (s[part][id]) written.set(id, JSON.stringify(s[part][id]));
+      }
+    }, ["settings"]);
+    if (!written.size) return;
+    const cleared = (await read(["settings"])).settings[keys.cleared];
+    if (cleared === seenClear || !valid(cleared)) return;
+    const stale = batch.filter(([id, at]) => written.has(id) && at <= cleared).map(([id]) => id);
+    if (!stale.length) return;
+    await update([part], (s) => {
+      for (const id of stale) if (s[part][id] && JSON.stringify(s[part][id]) === written.get(id)) delete s[part][id];
+    });
+  }
+
   function today(s) {
     const k = dayKey();
     return (s.days[k] = s.days[k] || { likes: 0, replies: 0, posts: 0, follows: 0, unfollows: 0, seconds: 0 });
@@ -1021,5 +1050,5 @@
     return Math.min(8, Math.max(0, Math.round(depth * fade * 8)));
   }
 
-  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, TEXT_LIMITS, cutText, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, ACTIVE_MS, countsTime, RATE_ASK_DAYS, shouldAskRating, replyPace, dayKey, get, update, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine, MAX_SAVED, MAX_POST_TEXT, MAX_POST_NAME, cleanSaved, cleanSavedRecord, cleanPostCopy, capSaved, MAX_HOT, HOT_KEEP_MS, cleanHot, cleanHotRecord, capHot };
+  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, TEXT_LIMITS, cutText, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, ACTIVE_MS, countsTime, RATE_ASK_DAYS, shouldAskRating, replyPace, dayKey, get, update, updateClearable, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine, MAX_SAVED, MAX_POST_TEXT, MAX_POST_NAME, cleanSaved, cleanSavedRecord, cleanPostCopy, capSaved, MAX_HOT, HOT_KEEP_MS, cleanHot, cleanHotRecord, capHot };
 })();
