@@ -2577,3 +2577,37 @@ test("hot posts: an export from before hot posts imports with an empty list, rou
   await store.reset();
   assert.deepStrictEqual((await store.get()).hot, {});
 });
+
+test("update can read parts it does not write: a write waiting in line sees a clear made meanwhile", async () => {
+  const chrome = fakeChrome({ "xh:v": 6, "xh:settings": { hotClearedAt: 0 }, "xh:hot": {} });
+  const store = loadStore(chrome);
+  await store.get();
+  // Hold the page's write line, like a slow earlier write: its read waits for release().
+  let release;
+  const gate = new Promise((res) => (release = res));
+  const get = chrome.storage.local.get;
+  chrome.storage.local.get = async (keys) => {
+    if ([].concat(keys).includes("xh:days")) await gate;
+    return get(keys);
+  };
+  const held = store.update(["days"], () => {});
+  const seenAt = Date.now() - 1000;
+  let sawClear = null;
+  const waiting = store.update(["hot"], (s) => {
+    sawClear = s.settings.hotClearedAt;
+    if (s.settings.hotClearedAt >= seenAt) return; // cleared after the post was seen: write nothing
+    s.hot["123"] = { h: "came_back", t: seenAt, v: 9000, q: 9000, s: seenAt };
+  }, ["settings"]);
+  // Another page clears the list while the write waits.
+  chrome.data["xh:hot"] = {};
+  chrome.data["xh:settings"] = { ...chrome.data["xh:settings"], hotClearedAt: Date.now() };
+  release();
+  await Promise.all([held, waiting]);
+  assert.ok(sawClear >= seenAt, "the clear time is read when the write runs");
+  assert.deepStrictEqual(chrome.data["xh:hot"], {});
+  // Read-only parts are never written back, and unknown ones are refused.
+  const before = chrome.writes.length;
+  await store.update(["hot"], (s) => { s.settings.hud = false; }, ["settings"]);
+  assert.deepStrictEqual(chrome.writes.slice(before), [["xh:hot"]]);
+  assert.throws(() => store.update(["hot"], () => {}, ["nope"]), /unknown part nope/);
+});

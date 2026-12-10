@@ -858,17 +858,19 @@
   // update(parts, fn): reads only `parts`, lets fn change them, writes only them back.
   // Touching a part that was not listed throws, so a missing name shows up in tests instead of losing data.
   // update(fn) without parts still works and rewrites everything; use it only where every part may change.
+  // readOnly: parts fn may read, as stored when it runs, but that are not written back (e.g. a switch or a clear
+  // time that decides whether the write still applies).
   // Writes are serialized within this page so quick clicks don't overwrite each other.
   let chain = Promise.resolve();
-  function update(parts, fn) {
+  function update(parts, fn, readOnly = []) {
     if (typeof parts === "function") [parts, fn] = [PARTS, parts];
-    const unknown = parts.filter((p) => !PARTS.includes(p));
+    const unknown = [...parts, ...readOnly].filter((p) => !PARTS.includes(p));
     if (unknown.length) throw new Error(`store.update: unknown part ${unknown.join(", ")}`);
     const next = chain.then(async () => {
-      const s = await read(parts);
+      const s = await read([...new Set([...parts, ...readOnly])]);
       const guarded = new Proxy(s, {
         get(target, k) {
-          if (PARTS.includes(k) && !parts.includes(k)) throw new Error(`store.update: "${k}" not in [${parts}]`);
+          if (PARTS.includes(k) && !parts.includes(k) && !readOnly.includes(k)) throw new Error(`store.update: "${k}" not in [${parts}]`);
           return target[k];
         },
       });
