@@ -45,10 +45,13 @@ test("X's new page (seen 2026-12-10): BookmarkAdd, BookmarkDelete, tweetId, and 
   const page = { data: { bookmark_timeline_v2: { id: "t", timeline: { id: "t", instructions: [{ entries: [
     { content: { content: { tweet_results: { rest_id: "621", result: quoting } } } },
     { content: { content: { tweet_results: { rest_id: "622", result: { __typename: "TweetWithVisibilityResults", tweet: tweet("622", "hidden_new", "x") } } } } },
+    // A result without its own rest_id: the id tweet_results carries is used.
+    { content: { content: { tweet_results: { rest_id: "623", result: { __typename: "Tweet" } } } } },
   ] }], response_objects: {} } } } };
   assert.deepStrictEqual(collectBookmark(TIMELINE, null, page), [
     { id: "621", on: true, page: true },
     { id: "622", on: true, page: true },
+    { id: "623", on: true, page: true },
   ]);
   assert.deepStrictEqual(collectBookmark("/i/api/graphql/x/BookmarkFoldersSlice?variables=%7B%7D", null, page), []);
 });
