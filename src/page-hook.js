@@ -345,22 +345,30 @@
     return [{ handle: json.screen_name, name: json.name || null, id: json.id_str || null, on: m[1] === "create" }];
   }
 
-  // The user's own like or unlike, from X's answer to its GraphQL mutation: POST .../FavoriteTweet (or
-  // UnfavoriteTweet) answers {"data":{"favorite_tweet":"Done"}} without the post, so the post's id is read from
-  // the request X itself sent. Seeing X's answer rather than a button means likes count even when X's page has
-  // no like-button mark, and failed ones don't.
-  const LIKE_URL = /\/graphql\/[^/]+\/(FavoriteTweet|UnfavoriteTweet)(\?|$)/;
+  // The user's own like or unlike, from X's answer to its GraphQL mutation, which comes without the post, so the
+  // post's id is read from the request X itself sent. Seeing X's answer rather than a button means likes count
+  // even when X's page has no like-button mark, and failed ones don't. X renames these operations (FavoriteTweet,
+  // UnfavoriteTweet, and since 2026-12 also likeButtonControlUnfavoriteMutation on the new page), so the name
+  // only has to mention "favorite"; X's answer decides: {"data":{"favorite_tweet":"Done"}} or
+  // {"data":{"unfavorite_tweet":"Done"}}. The id is variables.tweet_id, or variables.tweetId on the new page.
+  const LIKE_URL = /\/graphql\/[^/]+\/\w*favorite\w*(\?|$)/i;
   function collectLike(url, body, json) {
-    const m = typeof url === "string" ? LIKE_URL.exec(url) : null;
-    if (!m || !json || !json.data) return [];
-    const on = m[1] === "FavoriteTweet";
-    if (json.data[on ? "favorite_tweet" : "unfavorite_tweet"] !== "Done") return [];
+    if (typeof url !== "string" || !LIKE_URL.test(url) || !json || !json.data || typeof json.data !== "object") return [];
+    const liked = json.data.favorite_tweet === "Done";
+    const unliked = json.data.unfavorite_tweet === "Done";
+    if (liked === unliked) return [];
+    return requestPostId(body).map((id) => ({ id, on: liked }));
+  }
+
+  // The post a like or bookmark request names: variables.tweet_id, or variables.tweetId on X's new page.
+  function requestPostId(body) {
     let vars = null;
     try {
       vars = typeof body === "string" ? JSON.parse(body).variables : null;
     } catch (_) {}
-    const id = vars && vars.tweet_id != null ? String(vars.tweet_id) : "";
-    return /^\d{1,20}$/.test(id) ? [{ id, on }] : [];
+    const raw = vars && typeof vars === "object" ? (vars.tweet_id != null ? vars.tweet_id : vars.tweetId) : null;
+    const id = raw != null ? String(raw) : "";
+    return /^\d{1,20}$/.test(id) ? [id] : [];
   }
 
   // The user's own post or reply, from X's GraphQL mutation: POST .../(CreateTweet|CreateNoteTweet)

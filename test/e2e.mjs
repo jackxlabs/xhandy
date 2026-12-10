@@ -328,10 +328,11 @@ try {
       const user = { id_str: body.get("user_id"), screen_name: h, name: h[0].toUpperCase() + h.slice(1), following: friendship[1] === "create" };
       return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(user) });
     }
-    const like = r.request().url().match(/\/graphql\/[^/]+\/(Favorite|Unfavorite)Tweet$/);
+    // The new page (modern layout) unlikes with likeButtonControlUnfavoriteMutation.
+    const like = r.request().url().match(/\/graphql\/[^/]+\/(FavoriteTweet|UnfavoriteTweet|likeButtonControlUnfavoriteMutation)$/);
     if (like) {
       // X answers a like or unlike with "Done" and nothing about the post.
-      const body = { data: { [like[1] === "Favorite" ? "favorite_tweet" : "unfavorite_tweet"]: "Done" } };
+      const body = { data: { [like[1] === "FavoriteTweet" ? "favorite_tweet" : "unfavorite_tweet"]: "Done" } };
       return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
     }
     const createTweet = r.request().url().match(/\/graphql\/[^/]+\/CreateTweet(\?|$)/);

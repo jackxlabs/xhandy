@@ -55,9 +55,10 @@ test("reads the user's own like and unlike from X's answer, with the post id fro
   const unfav = "/i/api/graphql/ZYKSe-w7/UnfavoriteTweet";
   assert.deepStrictEqual(collectLike(fav, body("111"), { data: { favorite_tweet: "Done" } }), [{ id: "111", on: true }]);
   assert.deepStrictEqual(collectLike(unfav, body("222"), { data: { unfavorite_tweet: "Done" } }), [{ id: "222", on: false }]);
-  // Failed, mismatched or unknown answers, and requests that don't name a post, count nothing.
+  // Failed or unknown answers, and requests that don't name a post, count nothing.
   assert.deepStrictEqual(collectLike(fav, body("111"), { errors: [{ code: 139, message: "already favorited" }] }), []);
-  assert.deepStrictEqual(collectLike(fav, body("111"), { data: { unfavorite_tweet: "Done" } }), []);
+  // X's answer decides, whatever the operation is called.
+  assert.deepStrictEqual(collectLike(fav, body("111"), { data: { unfavorite_tweet: "Done" } }), [{ id: "111", on: false }]);
   assert.deepStrictEqual(collectLike(fav, body("111"), { data: { favorite_tweet: "Failed" } }), []);
   assert.deepStrictEqual(collectLike(fav, null, { data: { favorite_tweet: "Done" } }), []);
   assert.deepStrictEqual(collectLike(fav, "not json", { data: { favorite_tweet: "Done" } }), []);
@@ -66,7 +67,16 @@ test("reads the user's own like and unlike from X's answer, with the post id fro
   assert.deepStrictEqual(collectLike(fav, body("111"), null), []);
   // Other mutations are not likes.
   assert.deepStrictEqual(collectLike("/i/api/graphql/x/CreateRetweet", body("111"), { data: { favorite_tweet: "Done" } }), []);
-  assert.deepStrictEqual(collectLike("/i/api/graphql/x/FavoriteTweetX", body("111"), { data: { favorite_tweet: "Done" } }), []);
+  // X's new page (2026-12): the unlike is renamed and the id is variables.tweetId. X's answer decides, not the name.
+  const newBody = (id) => JSON.stringify({ queryId: "q", variables: { tweetId: id, engagementRequest: { impression_id: "i" } } });
+  const newUnfav = "https://x.com/i/api/graphql/Zq3nW-k2/likeButtonControlUnfavoriteMutation";
+  assert.deepStrictEqual(collectLike(fav, newBody("333"), { data: { favorite_tweet: "Done" } }), [{ id: "333", on: true }]);
+  assert.deepStrictEqual(collectLike(newUnfav, newBody("333"), { data: { unfavorite_tweet: "Done" } }), [{ id: "333", on: false }]);
+  assert.deepStrictEqual(collectLike(newUnfav, newBody("333"), { data: { unfavorite_tweet: "Failed" } }), []);
+  assert.deepStrictEqual(collectLike(newUnfav, newBody("333"), { data: { favorite_tweet: "Done", unfavorite_tweet: "Done" } }), []);
+  assert.deepStrictEqual(collectLike(newUnfav, newBody("33x"), { data: { unfavorite_tweet: "Done" } }), []);
+  // A name that doesn't mention favorite is not a like, whatever it answers.
+  assert.deepStrictEqual(collectLike("/i/api/graphql/x/BookmarkAdd", newBody("333"), { data: { favorite_tweet: "Done" } }), []);
 });
 
 test("collectPosts extracts reply count, author handle, followers, inReplyTo, and posts without views", () => {
