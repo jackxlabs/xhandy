@@ -579,11 +579,7 @@
   if (clearBtn) {
     clearBtn.addEventListener("click", async () => {
       if (!confirm(XH.t("opt_reset_confirm"))) return;
-      await store.reset();
-      // Open X tabs drop saves still waiting, so deleted posts don't come back.
-      await store.update(["settings"], (s) => {
-        s.settings.savedClearedAt = Date.now();
-      });
+      await store.reset(); // also tells open X tabs to drop saves still waiting
       await load();
     });
   }

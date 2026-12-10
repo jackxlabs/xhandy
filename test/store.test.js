@@ -131,7 +131,23 @@ test("export format round-trips through replaceAll, and reset clears everything"
   assert.deepStrictEqual(s.keys, { alice: { h: "Alice", t: 100 } });
   assert.strictEqual(s.people.alice.likes, 2);
   await store.reset();
-  assert.deepStrictEqual(Object.keys(chrome.data), []);
+  // Only default settings stay, with when the library was cleared (open X tabs drop saves still waiting).
+  assert.deepStrictEqual(Object.keys(chrome.data), ["xh:settings"]);
+  const { savedClearedAt, ...rest } = chrome.data["xh:settings"];
+  assert.ok(savedClearedAt > 0);
+  const { savedClearedAt: _def, ...defaults } = store.DEFAULTS.settings;
+  assert.deepStrictEqual(rest, defaults);
+});
+
+test("reset empties saved posts and sets the clear time in the same storage write", async () => {
+  const chrome = fakeChrome({ "xh:v": 6, "xh:saved": { "1": { h: "gone_soon", s: 1 } } });
+  const store = loadStore(chrome);
+  await store.get();
+  const before = chrome.writes.length;
+  await store.reset();
+  assert.deepStrictEqual(chrome.writes[before].sort(), ["xh:saved", "xh:settings"]);
+  assert.ok(chrome.data["xh:settings"].savedClearedAt > 0);
+  assert.strictEqual("xh:saved" in chrome.data, false, "then removed with the rest");
 });
 
 test("settings of the wrong type fall back to defaults", async () => {

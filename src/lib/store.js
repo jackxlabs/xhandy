@@ -905,8 +905,16 @@
     await chrome.storage.local.set(out);
   }
 
+  // Deletes everything. The first write empties the saved posts and sets settings.savedClearedAt in one storage
+  // change, so open X tabs drop saves still waiting before they could write them back; settings stay as defaults
+  // with only that time.
   async function reset() {
-    await chrome.storage.local.remove([...PARTS.map(keyOf), VERSION_KEY, LEGACY_KEY, "xh:aiKey", "xh:account"]);
+    await chrome.storage.local.set({
+      [keyOf("settings")]: { ...DEFAULTS.settings, savedClearedAt: Date.now() },
+      [keyOf("saved")]: {},
+    });
+    const rest = PARTS.filter((p) => p !== "settings").map(keyOf);
+    await chrome.storage.local.remove([...rest, VERSION_KEY, LEGACY_KEY, "xh:aiKey", "xh:account"]);
   }
 
   // Accounts followed by the user that do not follow back.
