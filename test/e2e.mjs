@@ -852,12 +852,26 @@ try {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ variables: { tweet_id: id } }),
       }), id);
+    // What Options → Clear saved posts writes.
+    const clearSavedLikeOptions = async () => {
+      const cur = await storedPart("settings");
+      await setStoredPart("saved", {});
+      await setStoredPart("settings", { ...cur, savedClearedAt: Date.now() });
+    };
+    // Removing the last saved post (another tab) is not a clear: a save waiting here still lands.
+    await setStoredPart("saved", { "7100": { h: "only_one", s: 1 } });
+    await page.waitForTimeout(2200);
+    await mark("7101"); // written right away
+    await storedPartUntil("saved", (v) => v["7101"]);
+    await mark("7102"); // waits up to 2 s
+    await setStoredPart("saved", {}); // another tab removed the rest
+    await storedPartUntil("saved", (v) => v["7102"]);
     await setStoredPart("saved", {});
     await page.waitForTimeout(2200);
     await mark(PID("111"));
     await storedPartUntil("saved", (v) => v[PID("111")]);
     await mark(PID("222")); // waits up to 2 s behind the write above
-    await setStoredPart("saved", {}); // Options → Clear saved posts
+    await clearSavedLikeOptions();
     await page.waitForTimeout(3000);
     assert.deepStrictEqual(await storedPart("saved"), {}, "cleared posts must not come back");
     await mark(PID("111"));

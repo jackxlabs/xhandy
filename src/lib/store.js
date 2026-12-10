@@ -53,6 +53,7 @@
       review: true, // review panel, reply stats, follower snapshots
       rateAskDone: false, // the popup's store rating line was opened or dismissed; no field on the settings page
       savedPosts: true, // keep the posts the user bookmarks on X in a local library (saved view, Alt+M)
+      savedClearedAt: 0, // when the library was last cleared (Clear saved posts, delete all, import); no field
     },
     people: {}, // handle -> { likes, replies, last, in?: { likes, replies, quotes, mentions, last } }
     sent: [], // { t, text, kind: "reply" | "post", to }
@@ -894,6 +895,8 @@
     const s = cleanState(data);
     // Import never grants consent to send text, and cannot replace the separate credential.
     s.settings.aiEnabled = false;
+    // An import replaces the library: saves still waiting in open tabs are dropped. Never a time from the file.
+    s.settings.savedClearedAt = Date.now();
     // A rating line the user already closed stays closed, even if the imported file is older.
     const cur = await chrome.storage.local.get(keyOf("settings"));
     if (isObj(cur[keyOf("settings")]) && cur[keyOf("settings")].rateAskDone === true) s.settings.rateAskDone = true;

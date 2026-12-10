@@ -580,6 +580,10 @@
     clearBtn.addEventListener("click", async () => {
       if (!confirm(XH.t("opt_reset_confirm"))) return;
       await store.reset();
+      // Open X tabs drop saves still waiting, so deleted posts don't come back.
+      await store.update(["settings"], (s) => {
+        s.settings.savedClearedAt = Date.now();
+      });
       await load();
     });
   }
@@ -589,8 +593,9 @@
   if (clearSavedBtn) {
     clearSavedBtn.addEventListener("click", async () => {
       if (!confirm(XH.t("opt_clear_saved_confirm"))) return;
-      await store.update(["saved"], (s) => {
+      await store.update(["saved", "settings"], (s) => {
         s.saved = {};
+        s.settings.savedClearedAt = Date.now(); // open X tabs drop saves still waiting
       });
     });
   }

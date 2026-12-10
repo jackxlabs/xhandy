@@ -2191,7 +2191,7 @@
     return out;
   }
 
-  const savedQueue = new Map(); // post id -> { on, page?, fill? }, waiting for the next write
+  const savedQueue = new Map(); // post id -> { on, page?, fill?, q: queued at }, waiting for the next write
   let savedTimer = null;
   let savedLastWrite = 0;
   const SAVED_WRITE_GAP = 2000; // at most one write every 2 s while the bookmarks page streams in
@@ -2205,7 +2205,7 @@
       const prev = savedQueue.get(b.id);
       // The user's own bookmark or removal wins over a sighting or a text fill in the same batch.
       if (prev && !prev.page && !prev.fill && (b.page || b.fill)) continue;
-      savedQueue.set(b.id, b);
+      savedQueue.set(b.id, { ...b, q: Date.now() });
     }
     if (!savedQueue.size || savedTimer) return;
     savedTimer = setTimeout(flushSaved, Math.max(0, SAVED_WRITE_GAP - (Date.now() - savedLastWrite)));
@@ -2226,8 +2226,9 @@
     if (fills.length) queueSaved(fills);
   }
 
-  // Switched off, or the library was cleared (Options, or delete all data): what was waiting is dropped, so a
-  // write already queued can't bring cleared posts back or change the library while the feature is off.
+  // Switched off, or the library was cleared (Options → Clear saved posts, delete all data, import; they set
+  // settings.savedClearedAt): what was waiting is dropped, so a write already queued can't bring cleared posts
+  // back or change the library while the feature is off. Removing the last saved post is not a clear.
   function dropSavedQueue() {
     savedQueue.clear();
     if (savedTimer) clearTimeout(savedTimer);
@@ -2241,7 +2242,8 @@
       return;
     }
     if (!savedQueue.size) return;
-    const batch = [...savedQueue];
+    const cleared = S.settings.savedClearedAt;
+    const batch = [...savedQueue].filter(([, b]) => !(cleared > 0 && cleared <= Date.now() && b.q <= cleared));
     savedQueue.clear();
     const now = Date.now();
     savedLastWrite = now;
@@ -3031,9 +3033,9 @@
   }).observe(document.body, { childList: true, subtree: true });
 
   store.onChange((s) => {
-    const hadSaved = !!(S && S.saved && Object.keys(S.saved).length);
+    const prevCleared = S && S.settings ? S.settings.savedClearedAt : null;
     S = s;
-    if (!savedOn() || (hadSaved && !Object.keys(s.saved || {}).length)) dropSavedQueue();
+    if (!savedOn() || (prevCleared != null && s.settings && s.settings.savedClearedAt !== prevCleared)) dropSavedQueue();
     if (s && s.settings) XH.setLang(XH.resolveLang(s.settings.lang, navigator.language));
     if (!s.settings.dupWarn) hideDup();
     if (panelMode === "keys" && s.settings && !s.settings.keyAccounts) togglePanel(false);
