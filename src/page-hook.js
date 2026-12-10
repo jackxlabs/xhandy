@@ -347,11 +347,11 @@
 
   // The user's own like or unlike, from X's answer to its GraphQL mutation, which comes without the post, so the
   // post's id is read from the request X itself sent. Seeing X's answer rather than a button means likes count
-  // even when X's page has no like-button mark, and failed ones don't. X renames these operations (FavoriteTweet,
-  // UnfavoriteTweet, and since 2026-12 also likeButtonControlUnfavoriteMutation on the new page), so the name
-  // only has to mention "favorite"; X's answer decides: {"data":{"favorite_tweet":"Done"}} or
+  // even when X's page has no like-button mark, and failed ones don't. Only the operations seen on real X are read
+  // (their request body too): FavoriteTweet, UnfavoriteTweet, and the unlike X's new page sends since 2026-12,
+  // likeButtonControlUnfavoriteMutation. X's answer decides the direction: {"data":{"favorite_tweet":"Done"}} or
   // {"data":{"unfavorite_tweet":"Done"}}. The id is variables.tweet_id, or variables.tweetId on the new page.
-  const LIKE_URL = /\/graphql\/[^/]+\/\w*favorite\w*(\?|$)/i;
+  const LIKE_URL = /\/graphql\/[^/]+\/(FavoriteTweet|UnfavoriteTweet|likeButtonControlUnfavoriteMutation)(\?|$)/;
   function collectLike(url, body, json) {
     if (typeof url !== "string" || !LIKE_URL.test(url) || !json || !json.data || typeof json.data !== "object") return [];
     const liked = json.data.favorite_tweet === "Done";

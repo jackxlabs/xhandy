@@ -54,7 +54,8 @@ operations:
       - Do not add hooks, wrappers or expando properties on X's objects (fetch, XMLHttpRequest, DOM
         nodes) beyond the ones page-hook.js already has. Extend the existing open()/fetch wrappers.
         The XMLHttpRequest.prototype.send wrapper (v0.7.1) is one of those; it only remembers the
-        request body of X's own FavoriteTweet/UnfavoriteTweet calls (the answer has no post id) and
+        request body of X's own FavoriteTweet/UnfavoriteTweet/likeButtonControlUnfavoriteMutation calls
+        (the answer has no post id; the last is the unlike on X's new page, seen 2026-12-10) and
         passes every call through unchanged. Do not widen it to other URLs or read anything else.
       - The content script runs in an isolated world, so page code and page.evaluate() in e2e cannot see
         XH or the extension's storage. In e2e, read and change storage through the helpers in

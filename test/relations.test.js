@@ -75,8 +75,10 @@ test("reads the user's own like and unlike from X's answer, with the post id fro
   assert.deepStrictEqual(collectLike(newUnfav, newBody("333"), { data: { unfavorite_tweet: "Failed" } }), []);
   assert.deepStrictEqual(collectLike(newUnfav, newBody("333"), { data: { favorite_tweet: "Done", unfavorite_tweet: "Done" } }), []);
   assert.deepStrictEqual(collectLike(newUnfav, newBody("33x"), { data: { unfavorite_tweet: "Done" } }), []);
-  // A name that doesn't mention favorite is not a like, whatever it answers.
+  // Only the operations seen on real X are likes, whatever another one answers.
   assert.deepStrictEqual(collectLike("/i/api/graphql/x/BookmarkAdd", newBody("333"), { data: { favorite_tweet: "Done" } }), []);
+  assert.deepStrictEqual(collectLike("/i/api/graphql/x/FavoriteTweetX", body("111"), { data: { favorite_tweet: "Done" } }), []);
+  assert.deepStrictEqual(collectLike("/i/api/graphql/x/FavoriteSearch", body("111"), { data: { favorite_tweet: "Done" } }), []);
 });
 
 test("collectPosts extracts reply count, author handle, followers, inReplyTo, and posts without views", () => {
