@@ -38,3 +38,13 @@ Depends on `saved-posts` task 2.1 (text and name for every post reach the conten
 - [ ] 4.2 Manual check on real X: scroll Home and Following for a few minutes, open Alt+T. Verify: the posts
   listed are ones that were on screen with a warm or hot chip, no ads or replies, and the following tab
   holds only followed accounts.
+
+## Review
+
+Codex cross-review, four rounds on `6b97c8e..05b2e39`: round 1 must-fix (a batch waiting in the store queue
+wrote back after a clear) fixed in `fe3004a`; round 2 must-fix (a clear from another page between read and
+write) fixed in `1a297cf` with `store.updateClearable`; round 3 must-fix (that write also put back entries
+stored before the clear) fixed in `05b2e39`; round 4: ready to commit, no findings. Should-fix not done:
+`src/lib/store.js` is past 1000 lines; split it in its own tidy-up change (load order and test loading
+change with it). Checks at `05b2e39`: `npm test` 286 pass; e2e old 162, modern 163 pass; a, b, c not run.
+
