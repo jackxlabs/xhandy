@@ -28,15 +28,20 @@ test("collectBookmark reads the user's own bookmark and removal from X's answer,
   assert.deepStrictEqual(collectBookmark("/i/api/graphql/x/CreateBookmarkX", body("111"), { data: { tweet_bookmark_put: "Done" } }), []);
 });
 
-test("collectBookmark lists posts on the bookmarks page only, not search or folder timelines", () => {
-  const posts = [{ id: "301" }, { id: "302" }];
-  assert.deepStrictEqual(collectBookmark(PAGE, null, { data: {} }, posts), [
+test("collectBookmark lists the bookmarks page's own posts, not the posts they quote, and not search or folders", () => {
+  const quoting = tweet("301", "quoter_one", "Look at this");
+  quoting.quoted_status_result = { result: tweet("309", "quoted_two", "The quoted post") };
+  const page = { data: { bookmark_timeline_v2: { timeline: { instructions: [{ entries: [
+    { content: { itemContent: { tweet_results: { result: quoting } } } },
+    { content: { itemContent: { tweet_results: { result: { __typename: "TweetWithVisibilityResults", tweet: tweet("302", "hidden_one", "x") } } } } },
+  ] }] } } } };
+  assert.deepStrictEqual(collectBookmark(PAGE, null, page), [
     { id: "301", on: true, page: true },
     { id: "302", on: true, page: true },
   ]);
-  assert.deepStrictEqual(collectBookmark("/i/api/graphql/x/BookmarkSearchTimeline?v=1", null, { data: {} }, posts), []);
-  assert.deepStrictEqual(collectBookmark("/i/api/graphql/x/BookmarkFolderTimeline", null, { data: {} }, posts), []);
-  assert.deepStrictEqual(collectBookmark(PAGE, null, null, posts), []);
+  assert.deepStrictEqual(collectBookmark("/i/api/graphql/x/BookmarkSearchTimeline?v=1", null, page), []);
+  assert.deepStrictEqual(collectBookmark("/i/api/graphql/x/BookmarkFolderTimeline", null, page), []);
+  assert.deepStrictEqual(collectBookmark(PAGE, null, null), []);
 });
 
 function tweet(id, handle, text, extra = {}) {

@@ -845,6 +845,30 @@ try {
     await setStoredPart("saved", {});
   });
 
+  await step("saved posts: a save still waiting is dropped when the library is cleared or the feature is switched off", async () => {
+    const mark = (id) =>
+      page.evaluate((id) => fetch("/i/api/graphql/bK1mA/CreateBookmark", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ variables: { tweet_id: id } }),
+      }), id);
+    await setStoredPart("saved", {});
+    await page.waitForTimeout(2200);
+    await mark(PID("111"));
+    await storedPartUntil("saved", (v) => v[PID("111")]);
+    await mark(PID("222")); // waits up to 2 s behind the write above
+    await setStoredPart("saved", {}); // Options → Clear saved posts
+    await page.waitForTimeout(3000);
+    assert.deepStrictEqual(await storedPart("saved"), {}, "cleared posts must not come back");
+    await mark(PID("111"));
+    await storedPartUntil("saved", (v) => v[PID("111")]);
+    await mark(PID("222"));
+    await updateSettings({ savedPosts: false });
+    await page.waitForTimeout(3000);
+    assert.strictEqual(PID("222") in (await storedPart("saved")), false, "nothing is written while switched off");
+    await updateSettings({ savedPosts: true });
+  });
+
   await step("nested composer text is recorded once", async () => {
     if (LAYOUT !== "modern") {
       const count = await page.evaluate(() => document.querySelectorAll('[data-testid^="tweetTextarea_"]').length);

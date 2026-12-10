@@ -2226,8 +2226,20 @@
     if (fills.length) queueSaved(fills);
   }
 
+  // Switched off, or the library was cleared (Options, or delete all data): what was waiting is dropped, so a
+  // write already queued can't bring cleared posts back or change the library while the feature is off.
+  function dropSavedQueue() {
+    savedQueue.clear();
+    if (savedTimer) clearTimeout(savedTimer);
+    savedTimer = null;
+  }
+
   function flushSaved() {
     savedTimer = null;
+    if (!savedOn()) {
+      savedQueue.clear();
+      return;
+    }
     if (!savedQueue.size) return;
     const batch = [...savedQueue];
     savedQueue.clear();
@@ -3019,7 +3031,9 @@
   }).observe(document.body, { childList: true, subtree: true });
 
   store.onChange((s) => {
+    const hadSaved = !!(S && S.saved && Object.keys(S.saved).length);
     S = s;
+    if (!savedOn() || (hadSaved && !Object.keys(s.saved || {}).length)) dropSavedQueue();
     if (s && s.settings) XH.setLang(XH.resolveLang(s.settings.lang, navigator.language));
     if (!s.settings.dupWarn) hideDup();
     if (panelMode === "keys" && s.settings && !s.settings.keyAccounts) togglePanel(false);

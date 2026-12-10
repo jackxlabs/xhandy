@@ -370,9 +370,31 @@
   // listed as page: true, so the library also fills with bookmarks made before Xhandy.
   const BOOKMARK_URL = /\/graphql\/[^/]+\/(CreateBookmark|DeleteBookmark)(\?|$)/;
   const BOOKMARKS_URL = /\/graphql\/[^/]+\/Bookmarks(\?|$)/;
-  function collectBookmark(url, body, json, posts) {
+  // Only each timeline item's own post is bookmarked: a post it quotes (quoted_status_result) is not.
+  function bookmarkedIds(root) {
+    const ids = new Set();
+    const stack = [root];
+    while (stack.length) {
+      const v = stack.pop();
+      if (!v || typeof v !== "object") continue;
+      if (Array.isArray(v)) {
+        for (let i = v.length - 1; i >= 0; i--) stack.push(v[i]);
+        continue;
+      }
+      if (v.itemContent && v.itemContent.tweet_results) {
+        let t = v.itemContent.tweet_results.result;
+        if (t && t.tweet) t = t.tweet; // TweetWithVisibilityResults
+        if (t && t.rest_id && /^\d{1,20}$/.test(String(t.rest_id))) ids.add(String(t.rest_id));
+        continue;
+      }
+      for (const k in v) stack.push(v[k]);
+    }
+    return [...ids];
+  }
+
+  function collectBookmark(url, body, json) {
     if (typeof url !== "string" || !json) return [];
-    if (BOOKMARKS_URL.test(url)) return (posts || []).map((p) => ({ id: p.id, on: true, page: true }));
+    if (BOOKMARKS_URL.test(url)) return bookmarkedIds(json).map((id) => ({ id, on: true, page: true }));
     const m = BOOKMARK_URL.exec(url);
     if (!m || !json.data || typeof json.data !== "object" || json.errors) return [];
     if (!Object.values(json.data).includes("Done")) return [];
@@ -828,7 +850,7 @@
       const v = ok ? collectPosts(json, me) : [];
       const f = ok ? collectFriendship(url, json) : [];
       const l = ok ? collectLike(url, body, json) : [];
-      const b = ok ? collectBookmark(url, body, json, v) : [];
+      const b = ok ? collectBookmark(url, body, json) : [];
       const created = collectCreated(url, json, ok);
       const c = created ? [created] : [];
       const n = ok && me ? collectInbound(json, me) : [];
