@@ -861,7 +861,9 @@
   // readOnly: parts fn may read, as stored when it runs, but that are not written back (e.g. a switch or a clear
   // time that decides whether the write still applies).
   // Writes are serialized within this page so quick clicks don't overwrite each other.
+  // fn may return NO_WRITE to leave storage untouched (updateClearable: nothing to apply).
   let chain = Promise.resolve();
+  const NO_WRITE = Symbol("no write");
   function update(parts, fn, readOnly = []) {
     if (typeof parts === "function") [parts, fn] = [PARTS, parts];
     const unknown = [...parts, ...readOnly].filter((p) => !PARTS.includes(p));
@@ -874,7 +876,7 @@
           return target[k];
         },
       });
-      fn(guarded);
+      if (fn(guarded) === NO_WRITE) return s;
       if (s.sent && s.sent.length > MAX_SENT) s.sent = s.sent.slice(-MAX_SENT);
       if (s.rel) capRel(s.rel);
       if (s.replied) capReplied(s.replied);
@@ -903,29 +905,35 @@
   // Writes a batch queued in a page to a list Options can clear (saved, hot). batch: [[id, queuedAt, data]];
   // keys: { on: the feature's switch, cleared: the setting holding the last clear time }; apply(s, id, data)
   // changes s[part] for one item. Items queued before the clear time are skipped, and nothing is written while
-  // switched off. chrome.storage has no transactions, so a clear from another page can also land between this
-  // write's read and its write: afterwards the clear time is read again, and the entries this write left that
-  // predate a newer clear are removed (only if nothing changed them since).
+  // switched off or when no item applies. chrome.storage has no transactions, so a clear from another page can
+  // also land between this write's read and its write, and the write puts back the whole list it read: afterwards
+  // the clear time is read again and, after a newer clear, every entry this write left is removed (batch items
+  // queued after that clear excepted), each only if nothing changed it since.
+  // shortcut: an identical entry another page writes after the clear, inside that window, is removed too; it comes
+  // back the next time that page sees the post.
   async function updateClearable(part, keys, batch, apply) {
     const valid = (c) => c > 0 && c <= Date.now();
     let seenClear = 0;
-    const written = new Map(); // id -> the entry this write left, as JSON
-    await update([part], (s) => {
-      if (!s.settings[keys.on]) return;
+    let applied = 0;
+    const s = await update([part], (s) => {
+      if (!s.settings[keys.on]) return NO_WRITE;
       seenClear = s.settings[keys.cleared];
       for (const [id, at, data] of batch) {
         if (valid(seenClear) && at <= seenClear) continue;
         apply(s, id, data);
-        if (s[part][id]) written.set(id, JSON.stringify(s[part][id]));
+        applied++;
       }
+      return applied ? undefined : NO_WRITE;
     }, ["settings"]);
-    if (!written.size) return;
+    if (!applied) return;
     const cleared = (await read(["settings"])).settings[keys.cleared];
     if (cleared === seenClear || !valid(cleared)) return;
-    const stale = batch.filter(([id, at]) => written.has(id) && at <= cleared).map(([id]) => id);
-    if (!stale.length) return;
+    const fresh = new Set(batch.filter(([, at]) => at > cleared).map(([id]) => id));
+    const written = new Map();
+    for (const [id, v] of Object.entries(s[part])) if (!fresh.has(id)) written.set(id, JSON.stringify(v));
+    if (!written.size) return;
     await update([part], (s) => {
-      for (const id of stale) if (s[part][id] && JSON.stringify(s[part][id]) === written.get(id)) delete s[part][id];
+      for (const [id, json] of written) if (s[part][id] && JSON.stringify(s[part][id]) === json) delete s[part][id];
     });
   }
 
