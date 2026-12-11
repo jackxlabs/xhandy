@@ -141,15 +141,16 @@ test("export format round-trips through replaceAll, and reset clears everything"
 });
 
 test("reset empties saved and hot posts and sets the clear times in the same storage write", async () => {
-  const chrome = fakeChrome({ "xh:v": 6, "xh:saved": { "1": { h: "gone_soon", s: 1 } } });
+  const chrome = fakeChrome({ "xh:v": 6, "xh:saved": { "1": { h: "gone_soon", s: 1 } }, "xh:savedFull": { "1": { x: "y".repeat(700), k: 1 } } });
   const store = loadStore(chrome);
   await store.get();
   const before = chrome.writes.length;
   await store.reset();
-  assert.deepStrictEqual(chrome.writes[before].sort(), ["xh:hot", "xh:saved", "xh:settings"]);
+  assert.deepStrictEqual(chrome.writes[before].sort(), ["xh:hot", "xh:saved", "xh:savedFull", "xh:settings"]);
   assert.ok(chrome.data["xh:settings"].savedClearedAt > 0);
   assert.ok(chrome.data["xh:settings"].hotClearedAt > 0);
   assert.strictEqual("xh:saved" in chrome.data, false, "then removed with the rest");
+  assert.strictEqual("xh:savedFull" in chrome.data, false, "whole texts too");
 });
 
 test("settings of the wrong type fall back to defaults", async () => {
@@ -2690,4 +2691,131 @@ test("updateClearable: skips items older than a clear, writes nothing while off,
   await store.updateClearable("hot", keys, [["20", t0, day(t0)]], apply);
   assert.ok(raced);
   assert.deepStrictEqual(chrome.data["xh:hot"], {}, "posts stored before the clear must not come back either");
+});
+
+// ---------- whole texts and article bodies of saved posts (xh:savedFull) ----------
+
+const savedAt = (s) => ({ h: "saver_one", x: "preview", s });
+const longText = (c = "w") => c.repeat(700);
+
+test("cleanArticleCard and cleanSavedRecord keep a valid card and drop what is wrong", () => {
+  const store = loadStore(fakeChrome());
+  assert.deepStrictEqual(store.cleanArticleCard({ i: "9", t: "T", s: "S", c: "https://pbs.twimg.com/a.jpg", extra: 1 }), { i: "9", t: "T", s: "S", c: "https://pbs.twimg.com/a.jpg" });
+  assert.strictEqual(store.cleanArticleCard({ i: "nine" }), null);
+  assert.deepStrictEqual(store.cleanArticleCard({ i: "9", c: "http://pbs.twimg.com/a.jpg", t: "x".repeat(300) }), { i: "9", t: "x".repeat(200) });
+  assert.deepStrictEqual(store.cleanSavedRecord({ ...savedAt(5), a: { i: "9", t: "T" } }).a, { i: "9", t: "T" });
+  assert.strictEqual(store.cleanSavedRecord({ ...savedAt(5), a: { i: "bad" } }).a, undefined);
+  // Hot posts never keep a card.
+  assert.strictEqual(store.cleanHotRecord({ h: "a_b", t: 1, v: 1, q: 1, s: Date.now(), a: { i: "9" } }).a, undefined);
+});
+
+test("cleanSavedFullRecord keeps a whole text longer than the preview and a valid body", () => {
+  const store = loadStore(fakeChrome());
+  assert.deepStrictEqual(store.cleanSavedFullRecord({ x: longText(), k: 3 }), { x: longText(), k: 3 });
+  assert.strictEqual(store.cleanSavedFullRecord({ x: "short", k: 3 }), null, "the preview already holds it");
+  assert.strictEqual(store.cleanSavedFullRecord({ x: longText() }), null, "no kept time");
+  assert.strictEqual(store.cleanSavedFullRecord({ x: "z".repeat(30000), k: 3 }).x.length, 25000);
+  assert.deepStrictEqual(
+    store.cleanSavedFullRecord({ b: [["h1", "T"], ["media", "dropped"], ["bad", "x"], ["p", 3], "junk", ["p", "ok"]], k: 3 }),
+    { b: [["h1", "T"], ["media", ""], ["p", "ok"]], k: 3 },
+  );
+  assert.strictEqual(store.cleanSavedFullRecord({ b: [["media", ""]], k: 3 }), null);
+});
+
+test("trimFull drops entries of posts no longer saved, then the oldest saves until within the budget, just-written last", () => {
+  const store = loadStore(fakeChrome());
+  const quarter = store.FULL_BUDGET / 4;
+  const saved = { 1: savedAt(1), 2: savedAt(2), 3: savedAt(3), 4: savedAt(4), 5: savedAt(5) };
+  const full = { 9: { x: longText(), k: 1 } };
+  for (const id of ["1", "2", "3", "4", "5"]) full[id] = { x: "a".repeat(quarter), k: 1 };
+  assert.strictEqual(store.trimFull(full, saved, new Set(["1"])), true);
+  // Orphan 9 gone; 2 is the oldest not just written; 1 stays although it is older.
+  assert.deepStrictEqual(Object.keys(full).sort(), ["1", "3", "4", "5"]);
+  assert.strictEqual(store.trimFull(full, saved), false, "within the budget: nothing to do");
+});
+
+test("updateSavedFull writes only for saved posts while on, skips items before a clear, and sweeps removed posts", async () => {
+  const now = Date.now();
+  const chrome = fakeChrome({
+    "xh:v": 6,
+    "xh:settings": { savedPosts: true, savedClearedAt: now - 1000 },
+    "xh:saved": { 1: savedAt(now - 5000), 2: savedAt(now - 4000) },
+  });
+  const store = loadStore(chrome);
+  const apply = (full, id, d) => {
+    full[id] = { ...d, k: now };
+    return true;
+  };
+  await store.updateSavedFull([["1", now, { x: longText() }], ["3", now, { x: longText() }], ["2", now - 2000, { x: longText() }]], apply);
+  assert.deepStrictEqual(Object.keys(chrome.data["xh:savedFull"]), ["1"], "3 is not saved, 2 was queued before the clear");
+  // A removal from the library: an empty batch sweeps its whole text.
+  delete chrome.data["xh:saved"]["1"];
+  await store.updateSavedFull([], apply);
+  assert.deepStrictEqual(chrome.data["xh:savedFull"], {});
+  // Off: nothing is written.
+  chrome.data["xh:settings"].savedPosts = false;
+  const writes = chrome.writes.length;
+  await store.updateSavedFull([["2", now, { x: longText() }]], apply);
+  assert.strictEqual(chrome.writes.length, writes);
+});
+
+test("updateSavedFull sweeps what it wrote when a clear lands between its read and its write", async () => {
+  const now = Date.now();
+  const chrome = fakeChrome({ "xh:v": 6, "xh:settings": { savedPosts: true }, "xh:saved": { 1: savedAt(now - 5000) }, "xh:savedFull": {} });
+  const store = loadStore(chrome);
+  const apply = (full, id, d) => {
+    full[id] = { ...d, k: now };
+    // Another page clears the library while this write is being prepared.
+    chrome.data["xh:saved"] = {};
+    chrome.data["xh:savedFull"] = {};
+    chrome.data["xh:settings"].savedClearedAt = Date.now();
+    return true;
+  };
+  await store.updateSavedFull([["1", now - 10, { x: longText() }]], apply);
+  assert.deepStrictEqual(chrome.data["xh:savedFull"], {}, "a cleared post's whole text must not come back");
+});
+
+test("clearSaved empties the library and its whole texts with the clear time in one write", async () => {
+  const chrome = fakeChrome({ "xh:v": 6, "xh:settings": { savedPosts: true }, "xh:saved": { 1: savedAt(1) }, "xh:savedFull": { 1: { x: longText(), k: 1 } } });
+  const store = loadStore(chrome);
+  await store.get();
+  const before = chrome.writes.length;
+  await store.clearSaved();
+  assert.strictEqual(chrome.writes.length, before + 1);
+  assert.deepStrictEqual(chrome.writes[before].sort(), ["xh:saved", "xh:savedFull", "xh:settings"]);
+  assert.deepStrictEqual(chrome.data["xh:savedFull"], {});
+  assert.ok(chrome.data["xh:settings"].savedClearedAt > 0);
+  assert.strictEqual(chrome.data["xh:settings"].savedPosts, true, "the switch stays");
+});
+
+test("export and import carry whole texts; orphans and bad entries are dropped; old exports import", async () => {
+  const chrome = fakeChrome({ "xh:v": 6 });
+  const store = loadStore(chrome);
+  await store.replaceAll({
+    saved: { 1: { ...savedAt(1), a: { i: "91", t: "Title" } }, 2: savedAt(2) },
+    savedFull: { 1: { x: longText(), b: [["p", "Body"]], k: 1 }, 2: { x: "short", k: 1 }, 3: { x: longText(), k: 1 } },
+  });
+  assert.deepStrictEqual(chrome.data["xh:savedFull"], { 1: { x: longText(), b: [["p", "Body"]], k: 1 } });
+  assert.deepStrictEqual(await store.readSavedFull(), chrome.data["xh:savedFull"]);
+  assert.strictEqual((await store.get()).savedFull, undefined, "store.get() never loads whole texts");
+  await store.replaceAll({ saved: { 1: savedAt(1) } });
+  assert.deepStrictEqual(chrome.data["xh:savedFull"], {});
+  assert.strictEqual(Object.keys(chrome.data["xh:saved"]).length, 1);
+});
+
+test("cleanRelations passes whole texts, article cards and article bodies, and drops bad ones", () => {
+  const store = loadStore(fakeChrome());
+  const p = store.cleanRelations(JSON.stringify({
+    u: [], f: [], l: [], c: [], n: [],
+    v: [
+      { id: "1", text: "p", full: longText(), article: { i: "91", t: "T", c: "https://elsewhere/x.jpg" } },
+      { id: "2", full: "short" },
+      { id: "3", full: 5 },
+    ],
+    ab: [{ id: "1", b: [["p", "Body"]] }, { id: "x", b: [["p", "Body"]] }, { id: "2", b: [["media", ""]] }, { id: "4", b: "no" }],
+  }));
+  assert.deepStrictEqual(p.v.find((x) => x.id === "1"), { id: "1", text: "p", full: longText(), article: { i: "91", t: "T" } });
+  assert.strictEqual(p.v.find((x) => x.id === "2").full, undefined);
+  assert.strictEqual(p.v.some((x) => x.id === "3"), false, "a wrong type drops the post, like other fields");
+  assert.deepStrictEqual(p.ab, [{ id: "1", b: [["p", "Body"]] }]);
 });

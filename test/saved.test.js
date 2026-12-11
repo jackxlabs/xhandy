@@ -4,7 +4,7 @@ const assert = require("node:assert");
 const vm = require("node:vm");
 const fs = require("node:fs");
 const path = require("node:path");
-const { collectBookmark, collectPosts } = require("../src/page-hook.js");
+const { collectBookmark, collectPosts, collectArticleBody } = require("../src/page-hook.js");
 
 const CREATE = "https://x.com/i/api/graphql/aB3dE/CreateBookmark";
 const DELETE = "/i/api/graphql/fG5hI/DeleteBookmark";
@@ -168,4 +168,88 @@ test("posts loaded for the bookmarks page are emitted as page entries next to th
   assert.strictEqual(rt.events.length, 1);
   assert.deepStrictEqual(rt.events[0].b, [{ id: "601", on: true, page: true }]);
   assert.strictEqual(rt.events[0].v[0].text, "Worth keeping");
+});
+
+// ---------- whole texts and articles (saved-full-text). Invented ids, handles, text and image addresses. ----------
+
+const DETAIL = "https://x.com/i/api/graphql/Zz9Yy8/TweetDetail?variables=%7B%7D";
+const article = (id, extra = {}) => ({
+  article: {
+    article_results: {
+      result: {
+        rest_id: id,
+        title: "How we grew a newsletter",
+        preview_text: "Short summary of the piece",
+        cover_media_results: { result: { media_info: { original_img_url: "https://pbs.twimg.com/media/invented.jpg", original_img_width: 1200 } } },
+        ...extra,
+      },
+    },
+  },
+});
+
+test("collectPosts sends the whole text of a long post next to the 600-character preview, and none for short ones", () => {
+  const long = tweet("701", "long_writer", "cut", { note_tweet: { note_tweet_results: { result: { text: "a".repeat(30000) } } } });
+  const [p] = collectPosts([long], null);
+  assert.strictEqual(p.text.length, 600);
+  assert.strictEqual(p.full.length, 25000, "cut at X's longest post");
+  const [exact] = collectPosts([tweet("702", "short_one", "b".repeat(600))], null);
+  assert.strictEqual(exact.full, undefined, "600 characters fit in the preview");
+  // Emoji count as one character each, and are not split.
+  const [emoji] = collectPosts([tweet("703", "emoji_fan", "😀".repeat(601))], null);
+  assert.strictEqual(Array.from(emoji.full).length, 601);
+  assert.strictEqual(Array.from(emoji.text).length, 600);
+});
+
+test("collectPosts reads an article's card on the article post only, not on a post quoting it", () => {
+  const quoted = tweet("712", "article_author", "", article("9712"));
+  const quoting = tweet("711", "quoter", "Read this", { quoted_status_result: { result: quoted } });
+  const byId = Object.fromEntries(collectPosts([quoting], null).map((p) => [p.id, p]));
+  assert.deepStrictEqual(byId["712"].article, { i: "9712", t: "How we grew a newsletter", s: "Short summary of the piece", c: "https://pbs.twimg.com/media/invented.jpg" });
+  assert.strictEqual(byId["711"].article, undefined);
+  // A cover elsewhere than X's image host, or a bad id, is not kept.
+  const [offsite] = collectPosts([tweet("713", "a_b", "", article("9713", { cover_media_results: { result: { media_info: { original_img_url: "https://evil.example/x.jpg" } } } }))], null);
+  assert.deepStrictEqual(offsite.article, { i: "9713", t: "How we grew a newsletter", s: "Short summary of the piece" });
+  const [badId] = collectPosts([tweet("714", "a_b", "x", article("12a"))], null);
+  assert.strictEqual(badId.article, undefined);
+});
+
+test("collectArticleBody reads an opened article's blocks from TweetDetail only, as [kind, text]", () => {
+  const blocks = [
+    { key: "a", type: "header-two", text: "Start", data: {}, inlineStyleRanges: [{ style: "Bold" }], entityRanges: [] },
+    { key: "b", type: "unstyled", text: "First paragraph.", data: {}, inlineStyleRanges: [], entityRanges: [{ key: 0 }] },
+    { key: "c", type: "atomic", text: " ", data: {}, inlineStyleRanges: [], entityRanges: [{ key: 1 }] },
+    { key: "d", type: "unstyled", text: "", data: {} },
+    { key: "e", type: "some-new-kind", text: "Still text.", data: {} },
+    { key: "f", type: "ordered-list-item", text: "One", data: {} },
+  ];
+  const json = { data: { threaded_conversation_with_injections_v2: { instructions: [{ entries: [
+    { content: { itemContent: { tweet_results: { result: tweet("721", "writer", "", article("9721", { content_state: { blocks, entityMap: [{ key: "0" }] } })) } } } },
+  ] }] } } };
+  assert.deepStrictEqual(collectArticleBody(DETAIL, json), [{ id: "721", b: [["h2", "Start"], ["p", "First paragraph."], ["media", ""], ["p", "Still text."], ["ol", "One"]] }]);
+  // Timelines and the bookmarks page carry no bodies, even with the same shape.
+  assert.deepStrictEqual(collectArticleBody("https://x.com/i/api/graphql/q/HomeTimeline", json), []);
+  assert.deepStrictEqual(collectArticleBody(PAGE, json), []);
+  // Only media, or no blocks: nothing.
+  const onlyMedia = tweet("722", "writer", "", article("9722", { content_state: { blocks: [{ type: "atomic", text: " " }] } }));
+  assert.deepStrictEqual(collectArticleBody(DETAIL, [onlyMedia]), []);
+  assert.deepStrictEqual(collectArticleBody(DETAIL, [tweet("723", "writer", "", article("9723"))]), []);
+});
+
+test("collectArticleBody stops at 100,000 characters and 3,000 blocks", () => {
+  const big = Array.from({ length: 30 }, (_, i) => ({ type: "unstyled", text: String(i % 10).repeat(4000) }));
+  const [{ b }] = collectArticleBody(DETAIL, [tweet("731", "writer", "", article("9731", { content_state: { blocks: big } }))]);
+  assert.strictEqual(b.reduce((n, [, t]) => n + t.length, 0), 100000);
+  assert.strictEqual(b.length, 25);
+  const many = Array.from({ length: 3500 }, () => ({ type: "unstyled", text: "x" }));
+  const [{ b: b2 }] = collectArticleBody(DETAIL, [tweet("732", "writer", "", article("9732", { content_state: { blocks: many } }))]);
+  assert.strictEqual(b2.length, 3000);
+});
+
+test("an opened article's body is emitted in ab next to its post", async () => {
+  const rt = hook({ fetchAnswer: { data: { entries: [tweet("741", "writer", "", article("9741", { content_state: { blocks: [{ type: "unstyled", text: "Body text" }] } }))] } } });
+  await rt.window.fetch(DETAIL);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.strictEqual(rt.events.length, 1);
+  assert.deepStrictEqual(rt.events[0].ab, [{ id: "741", b: [["p", "Body text"]] }]);
+  assert.strictEqual(rt.events[0].v[0].article.i, "9741");
 });

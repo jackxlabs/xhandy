@@ -397,6 +397,7 @@
     XH.setLang(XH.resolveLang(s.lang, navigator.language));
     applyI18n();
     renderLangSelect(s.lang);
+    renderSavedFullUsage();
 
     allKeys = all.keys || {};
     allNotes = all.notes || {};
@@ -548,8 +549,24 @@
     }
   });
 
+  // How much of the budget for whole texts and article bodies of saved posts is used.
+  async function renderSavedFullUsage() {
+    const out = $("savedFullUsage");
+    if (!out) return;
+    const full = await store.readSavedFull();
+    let used = 0;
+    let bodies = 0;
+    for (const e of Object.values(full)) {
+      used += store.fullSize(e);
+      if (e.b) bodies++;
+    }
+    const n = (x) => x.toLocaleString(XH.lang === "zh" ? "zh-CN" : "en-US");
+    out.textContent = XH.t("opt_saved_full_usage", { used: n(used), max: n(store.FULL_BUDGET), n: n(bodies) });
+  }
+
   $("export").addEventListener("click", async () => {
     const data = await store.get();
+    data.savedFull = await store.readSavedFull();
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -590,10 +607,8 @@
   if (clearSavedBtn) {
     clearSavedBtn.addEventListener("click", async () => {
       if (!confirm(XH.t("opt_clear_saved_confirm"))) return;
-      await store.update(["saved", "settings"], (s) => {
-        s.saved = {};
-        s.settings.savedClearedAt = Date.now(); // open X tabs drop saves still waiting
-      });
+      await store.clearSaved(); // whole texts too; open X tabs drop saves still waiting
+      renderSavedFullUsage();
     });
   }
 

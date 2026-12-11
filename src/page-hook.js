@@ -282,8 +282,23 @@
     return merged;
   }
 
-  // Walk any JSON value and collect post stats: [{ id, views?, replies?, likes?, at?, to?, author?, authorFollowers?, inReplyTo?, text? }].
-  // text and name are cut to 600 and 50 characters (store.js MAX_POST_TEXT, MAX_POST_NAME); ad marks a promoted post.
+  // An X article's card, on the post that is the article (not on a post quoting it: that one is its own Tweet
+  // object): article id, title, summary and cover image address (seen on real X 2026-12-10, both pages).
+  function articleCard(tweet) {
+    const r = tweet.article && tweet.article.article_results && tweet.article.article_results.result;
+    if (!r || typeof r !== "object" || r.rest_id == null || !/^\d{1,20}$/.test(String(r.rest_id))) return undefined;
+    const card = { i: String(r.rest_id) };
+    if (typeof r.title === "string" && r.title) card.t = Array.from(r.title).slice(0, 200).join("");
+    if (typeof r.preview_text === "string" && r.preview_text) card.s = Array.from(r.preview_text).slice(0, 300).join("");
+    const cover = r.cover_media_results?.result?.media_info?.original_img_url;
+    if (typeof cover === "string" && cover.startsWith("https://pbs.twimg.com/") && cover.length <= 500) card.c = cover;
+    return card;
+  }
+
+  // Walk any JSON value and collect post stats: [{ id, views?, replies?, likes?, at?, to?, author?, authorFollowers?, inReplyTo?, text?, full?, article? }].
+  // text and name are cut to 600 and 50 characters (store.js MAX_POST_TEXT, MAX_POST_NAME); a longer text also
+  // comes whole in full, up to X's longest post (MAX_FULL_TEXT); article is the card of an X article; ad marks a
+  // promoted post.
   function collectPosts(root, me) {
     const out = new Map();
     const ads = new Set(); // ids of posts X shows as ads: the timeline item holding them has promotedMetadata
@@ -323,7 +338,13 @@
         const name = user && ((user.core && user.core.name) || (user.legacy && user.legacy.name));
         if (typeof name === "string" && name) post.name = Array.from(name).slice(0, 50).join("");
         const text = postText(v);
-        if (text) post.text = Array.from(text).slice(0, 600).join("");
+        if (text) {
+          const all = Array.from(text);
+          post.text = all.slice(0, 600).join("");
+          if (all.length > 600) post.full = all.slice(0, MAX_FULL_TEXT).join("");
+        }
+        const card = articleCard(v);
+        if (card) post.article = card;
         out.set(post.id, mergePost(out.get(post.id), post));
       }
       for (const k in v) stack.push(v[k]);
@@ -412,6 +433,67 @@
     const removed = json.data.tweet_bookmark_delete === "Done";
     if (put === removed) return [];
     return requestPostId(body).map((id) => ({ id, on: put }));
+  }
+
+  // The body of an X article the user opened: on X's old page the TweetDetail answer for the article's status
+  // page carries article_results.result.content_state, Draft.js blocks (seen on real X 2026-12-10). Only that
+  // answer is read, so timelines carry no bodies. Kept as [[kind, text]]: styles, links and media are dropped,
+  // a media block stays as a placeholder. Where X's new page sends the body is not known yet.
+  const DETAIL_URL = /\/graphql\/[^/]+\/TweetDetail(\?|$)/;
+  const MAX_FULL_TEXT = 25000; // X's longest post (X Premium, help.x.com, checked 2026-12-10)
+  const MAX_BODY_CHARS = 100000;
+  const MAX_BODY_BLOCKS = 3000;
+  const BLOCK_KINDS = {
+    unstyled: "p",
+    "header-one": "h1",
+    "header-two": "h2",
+    "header-three": "h3",
+    "unordered-list-item": "ul",
+    "ordered-list-item": "ol",
+    blockquote: "q",
+    "code-block": "code",
+    atomic: "media",
+  };
+
+  function articleBlocks(state) {
+    if (!state || typeof state !== "object" || !Array.isArray(state.blocks)) return null;
+    const out = [];
+    let total = 0;
+    for (const block of state.blocks) {
+      if (out.length >= MAX_BODY_BLOCKS || total >= MAX_BODY_CHARS) break;
+      if (!block || typeof block !== "object") continue;
+      const kind = Object.prototype.hasOwnProperty.call(BLOCK_KINDS, block.type) ? BLOCK_KINDS[block.type] : "p";
+      if (kind === "media") {
+        out.push(["media", ""]);
+        continue;
+      }
+      if (typeof block.text !== "string" || !block.text) continue;
+      const text = Array.from(block.text).slice(0, MAX_BODY_CHARS - total);
+      total += text.length;
+      out.push([kind, text.join("")]);
+    }
+    return out.some(([kind]) => kind !== "media") ? out : null;
+  }
+
+  function collectArticleBody(url, root) {
+    if (typeof url !== "string" || !DETAIL_URL.test(url) || !root) return [];
+    const out = new Map();
+    const stack = [root];
+    while (stack.length) {
+      const v = stack.pop();
+      if (!v || typeof v !== "object") continue;
+      if (Array.isArray(v)) {
+        for (let i = v.length - 1; i >= 0; i--) stack.push(v[i]);
+        continue;
+      }
+      if (v.__typename === "Tweet" && v.rest_id != null && /^\d{1,20}$/.test(String(v.rest_id)) && !out.has(String(v.rest_id))) {
+        const r = v.article && v.article.article_results && v.article.article_results.result;
+        const blocks = r && articleBlocks(r.content_state);
+        if (blocks) out.set(String(v.rest_id), { id: String(v.rest_id), b: blocks });
+      }
+      for (const k in v) stack.push(v[k]);
+    }
+    return [...out.values()];
   }
 
   // The user's own post or reply, from X's GraphQL mutation: POST .../(CreateTweet|CreateNoteTweet)
@@ -727,6 +809,7 @@
       collectFriendship,
       collectLike,
       collectBookmark,
+      collectArticleBody,
       collectCreated,
       collectInbound,
       collectMe,
@@ -859,12 +942,14 @@
       const f = ok ? collectFriendship(url, json) : [];
       const l = ok ? collectLike(url, body, json) : [];
       const b = ok ? collectBookmark(url, body, json) : [];
+      const ab = ok ? collectArticleBody(url, json) : [];
       const created = collectCreated(url, json, ok);
       const c = created ? [created] : [];
       const n = ok && me ? collectInbound(json, me) : [];
-      if (!u.length && !v.length && !f.length && !l.length && !b.length && !c.length && !n.length && !mePayload) return;
+      if (!u.length && !v.length && !f.length && !l.length && !b.length && !ab.length && !c.length && !n.length && !mePayload) return;
       // Strings cross the MAIN/isolated world boundary reliably; objects may not.
       const payload = { u, v, f, l, b, c, n, at: Date.now() };
+      if (ab.length) payload.ab = ab;
       if (mePayload) payload.me = mePayload;
       dispatch(payload);
     } catch (_) {

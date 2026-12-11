@@ -21,11 +21,12 @@ Builds on `saved-posts` (not yet released; this change ships with it or right af
 - When the user opens an article on X and X sends its body to the page, and the post is saved (before or
   after opening it), Xhandy keeps the body as plain text blocks with their kind (paragraph, heading, list
   item, quote, code, media placeholder), up to 100,000 characters per article.
-- The library row of an article shows its title, a "Article" label and whether its body is kept ("Open the
-  article on X once to keep its text" when not).
-- A total budget of 4,000,000 characters for full texts and article bodies. Over it, the full text and body
+- The library row of an article shows its title with an "Article" label; the panel search also matches the
+  title and summary.
+- A total budget of 2,000,000 characters for full texts and article bodies. Over it, the full text and body
   of the oldest saves are dropped first; their 600-character preview and card stay. The settings page shows
-  how much of the budget is used.
+  how much of the budget is used, how many articles have their text, and that an article's text is kept once
+  it is opened on X.
 - Export, import, "Clear saved posts", removing a bookmark and "delete all data" cover the new part.
 - Hot posts keep 600 characters (unchanged).
 
@@ -57,8 +58,9 @@ Builds on `saved-posts` (not yet released; this change ships with it or right af
 - **Offline**: no request is added. `src/page-hook.js` keeps cloning X's own responses and reads more fields
   from them (the whole `note_tweet` text, `article.article_results.result`, and the article's
   `content_state` blocks); the send wrapper and the operation names it remembers do not change.
-- **Storage**: a new part `xh:savedFull` in `chrome.storage.local` (the extension already has
-  `unlimitedStorage`), with a default and no conversion, so old exports still import. `xh:saved` keeps its
+- **Storage**: a new key `xh:savedFull` in `chrome.storage.local` (the extension already has
+  `unlimitedStorage`), outside `PARTS` so `store.get()` and the content script never load it; no conversion,
+  so old exports still import. `xh:saved` keeps its
   shape and gains one optional field `a` (the article card). README "Privacy" and PRIVACY.md say that the
   whole text of bookmarked posts and the bodies of opened bookmarked articles are stored locally, how much at
   most, and how to clear them. These are other people's writings: they stay in the user's browser.

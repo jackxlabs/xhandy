@@ -110,6 +110,13 @@
   const HOT_KEEP_MS = 7 * 86400000; // a hot post is dropped 7 days after it was last seen
   const MAX_POST_TEXT = 600; // text kept of other people's posts (saved and hot posts)
   const MAX_POST_NAME = 50; // author display name kept with them
+  // Whole texts and article bodies of saved posts live in their own key, outside PARTS: store.get() and the
+  // content script never load them, and the saved list's frequent writes do not carry them.
+  const FULL_KEY = "xh:savedFull";
+  const MAX_BODY_CHARS = 100000; // one article body
+  const MAX_BODY_BLOCKS = 3000;
+  const FULL_BUDGET = 2000000; // all whole texts and bodies together: about 6 MB of Chinese, written in ~100 ms (measured 2026-12-10)
+  const BODY_KINDS = ["p", "h1", "h2", "h3", "ul", "ol", "q", "code", "media"];
   const MAX_NOTE_TEXT = 500;
   const MAX_NOTE_TAGS = 5;
   const MAX_TAG_LEN = 20;
@@ -455,12 +462,100 @@
     return out;
   }
 
+  // An X article's card: its own id, title, summary and cover image address (X's image host only).
+  function cleanArticleCard(a) {
+    if (!isObj(a) || !isId(a.i)) return null;
+    const out = { i: a.i };
+    if (typeof a.t === "string" && a.t) out.t = chars(a.t).slice(0, 200).join("");
+    if (typeof a.s === "string" && a.s) out.s = chars(a.s).slice(0, 300).join("");
+    if (typeof a.c === "string" && a.c.startsWith("https://pbs.twimg.com/") && a.c.length <= 500) out.c = a.c;
+    return out;
+  }
+
   function cleanSavedRecord(v) {
     if (!isObj(v) || !isTime(v.s)) return null;
     const out = cleanPostCopy(v, {});
     if (!out) return null;
+    const card = cleanArticleCard(v.a);
+    if (card) out.a = card;
     out.s = v.s;
     if (v.p === 1) out.p = 1;
+    return out;
+  }
+
+  // An article body: [[kind, text]], kinds from BODY_KINDS (media blocks have no text), at most MAX_BODY_BLOCKS
+  // blocks and MAX_BODY_CHARS characters; null when no text is left.
+  function cleanBody(b) {
+    if (!Array.isArray(b)) return null;
+    const out = [];
+    let total = 0;
+    for (const block of b) {
+      if (out.length >= MAX_BODY_BLOCKS || total >= MAX_BODY_CHARS) break;
+      if (!Array.isArray(block) || !BODY_KINDS.includes(block[0])) continue;
+      if (block[0] === "media") {
+        out.push(["media", ""]);
+        continue;
+      }
+      if (typeof block[1] !== "string" || !block[1]) continue;
+      const text = chars(block[1]).slice(0, MAX_BODY_CHARS - total);
+      total += text.length;
+      out.push([block[0], text.join("")]);
+    }
+    return out.some(([kind]) => kind !== "media") ? out : null;
+  }
+
+  // One entry of xh:savedFull: { x?: whole text when longer than the preview, b?: article body, k: kept at }.
+  function cleanSavedFullRecord(v) {
+    if (!isObj(v) || !isTime(v.k)) return null;
+    const out = {};
+    if (typeof v.x === "string" && chars(v.x).length > MAX_POST_TEXT) out.x = chars(v.x).slice(0, MAX_TEXT).join("");
+    const body = cleanBody(v.b);
+    if (body) out.b = body;
+    if (!out.x && !out.b) return null;
+    out.k = v.k;
+    return out;
+  }
+
+  // shortcut: the budget counts UTF-16 code units (String length), not characters: cheap on every write, and an
+  // emoji counting twice only makes the budget a little stricter.
+  function fullSize(e) {
+    let n = e && typeof e.x === "string" ? e.x.length : 0;
+    if (e && Array.isArray(e.b)) for (const block of e.b) n += block[1].length;
+    return n;
+  }
+
+  // Drops entries whose post is not saved, then the whole texts and bodies of the oldest saves until the total is
+  // within FULL_BUDGET. Entries in keep (just written) go last. Returns whether anything was dropped.
+  function trimFull(full, saved, keep = new Set()) {
+    let changed = false;
+    let total = 0;
+    for (const id of Object.keys(full)) {
+      if (!saved[id]) {
+        delete full[id];
+        changed = true;
+      } else total += fullSize(full[id]);
+    }
+    if (total <= FULL_BUDGET) return changed;
+    const order = Object.keys(full).sort(
+      (a, b) => (keep.has(a) - keep.has(b)) || (saved[a].s || 0) - (saved[b].s || 0),
+    );
+    for (const id of order) {
+      if (total <= FULL_BUDGET) break;
+      total -= fullSize(full[id]);
+      delete full[id];
+    }
+    return true;
+  }
+
+  function cleanSavedFull(raw, saved) {
+    const out = {};
+    if (!isObj(raw) || !isObj(saved)) return out;
+    for (const [id, val] of Object.entries(raw)) {
+      if (!isId(id) || !saved[id]) continue;
+      const record = cleanSavedFullRecord(val);
+      if (record) out[id] = record;
+    }
+    trimFull(out, saved);
     return out;
   }
 
@@ -517,6 +612,7 @@
       saved: cleanSaved(s.saved),
       hot: cleanHot(s.hot),
     };
+    out.savedFull = cleanSavedFull(s.savedFull, out.saved);
     for (const [h, p] of Object.entries(isObj(s.people) ? s.people : {})) {
       if (isHandle(h) && isObj(p)) {
         const entry = { likes: num(p.likes), replies: num(p.replies), last: num(p.last) };
@@ -643,6 +739,7 @@
       if (x.to != null && !isHandle(x.to)) continue;
       if (x.text != null && typeof x.text !== "string") continue;
       if (x.name != null && typeof x.name !== "string") continue;
+      if (x.full != null && typeof x.full !== "string") continue;
 
       const post = { id: x.id };
       if (isNonNegInt(x.views)) post.views = x.views;
@@ -656,6 +753,9 @@
       if (typeof x.text === "string") post.text = chars(x.text).slice(0, MAX_POST_TEXT).join("");
       if (typeof x.name === "string" && x.name) post.name = chars(x.name).slice(0, MAX_POST_NAME).join("");
       if (x.ad === true) post.ad = true;
+      if (typeof x.full === "string" && chars(x.full).length > MAX_POST_TEXT) post.full = chars(x.full).slice(0, MAX_TEXT).join("");
+      const card = cleanArticleCard(x.article);
+      if (card) post.article = card;
       v.push(post);
     }
     const f = (Array.isArray(p.f) ? p.f : [])
@@ -718,6 +818,13 @@
     }
     const out = { u, v, f, l, b, c, n, at: num(p.at, Date.now()) };
     if (me) out.me = me;
+    // Article bodies from the answer to the user opening an article (page-hook collectArticleBody).
+    const ab = [];
+    for (const x of Array.isArray(p.ab) ? p.ab : []) {
+      const body = isObj(x) && isId(x.id) ? cleanBody(x.b) : null;
+      if (body) ab.push({ id: x.id, b: body });
+    }
+    if (ab.length) out.ab = ab;
     return out;
   }
 
@@ -937,6 +1044,60 @@
     });
   }
 
+  // Whole texts and article bodies of saved posts (xh:savedFull), only for posts still saved.
+  async function readSavedFull() {
+    const [s, r] = await Promise.all([read(["saved"]), chrome.storage.local.get(FULL_KEY)]);
+    return cleanSavedFull(r[FULL_KEY], s.saved);
+  }
+
+  // Writes whole texts and bodies queued in a page. batch: [[id, queuedAt, data]]; apply(full, id, data) changes
+  // full[id] and returns true when it did. Like updateClearable: nothing while saved posts are off, items queued
+  // before the last clear are skipped, only posts still in the library get an entry. Entries of posts no longer
+  // saved are dropped and the budget applied on every call, so an empty batch is a sweep. A clear that lands
+  // between this read and write would leave entries the clear meant to remove; they are swept right after.
+  function updateSavedFull(batch, apply) {
+    const valid = (c) => c > 0 && c <= Date.now();
+    const sweep = async () => {
+      const [s, r] = await Promise.all([read(["saved"]), chrome.storage.local.get(FULL_KEY)]);
+      const full = isObj(r[FULL_KEY]) ? r[FULL_KEY] : {};
+      if (trimFull(full, s.saved)) await chrome.storage.local.set({ [FULL_KEY]: full });
+    };
+    const next = chain.then(async () => {
+      const [s, r] = await Promise.all([read(["settings", "saved"]), chrome.storage.local.get(FULL_KEY)]);
+      if (!s.settings.savedPosts) return;
+      const seenClear = s.settings.savedClearedAt;
+      const full = isObj(r[FULL_KEY]) ? r[FULL_KEY] : {};
+      const keep = new Set();
+      let changed = false;
+      for (const [id, at, data] of batch) {
+        if ((valid(seenClear) && at <= seenClear) || !isId(id) || !s.saved[id]) continue;
+        if (apply(full, id, data)) {
+          changed = true;
+          keep.add(id);
+        }
+      }
+      if (trimFull(full, s.saved, keep)) changed = true;
+      if (!changed) return;
+      await chrome.storage.local.set({ [FULL_KEY]: full });
+      const cleared = (await read(["settings"])).settings.savedClearedAt;
+      if (cleared !== seenClear && valid(cleared)) await sweep();
+    });
+    chain = next.catch(() => {});
+    return next;
+  }
+
+  // Options → Clear saved posts: the library, its whole texts and the clear time in one storage change, so open
+  // X tabs drop saves still waiting.
+  function clearSaved() {
+    const next = chain.then(async () => {
+      const s = await read(["settings"]);
+      s.settings.savedClearedAt = Date.now();
+      await chrome.storage.local.set({ [keyOf("settings")]: s.settings, [keyOf("saved")]: {}, [FULL_KEY]: {} });
+    });
+    chain = next.catch(() => {});
+    return next;
+  }
+
   function today(s) {
     const k = dayKey();
     return (s.days[k] = s.days[k] || { likes: 0, replies: 0, posts: 0, follows: 0, unfollows: 0, seconds: 0 });
@@ -971,7 +1132,7 @@
     // A rating line the user already closed stays closed, even if the imported file is older.
     const cur = await chrome.storage.local.get(keyOf("settings"));
     if (isObj(cur[keyOf("settings")]) && cur[keyOf("settings")].rateAskDone === true) s.settings.rateAskDone = true;
-    const out = { [VERSION_KEY]: VERSION };
+    const out = { [VERSION_KEY]: VERSION, [FULL_KEY]: s.savedFull };
     for (const part of PARTS) out[keyOf(part)] = s[part];
     await chrome.storage.local.set(out);
   }
@@ -984,10 +1145,11 @@
     await chrome.storage.local.set({
       [keyOf("settings")]: { ...DEFAULTS.settings, savedClearedAt: now, hotClearedAt: now },
       [keyOf("saved")]: {},
+      [FULL_KEY]: {},
       [keyOf("hot")]: {},
     });
     const rest = PARTS.filter((p) => p !== "settings").map(keyOf);
-    await chrome.storage.local.remove([...rest, VERSION_KEY, LEGACY_KEY, "xh:aiKey", "xh:account"]);
+    await chrome.storage.local.remove([...rest, FULL_KEY, VERSION_KEY, LEGACY_KEY, "xh:aiKey", "xh:account"]);
   }
 
   // Accounts followed by the user that do not follow back.
@@ -1058,5 +1220,5 @@
     return Math.min(8, Math.max(0, Math.round(depth * fade * 8)));
   }
 
-  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, TEXT_LIMITS, cutText, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, ACTIVE_MS, countsTime, RATE_ASK_DAYS, shouldAskRating, replyPace, dayKey, get, update, updateClearable, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine, MAX_SAVED, MAX_POST_TEXT, MAX_POST_NAME, cleanSaved, cleanSavedRecord, cleanPostCopy, capSaved, MAX_HOT, HOT_KEEP_MS, cleanHot, cleanHotRecord, capHot };
+  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, TEXT_LIMITS, cutText, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, ACTIVE_MS, countsTime, RATE_ASK_DAYS, shouldAskRating, replyPace, dayKey, get, update, updateClearable, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine, MAX_SAVED, MAX_POST_TEXT, MAX_POST_NAME, cleanSaved, cleanSavedRecord, cleanPostCopy, capSaved, FULL_KEY, FULL_BUDGET, MAX_BODY_CHARS, MAX_BODY_BLOCKS, cleanArticleCard, cleanBody, cleanSavedFullRecord, cleanSavedFull, fullSize, trimFull, readSavedFull, updateSavedFull, clearSaved, MAX_HOT, HOT_KEEP_MS, cleanHot, cleanHotRecord, capHot };
 })();

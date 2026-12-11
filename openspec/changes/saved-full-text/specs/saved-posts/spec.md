@@ -27,8 +27,8 @@ belongs to a quoted post SHALL NOT be kept for the quoting post. Image files SHA
 ### Requirement: Article body when the user opened it
 When X sends the body of an article to the page because the user opened it, and that post is in the library
 or is bookmarked within the same visit, Xhandy SHALL keep the body as text blocks with their kind, up to
-100,000 characters. Xhandy SHALL NOT open articles, scroll or request anything to get a body. An article
-whose body was never sent SHALL show that opening it on X once keeps its text.
+100,000 characters. Xhandy SHALL NOT open articles, scroll or request anything to get a body. The settings
+page SHALL say that an article's text is kept once it is opened on X.
 
 #### Scenario: Open then bookmark
 - **WHEN** the user opens an article on a page that sends its body, then bookmarks it
@@ -41,15 +41,15 @@ whose body was never sent SHALL show that opening it on X once keeps its text.
 
 #### Scenario: Page that does not send the body
 - **WHEN** the user bookmarks an article on a page that sends only the card
-- **THEN** the card is kept, no request is made, and the row says to open the article on X once
+- **THEN** the card is kept and no request is made
 
 ### Requirement: Size budget for whole texts and bodies
-The whole texts and article bodies together SHALL be kept at or under 4,000,000 characters. Over that,
+The whole texts and article bodies together SHALL be kept at or under 2,000,000 characters. Over that,
 the whole texts and bodies of the oldest saves SHALL be dropped first while their previews and cards stay.
 The settings page SHALL show how much of the budget is used.
 
 #### Scenario: Over budget
-- **WHEN** keeping a new article body would bring the total over 4,000,000 characters
+- **WHEN** keeping a new article body would bring the total over 2,000,000 characters
 - **THEN** the body is kept and the whole text or body of the oldest save is dropped, and that save still
   has its preview
 

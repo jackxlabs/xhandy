@@ -5,8 +5,8 @@
 From `saved-posts/design.md` (seen on real X 2026-12-10, structure only):
 
 - Long posts: the whole text is in `note_tweet.note_tweet_results.result.text`; `postText()` already prefers
-  it and `collectPosts` cuts it to 600. X Premium posts can be up to 25,000 characters (to confirm against
-  X's help page in task 1.1; the cap below follows whatever X states).
+  it and `collectPosts` cuts it to 600. X Premium posts can be up to 25,000 characters ("About X Premium",
+  https://help.x.com/en/using-x/x-premium, checked 2026-12-10), which is the cap below.
 - Article card, in the timeline, the bookmarks page and `TweetDetail`, on both pages:
   `tweet_results.result.article.article_results.result` with `title`, `preview_text`, `rest_id`,
   `cover_media_results.result.media_info.original_img_url` (plus width and height, not kept). A quoted
@@ -40,16 +40,19 @@ budget trim, which are all rare.
 
 ## Budget
 
-The total of `x` and `b` characters across `xh:savedFull` is kept at or under 4,000,000. Over it, entries go
-in order of their post's oldest `s` (saved at) until under. The preview and the card stay in `xh:saved`.
-Worst case 4,000,000 characters is about 4 MB of Latin text or 12 MB of Chinese in one key, written whole on
-those rare writes. Measured target: a write of a 12 MB part from the content script under 200 ms on the test
-machine (task 3.2); if it is slower, the budget goes down before release, not up. This is the place the
-library moves to IndexedDB first (service worker, per CLAUDE.md), and then the budget and full-text search
-follow.
+The total of `x` and `b` lengths across `xh:savedFull` is kept at or under 2,000,000 (String length, so an
+emoji counts twice; cheap on every write). Over it, entries go in order of their post's oldest `s` (saved at)
+until under, entries just written last. The preview and the card stay in `xh:saved`.
 
-`savedFull` is not read at start: the content script reads it only when it writes to it, and the settings
-page reads it to show the budget line ("Full texts: 1.2 of 4 million characters").
+Measured 2026-12-10 (task 3.2, headless Chromium in an extension page, all-Chinese text, five runs each):
+4,000,000 characters = 12.0 MB, write 200–340 ms (593 cold), read about 175 ms, over the 200 ms target;
+2,000,000 = 6.0 MB, write 98–110 ms (226 cold), read 72–138 ms; 1,000,000 = 3.0 MB, write 53–64 ms. The budget
+is 2,000,000. Latin text is a third of those bytes. This is the place the library moves to IndexedDB first
+(service worker, per CLAUDE.md), and then the budget and full-text search follow.
+
+`xh:savedFull` is not one of `PARTS`: `store.get()` and the content script never load it. The content script
+touches it only through `store.updateSavedFull` (which reads it to write), Options reads it for the budget
+line and for export.
 
 ## Page hook
 
@@ -74,8 +77,12 @@ page reads it to show the budget line ("Full texts: 1.2 of 4 million characters"
 - On `ab` for an id already in the library: queue its body. On `full` for a saved id without `x`: queue it.
 - On removal: delete from both parts. The queue follows the clearing rules of `saved-posts` (`savedClearedAt`,
   `store.updateClearable`); the full part uses the same clear time.
-- Row: articles show the title instead of the text, a small "Article" label, and "Open the article on X once
-  to keep its text" when there is no body yet. Reading the body in the panel is not part of this change.
+- Row: articles show the title instead of the text, with a small "Article" label; search also matches the
+  title and summary. Whether a body is kept is not shown per row: the content script would have to load
+  `xh:savedFull` for that. Options says how many articles have their text and that opening one on X keeps it.
+  Reading the body in the panel is not part of this change.
+- `fullKept` and `bodyKept` (memory) remember what this page already wrote, so seeing a saved long post again
+  does not make another write; they are emptied with the queue on a clear or when switched off.
 
 ## Settings, export, import
 

@@ -322,6 +322,39 @@ const bookmarksPage = { data: { bookmark_timeline_v2: { timeline: { instructions
   bookmarkPost("7002", "saver_two", "Thread format to study later", 1500),
 ] }] } } } };
 
+// Whole texts and articles (saved-full-text): an invented long post in a timeline, and invented X articles as X's
+// old page answers TweetDetail when the user opens one (card plus Draft.js body blocks).
+const LONG_TEXT = "Long read, invented. ".repeat(150); // 3,150 characters
+const longPage = { data: { home: { home_timeline_urt: { instructions: [{ type: "TimelineAddEntries", entries: [{
+  entryId: "tweet-7301",
+  content: { itemContent: { tweet_results: { result: {
+    __typename: "Tweet",
+    rest_id: "7301",
+    core: { user_results: { result: { __typename: "User", rest_id: "87301", legacy: { screen_name: "long_writer", name: "Long Writer" } } } },
+    legacy: { full_text: LONG_TEXT.slice(0, 275), created_at: "Mon Nov 30 08:00:00 +0000 2026" },
+    note_tweet: { note_tweet_results: { result: { text: LONG_TEXT } } },
+  } } } },
+}] }] } } } };
+const articleDetail = (id) => ({ data: { threaded_conversation_with_injections_v2: { instructions: [{ type: "TimelineAddEntries", entries: [{
+  entryId: "tweet-" + id,
+  content: { itemContent: { tweet_results: { result: {
+    __typename: "Tweet",
+    rest_id: id,
+    core: { user_results: { result: { __typename: "User", rest_id: "8" + id, legacy: { screen_name: "writer_" + id, name: "Writer " + id } } } },
+    legacy: { full_text: "", created_at: "Mon Nov 30 08:00:00 +0000 2026" },
+    article: { article_results: { result: {
+      rest_id: "9" + id,
+      title: "Invented article " + id,
+      preview_text: "Invented summary",
+      cover_media_results: { result: { media_info: { original_img_url: "https://pbs.twimg.com/media/invented-" + id + ".jpg" } } },
+      content_state: { blocks: [
+        { key: "a", type: "header-two", text: "Invented heading", data: {}, inlineStyleRanges: [], entityRanges: [] },
+        { key: "b", type: "unstyled", text: "Invented paragraph " + id, data: {}, inlineStyleRanges: [], entityRanges: [] },
+      ], entityMap: [] },
+    } } },
+  } } } },
+}] }] } } });
+
 // Hot posts: invented timeline items, built when requested so their ages are real. extra: reply, promoted,
 // following (X says the user follows the author).
 const hotPost = (id, handle, text, views, ageMs, extra = {}) => ({
@@ -407,6 +440,13 @@ try {
       const put = bookmark[1] === "CreateBookmark" || bookmark[1] === "BookmarkAdd";
       const body = { data: { [put ? "tweet_bookmark_put" : "tweet_bookmark_delete"]: "Done" } };
       return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    }
+    if (/\/graphql\/[^/]+\/HomeTimeline\?long=1$/.test(r.request().url())) {
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(longPage) });
+    }
+    const detail = r.request().url().match(/\/graphql\/[^/]+\/TweetDetail\?article=(\d+)$/);
+    if (detail) {
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(articleDetail(detail[1])) });
     }
     if (/\/graphql\/[^/]+\/HomeTimeline\?hot=1$/.test(r.request().url())) {
       const resBody = LAYOUT === "modern" ? toModernGraphQL(hotPage()) : hotPage();
@@ -913,6 +953,61 @@ try {
     await page.waitForTimeout(3000);
     assert.strictEqual(PID("222") in (await storedPart("saved")), false, "nothing is written while switched off");
     await updateSettings({ savedPosts: true });
+  });
+
+  await step("saved whole texts: a bookmarked long post keeps its whole text apart from the preview; removal drops it", async () => {
+    await setStoredPart("saved", {});
+    await setStoredPart("savedFull", {});
+    await page.evaluate(() => fetch("/i/api/graphql/lT1/HomeTimeline?long=1").then((r) => r.json()));
+    await sendBookmark("7301");
+    const full = await storedPartUntil("savedFull", (v) => v["7301"], 15000);
+    assert.strictEqual(full["7301"].x, LONG_TEXT);
+    assert.strictEqual(Array.from((await storedPart("saved"))["7301"].x).length, 600, "the list keeps the preview");
+    await sendBookmark("7301", false);
+    await storedPartUntil("savedFull", (v) => !v["7301"], 15000);
+  });
+
+  await step("saved articles: open then bookmark, or bookmark then open, keeps the card and the body; the row shows the title", async () => {
+    await setStoredPart("saved", {});
+    await setStoredPart("savedFull", {});
+    const open = (id) => page.evaluate((u) => fetch(u).then((r) => r.json()), "/i/api/graphql/tD1/TweetDetail?article=" + id);
+    await open("7401"); // the user reads it, then bookmarks it
+    await sendBookmark("7401");
+    await sendBookmark("7402"); // bookmarked from somewhere Xhandy saw nothing of
+    await storedPartUntil("saved", (v) => v["7402"]);
+    await open("7402"); // opened later
+    const full = await storedPartUntil("savedFull", (v) => v["7401"] && v["7402"], 20000);
+    assert.deepStrictEqual(full["7401"].b, [["h2", "Invented heading"], ["p", "Invented paragraph 7401"]]);
+    assert.deepStrictEqual(full["7402"].b, [["h2", "Invented heading"], ["p", "Invented paragraph 7402"]]);
+    const saved = await storedPartUntil("saved", (v) => v["7402"] && v["7402"].a);
+    assert.deepStrictEqual(saved["7401"].a, { i: "97401", t: "Invented article 7401", s: "Invented summary", c: "https://pbs.twimg.com/media/invented-7401.jpg" });
+    // The saved view shows the article's title with a label, and search finds it by title.
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    if (!(await page.locator(".xh-panel:not([hidden])").count())) await page.keyboard.press("Alt+KeyM");
+    await page.fill(".xh-panel-search", "invented article 7401");
+    await page.waitForFunction(() => document.querySelectorAll(".xh-panel .xh-post-row").length === 1);
+    assert.ok(await page.locator(".xh-panel .xh-post-row .xh-post-kind").count(), "article label");
+    assert.ok((await page.textContent(".xh-panel .xh-post-row .xh-post-text")).includes("Invented article 7401"));
+    await page.fill(".xh-panel-search", "");
+    await page.keyboard.press("Escape");
+  });
+
+  await step("saved articles: settings shows the budget line, and Clear saved posts empties the whole texts too", async () => {
+    const p = await ctx.newPage();
+    try {
+      await p.goto(`chrome-extension://${extId}/src/options/options.html#data`);
+      await p.waitForFunction(() => /\d/.test(document.getElementById("savedFullUsage").textContent));
+      const line = await p.textContent("#savedFullUsage");
+      assert.ok(/2,000,000/.test(line) && /\b2\b/.test(line), "usage line: " + line);
+      p.once("dialog", (d) => d.accept());
+      await p.click("#clearSaved");
+      await p.waitForFunction(() => /\b0\b/.test(document.getElementById("savedFullUsage").textContent.split(/[:：]/).pop()));
+    } finally {
+      await p.close();
+    }
+    assert.deepStrictEqual(await storedPart("savedFull"), {});
+    assert.deepStrictEqual(await storedPart("saved"), {});
   });
 
   // Like X: the timeline data arrives, then the posts are drawn (copies of #carol pointing at the new ids).

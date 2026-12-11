@@ -1204,3 +1204,9 @@ button.xh-about-btn:disabled { opacity: 0.6; cursor: progress; }
 .xh-about { display: block; margin-top: 8px; box-shadow: none; }
 .xh-about-status { margin: 0 0 8px; }
 .xh-about-text { display: block; box-sizing: border-box; width: 100%; padding: 6px 8px; font: inherit; color: inherit; background: var(--xh-bg); border: 1px solid var(--xh-line); border-radius: 6px; resize: vertical; }
+
+.xh-post-kind {
+  color: var(--xh-muted);
+  font-size: 12px;
+  font-weight: 600;
+}

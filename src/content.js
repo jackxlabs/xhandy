@@ -37,7 +37,13 @@
   const handleFollowers = new Map(); // handle (lowercase) -> author followers count; memory only
   const postTimes = new Map(); // post id -> created_at (ms); memory only
   const postAuthors = new Map(); // post id -> author handle; memory only
-  const postCopies = new Map(); // post id -> { n?, x?, l?, reply?, ad? } (name, text, likes); memory only
+  const postCopies = new Map(); // post id -> { n?, x?, l?, reply?, ad?, a? } (name, text, likes, article card); memory only
+  // Whole texts and article bodies, for saving a bookmarked post whole (xh:savedFull). Few and recent: a long text
+  // is seen in the timeline shortly before it is bookmarked, a body when the user is reading that article.
+  const longTexts = new Map(); // post id -> whole text longer than the preview; memory only
+  const recentBodies = new Map(); // post id -> article body [[kind, text]]; memory only
+  const MAX_LONG_TEXTS = 200;
+  const MAX_RECENT_BODIES = 5;
   const MAX_VIEWS = 5000;
   // Memory-only maps stay in arrival order: setting a key moves it to the end, and the oldest go first.
   function remember(map, key, value) {
@@ -2086,6 +2092,7 @@
     }
     payload.l.forEach(onLiked);
     if (payload.b && payload.b.length) onBookmarks(payload.b);
+    if (payload.ab && payload.ab.length) onArticleBodies(payload.ab);
     // Viewer never lands in xh:rel, even if a legacy payload included it in u.
     const users = meLower ? payload.u.filter((u) => u.handle.toLowerCase() !== meLower) : payload.u;
     if (!users.length) return;
@@ -2174,7 +2181,12 @@
     if (typeof p.likes === "number") c.l = p.likes;
     if (p.inReplyTo) c.reply = true;
     if (p.ad) c.ad = true;
+    if (p.article) c.a = p.article;
     remember(postCopies, p.id, c);
+    if (p.full) {
+      remember(longTexts, p.id, p.full);
+      trim(longTexts, MAX_LONG_TEXTS);
+    }
   }
 
   // What Xhandy knows of a post from this page's memory: { h?, n?, x?, t?, v?, l?, r? }.
@@ -2190,6 +2202,7 @@
     const v = views.get(id);
     if (v && typeof v.n === "number") out.v = v.n;
     if (typeof c.l === "number") out.l = c.l;
+    if (c.a) out.a = c.a;
     const r = replyCounts.get(id);
     if (typeof r === "number") out.r = r;
     return out;
@@ -2219,21 +2232,95 @@
     if (savedOn()) queueSaved(list);
   }
 
-  // A post saved before its data reached this page gets its text once X sends it.
+  // A post saved before its data reached this page gets its text and article card once X sends them, and its
+  // whole text when it is longer than the preview.
   function fillSavedText(posts) {
     if (!savedOn() || !S.saved) return;
     const fills = [];
+    const whole = [];
     for (const p of posts) {
       const e = S.saved[p.id];
-      if (e && !e.x && p.text) fills.push({ id: p.id, on: true, fill: true });
+      if (!e) continue;
+      if ((!e.x && p.text) || (!e.a && p.article)) fills.push({ id: p.id, on: true, fill: true });
+      if (p.full && !fullKept.has(p.id)) whole.push({ id: p.id, x: p.full });
     }
     if (fills.length) queueSaved(fills);
+    if (whole.length) queueFull(whole);
+  }
+
+  // An article body arrives when the user opens the article; kept now if the post is saved, or when it is
+  // bookmarked while still in memory.
+  function onArticleBodies(list) {
+    const whole = [];
+    for (const { id, b } of list) {
+      remember(recentBodies, id, b);
+      trim(recentBodies, MAX_RECENT_BODIES);
+      if (savedOn() && S.saved && S.saved[id] && !bodyKept.has(id)) whole.push({ id, b });
+    }
+    if (whole.length) queueFull(whole);
+  }
+
+  // ---------- whole texts and article bodies of saved posts (xh:savedFull) ----------
+  // Written rarely and on their own, so the saved list's writes stay small. The library entry must exist first:
+  // the store skips posts that are not saved.
+
+  const fullQueue = new Map(); // post id -> { x?, b?, q: queued at }
+  const fullKept = new Set(); // ids whose whole text was written from this page (memory only)
+  const bodyKept = new Set(); // ids whose article body was written from this page (memory only)
+  let fullTimer = null;
+  let fullLastWrite = 0;
+  let fullSweep = false; // a bookmark was removed: drop its whole text at the next write
+  const FULL_WRITE_GAP = 5000;
+
+  function queueFull(entries) {
+    for (const e of entries) fullQueue.set(e.id, { ...(fullQueue.get(e.id) || {}), ...e, q: Date.now() });
+    scheduleFull();
+  }
+
+  function scheduleFull() {
+    if ((!fullQueue.size && !fullSweep) || fullTimer) return;
+    fullTimer = setTimeout(flushFull, Math.max(0, FULL_WRITE_GAP - (Date.now() - fullLastWrite)));
+  }
+
+  function dropFullQueue() {
+    fullQueue.clear();
+    fullKept.clear();
+    bodyKept.clear();
+    fullSweep = false;
+    if (fullTimer) clearTimeout(fullTimer);
+    fullTimer = null;
+  }
+
+  function flushFull() {
+    fullTimer = null;
+    if (!savedOn()) return dropFullQueue();
+    const batch = [...fullQueue].map(([id, e]) => [id, e.q, e]);
+    fullQueue.clear();
+    fullSweep = false;
+    fullLastWrite = Date.now();
+    store.updateSavedFull(batch, (full, id, e) => {
+      const prev = full[id] || {};
+      const next = { ...prev };
+      if (e.x && e.x !== prev.x) next.x = e.x;
+      if (e.b && JSON.stringify(e.b) !== JSON.stringify(prev.b)) next.b = e.b;
+      if (next.x === prev.x && next.b === prev.b) return false;
+      const clean = store.cleanSavedFullRecord({ ...next, k: Date.now() });
+      if (!clean) return false;
+      full[id] = clean;
+      return true;
+    }).then(() => {
+      for (const [id, , e] of batch) {
+        if (e.x) fullKept.add(id);
+        if (e.b) bodyKept.add(id);
+      }
+    }).catch(() => {});
   }
 
   // Switched off, or the library was cleared (Options → Clear saved posts, delete all data, import; they set
   // settings.savedClearedAt): what was waiting is dropped, so a write already queued can't bring cleared posts
   // back or change the library while the feature is off. Removing the last saved post is not a clear.
   function dropSavedQueue() {
+    dropFullQueue();
     savedQueue.clear();
     if (savedTimer) clearTimeout(savedTimer);
     savedTimer = null;
@@ -2269,6 +2356,23 @@
       }
       const clean = store.cleanSavedRecord(entry);
       if (clean) s.saved[id] = clean;
+    }).then(() => {
+      // Then the whole text and body this page holds for posts just saved, and a sweep after a removal.
+      const whole = [];
+      for (const [id, b] of batch) {
+        if (!b.on) {
+          fullSweep = true;
+          fullKept.delete(id);
+          bodyKept.delete(id);
+          continue;
+        }
+        const e = { id };
+        if (longTexts.has(id) && !fullKept.has(id)) e.x = longTexts.get(id);
+        if (recentBodies.has(id) && !bodyKept.has(id)) e.b = recentBodies.get(id);
+        if (e.x || e.b) whole.push(e);
+      }
+      if (whole.length) queueFull(whole);
+      else scheduleFull();
     }).catch(() => {});
   }
 
@@ -2611,7 +2715,12 @@
       user.append(el("span", "xh-panel-name", e.n || e.h), el("span", "xh-panel-handle", "@" + e.h));
       body.append(user);
     }
-    body.append(el("span", e.x ? "xh-post-text" : "xh-post-text xh-panel-muted", e.x || t("saved_no_text")));
+    const title = e.a && e.a.t;
+    if (title) {
+      const line = el("span", "xh-post-text");
+      line.append(el("span", "xh-post-kind", t("saved_article")), " ", title);
+      body.append(line);
+    } else body.append(el("span", e.x ? "xh-post-text" : "xh-post-text xh-panel-muted", e.x || t("saved_no_text")));
     body.append(el("span", "xh-panel-meta", meta));
     a.append(makeAvatar(e.h || "x", e.n), body);
     return a;
@@ -2628,7 +2737,7 @@
 
   function postMatches(e) {
     if (!panelQuery) return true;
-    return [e.x, e.h, e.n].some((v) => typeof v === "string" && v.toLowerCase().includes(panelQuery));
+    return [e.x, e.h, e.n, e.a && e.a.t, e.a && e.a.s].some((v) => typeof v === "string" && v.toLowerCase().includes(panelQuery));
   }
 
   function renderSavedPanel(force) {
@@ -2637,7 +2746,7 @@
     const all = Object.entries(S.saved || {}).filter(([id, e]) => store.isId(id) && e && (!e.h || store.isHandle(e.h)));
     const matching = all.filter(([, e]) => postMatches(e)).sort(([, a], [, b]) => b.s - a.s);
     const shown = matching.slice(0, PANEL_MAX);
-    const key = JSON.stringify(["saved", shown.map(([id, e]) => [id, e.s, e.v, e.l, e.r, !!e.x, e.n]), all.length, panelQuery]);
+    const key = JSON.stringify(["saved", shown.map(([id, e]) => [id, e.s, e.v, e.l, e.r, !!e.x, e.n, e.a && e.a.t]), all.length, panelQuery]);
     if (!force && panelEl.dataset.key === key) return;
     panelEl.dataset.key = key;
 
