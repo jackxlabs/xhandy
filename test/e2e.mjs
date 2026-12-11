@@ -993,6 +993,22 @@ try {
     await page.keyboard.press("Escape");
   });
 
+  await step("saved whole texts: at the 3,000-save cap, the save a new bookmark pushes out loses its whole text too", async () => {
+    const full = {};
+    const saved = {};
+    for (let i = 1; i <= 3000; i++) saved[String(8000000 + i)] = { h: "cap_fill", x: "p", s: i };
+    full["8000001"] = { x: "c".repeat(700), k: 1 };
+    full["8000002"] = { x: "d".repeat(700), k: 1 };
+    await setStoredPart("saved", saved);
+    await setStoredPart("savedFull", full);
+    await page.waitForTimeout(500); // the tab sees the full library
+    await sendBookmark("7501"); // a short post: no whole text of its own to write
+    const left = await storedPartUntil("savedFull", (v) => !v["8000001"], 20000);
+    assert.ok(left["8000002"], "only the save that left the library loses its whole text");
+    await setStoredPart("saved", {});
+    await setStoredPart("savedFull", {});
+  });
+
   await step("saved articles: settings shows the budget line, and Clear saved posts empties the whole texts too", async () => {
     const p = await ctx.newPage();
     try {

@@ -50,9 +50,13 @@ Measured 2026-12-10 (task 3.2, headless Chromium in an extension page, all-Chine
 is 2,000,000. Latin text is a third of those bytes. This is the place the library moves to IndexedDB first
 (service worker, per CLAUDE.md), and then the budget and full-text search follow.
 
-`xh:savedFull` is not one of `PARTS`: `store.get()` and the content script never load it. The content script
-touches it only through `store.updateSavedFull` (which reads it to write), Options reads it for the budget
-line and for export.
+`xh:savedFull` is not one of `PARTS`: `store.get()` and the content script never load it. It is written whole,
+so every writer goes through the service worker one after another: X tabs send their queued items
+(`xh-full-write`, run by `store.updateSavedFull`), and an import sends the file's whole texts (`xh-full-import`,
+`store.importSavedFull`) after `replaceAll` wrote the rest and emptied the key. Without that, a write a tab
+prepared before an import, or a second tab's write, would put back the whole key it had read (found in review,
+2026-12-10). Clear saved posts and Delete all data write directly: a write landing after them is swept, since
+its posts are no longer saved. Options reads the key for the budget line and for export.
 
 ## Page hook
 

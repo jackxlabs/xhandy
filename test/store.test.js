@@ -2791,14 +2791,18 @@ test("clearSaved empties the library and its whole texts with the clear time in 
 test("export and import carry whole texts; orphans and bad entries are dropped; old exports import", async () => {
   const chrome = fakeChrome({ "xh:v": 6 });
   const store = loadStore(chrome);
-  await store.replaceAll({
+  const file = {
     saved: { 1: { ...savedAt(1), a: { i: "91", t: "Title" } }, 2: savedAt(2) },
     savedFull: { 1: { x: longText(), b: [["p", "Body"]], k: 1 }, 2: { x: "short", k: 1 }, 3: { x: longText(), k: 1 } },
-  });
+  };
+  await store.replaceAll(file);
+  assert.deepStrictEqual(chrome.data["xh:savedFull"], {}, "replaceAll empties it; importSavedFull writes the file's");
+  await store.importSavedFull(file.savedFull);
   assert.deepStrictEqual(chrome.data["xh:savedFull"], { 1: { x: longText(), b: [["p", "Body"]], k: 1 } });
   assert.deepStrictEqual(await store.readSavedFull(), chrome.data["xh:savedFull"]);
   assert.strictEqual((await store.get()).savedFull, undefined, "store.get() never loads whole texts");
   await store.replaceAll({ saved: { 1: savedAt(1) } });
+  await store.importSavedFull(undefined);
   assert.deepStrictEqual(chrome.data["xh:savedFull"], {});
   assert.strictEqual(Object.keys(chrome.data["xh:saved"]).length, 1);
 });
@@ -2818,4 +2822,39 @@ test("cleanRelations passes whole texts, article cards and article bodies, and d
   assert.strictEqual(p.v.find((x) => x.id === "2").full, undefined);
   assert.strictEqual(p.v.some((x) => x.id === "3"), false, "a wrong type drops the post, like other fields");
   assert.deepStrictEqual(p.ab, [{ id: "1", b: [["p", "Body"]] }]);
+});
+
+test("an import's whole texts stay when an X tab's write was prepared before it (writes and imports share one queue)", async () => {
+  const now = Date.now();
+  const chrome = fakeChrome({ "xh:v": 6, "xh:settings": { savedPosts: true }, "xh:saved": { 1: savedAt(now - 5000) }, "xh:savedFull": { 1: { x: longText("o"), k: 1 } } });
+  const store = loadStore(chrome);
+  const file = { saved: { 1: savedAt(now - 5000), 2: savedAt(now - 4000) }, savedFull: { 1: { x: longText("i"), k: 2 }, 2: { x: longText("j"), k: 2 } } };
+  // Options imports a backup holding the same post in the last gap of an X tab's write: after its checks, before
+  // its storage write. The import's whole texts must still win.
+  const set = chrome.storage.local.set;
+  let armed = true;
+  let imported;
+  chrome.storage.local.set = async (obj) => {
+    if (armed && "xh:savedFull" in obj) {
+      armed = false;
+      await store.replaceAll(file);
+      imported = store.importSavedFull(file.savedFull);
+      for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); // an import not queued would finish here
+    }
+    return set(obj);
+  };
+  await store.updateSavedFull([["1", now - 10, { x: longText("p") }]], store.applyFullItem);
+  await imported;
+  assert.deepStrictEqual(chrome.data["xh:savedFull"], file.savedFull);
+});
+
+test("applyFullItem keeps a new whole text or body and reports when nothing changed", () => {
+  const store = loadStore(fakeChrome());
+  const full = {};
+  assert.strictEqual(store.applyFullItem(full, "1", { x: longText() }), true);
+  assert.strictEqual(store.applyFullItem(full, "1", { x: longText() }), false, "same text: no write");
+  assert.strictEqual(store.applyFullItem(full, "1", { b: [["p", "Body"]] }), true);
+  assert.deepStrictEqual(Object.keys(full["1"]).sort(), ["b", "k", "x"]);
+  assert.strictEqual(store.applyFullItem(full, "2", { x: "short" }), false, "nothing worth keeping");
+  assert.strictEqual(store.applyFullItem(full, "3", null), false);
 });

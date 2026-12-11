@@ -1053,8 +1053,11 @@
   // Writes whole texts and bodies queued in a page. batch: [[id, queuedAt, data]]; apply(full, id, data) changes
   // full[id] and returns true when it did. Like updateClearable: nothing while saved posts are off, items queued
   // before the last clear are skipped, only posts still in the library get an entry. Entries of posts no longer
-  // saved are dropped and the budget applied on every call, so an empty batch is a sweep. A clear that lands
-  // between this read and write would leave entries the clear meant to remove; they are swept right after.
+  // saved are dropped and the budget applied on every call, so an empty batch is a sweep. The whole key is
+  // written back, so in the extension every writer goes through the service worker, one after another (X tabs'
+  // writes and importSavedFull); Clear saved posts and Delete all data write directly. A clear landing while a
+  // write is prepared: the clear time is read again before the write, which is dropped when it changed, and the
+  // sweep after the write removes posts the clear took out of the library if it landed in the last gap.
   function updateSavedFull(batch, apply) {
     const valid = (c) => c > 0 && c <= Date.now();
     const sweep = async () => {
@@ -1078,9 +1081,35 @@
       }
       if (trimFull(full, s.saved, keep)) changed = true;
       if (!changed) return;
+      if ((await read(["settings"])).settings.savedClearedAt !== seenClear) return;
       await chrome.storage.local.set({ [FULL_KEY]: full });
       const cleared = (await read(["settings"])).settings.savedClearedAt;
       if (cleared !== seenClear && valid(cleared)) await sweep();
+    });
+    chain = next.catch(() => {});
+    return next;
+  }
+
+  // One queued item of a page: keeps a new whole text or body for the post; false when nothing changed.
+  function applyFullItem(full, id, e) {
+    if (!isObj(e)) return false;
+    const prev = isObj(full[id]) ? full[id] : {};
+    const next = { ...prev };
+    if (typeof e.x === "string" && e.x !== prev.x) next.x = e.x;
+    if (Array.isArray(e.b) && JSON.stringify(e.b) !== JSON.stringify(prev.b)) next.b = e.b;
+    if (next.x === prev.x && next.b === prev.b) return false;
+    const clean = cleanSavedFullRecord({ ...next, k: Date.now() });
+    if (!clean) return false;
+    full[id] = clean;
+    return true;
+  }
+
+  // The whole texts of an imported file, after replaceAll wrote the rest (and emptied this key). In the extension
+  // this runs in the service worker, behind the writes X tabs sent there before the import.
+  function importSavedFull(raw) {
+    const next = chain.then(async () => {
+      const s = await read(["saved"]);
+      await chrome.storage.local.set({ [FULL_KEY]: cleanSavedFull(raw, s.saved) });
     });
     chain = next.catch(() => {});
     return next;
@@ -1132,7 +1161,9 @@
     // A rating line the user already closed stays closed, even if the imported file is older.
     const cur = await chrome.storage.local.get(keyOf("settings"));
     if (isObj(cur[keyOf("settings")]) && cur[keyOf("settings")].rateAskDone === true) s.settings.rateAskDone = true;
-    const out = { [VERSION_KEY]: VERSION, [FULL_KEY]: s.savedFull };
+    // Whole texts are written afterwards by importSavedFull, in the service worker that also writes X tabs'
+    // whole texts, so a write a tab prepared before this import can't land over the imported ones.
+    const out = { [VERSION_KEY]: VERSION, [FULL_KEY]: {} };
     for (const part of PARTS) out[keyOf(part)] = s[part];
     await chrome.storage.local.set(out);
   }
@@ -1220,5 +1251,5 @@
     return Math.min(8, Math.max(0, Math.round(depth * fade * 8)));
   }
 
-  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, TEXT_LIMITS, cutText, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, ACTIVE_MS, countsTime, RATE_ASK_DAYS, shouldAskRating, replyPace, dayKey, get, update, updateClearable, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine, MAX_SAVED, MAX_POST_TEXT, MAX_POST_NAME, cleanSaved, cleanSavedRecord, cleanPostCopy, capSaved, FULL_KEY, FULL_BUDGET, MAX_BODY_CHARS, MAX_BODY_BLOCKS, cleanArticleCard, cleanBody, cleanSavedFullRecord, cleanSavedFull, fullSize, trimFull, readSavedFull, updateSavedFull, clearSaved, MAX_HOT, HOT_KEEP_MS, cleanHot, cleanHotRecord, capHot };
+  XH.store = { PARTS, DEFAULTS, SETTING_RANGES, TEXT_LIMITS, cutText, clampSetting, MAX_REPLIED, MAX_IN_SEEN, MAX_PACE, MAX_KEYS, MAX_NOTES, MAX_MINE, MAX_NOTE_TEXT, MAX_NOTE_TAGS, MAX_TAG_LEN, NOTE_STATUS, ACTIVE_MS, countsTime, RATE_ASK_DAYS, shouldAskRating, replyPace, dayKey, get, update, updateClearable, today, person, onChange, replaceAll, reset, isHandle, isId, isNonNegInt, cleanRelations, nextRel, relAfterFriendship, untriple, prunePace, cleanNote, saveNote, renameNote, notFollowingBack, quietKeys, tintLevel, cleanRelEntry, cleanMine, cleanMineRecord, capMine, trimMine: capMine, MAX_SAVED, MAX_POST_TEXT, MAX_POST_NAME, cleanSaved, cleanSavedRecord, cleanPostCopy, capSaved, FULL_KEY, FULL_BUDGET, MAX_BODY_CHARS, MAX_BODY_BLOCKS, cleanArticleCard, cleanBody, cleanSavedFullRecord, cleanSavedFull, fullSize, trimFull, readSavedFull, updateSavedFull, applyFullItem, importSavedFull, clearSaved, MAX_HOT, HOT_KEEP_MS, cleanHot, cleanHotRecord, capHot };
 })();

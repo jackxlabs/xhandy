@@ -1,4 +1,4 @@
-importScripts('lib/ai.js', 'account.js');
+importScripts('lib/ai.js', 'account.js', 'lib/store.js');
 const ai = globalThis.XH.ai;
 const active = new Map();
 async function readJson(res, controller) {
@@ -93,6 +93,22 @@ chrome.storage.onChanged.addListener((changes, area) => {
       for (const c of active.values()) c.abort();
     }
   }
+});
+// Whole texts and article bodies of saved posts (xh:savedFull) are written here only, one write after another, so
+// two X tabs, or a tab and an import, never write the whole key over each other.
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (!message || !['xh-full-write', 'xh-full-import'].includes(message.type)) return;
+  const store = globalThis.XH.store;
+  const caller = allowed(sender);
+  if (message.type === 'xh-full-write') {
+    if (caller !== 'content' || !Array.isArray(message.batch)) { reply({ error: 'sender' }); return; }
+    const batch = message.batch.slice(0, 500).filter((i) => Array.isArray(i) && store.isId(i[0]) && Number.isFinite(i[1]));
+    store.updateSavedFull(batch, store.applyFullItem).then(() => reply({ ok: true }), () => reply({ error: 'store' }));
+    return true;
+  }
+  if (caller !== 'options') { reply({ error: 'sender' }); return; }
+  store.importSavedFull(message.savedFull).then(() => reply({ ok: true }), () => reply({ error: 'store' }));
+  return true;
 });
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (!message || !['xh-ai-generate', 'xh-ai-test', 'xh-ai-about', 'xh-ai-options', 'xh-ai-cancel', 'xh-account-status', 'xh-account-logout', 'xh-account-options'].includes(message.type)) return;

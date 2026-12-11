@@ -585,7 +585,11 @@
     if (file.size > MAX_IMPORT_BYTES) return alert(XH.t("opt_import_too_big", { mb: MAX_IMPORT_BYTES / 1048576 }));
     if (!confirm(XH.t("opt_import_confirm"))) return;
     try {
-      await store.replaceAll(JSON.parse(await file.text()));
+      const data = JSON.parse(await file.text());
+      await store.replaceAll(data);
+      // Whole texts go through the service worker, after any write an X tab sent there before this import.
+      const r = await chrome.runtime.sendMessage({ type: "xh-full-import", savedFull: data && data.savedFull }).catch(() => null);
+      if (!r || !r.ok) await store.importSavedFull(data && data.savedFull);
       await load();
       $("status").textContent = XH.t("opt_imported");
     } catch (err) {

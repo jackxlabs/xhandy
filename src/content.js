@@ -2298,17 +2298,9 @@
     fullQueue.clear();
     fullSweep = false;
     fullLastWrite = Date.now();
-    store.updateSavedFull(batch, (full, id, e) => {
-      const prev = full[id] || {};
-      const next = { ...prev };
-      if (e.x && e.x !== prev.x) next.x = e.x;
-      if (e.b && JSON.stringify(e.b) !== JSON.stringify(prev.b)) next.b = e.b;
-      if (next.x === prev.x && next.b === prev.b) return false;
-      const clean = store.cleanSavedFullRecord({ ...next, k: Date.now() });
-      if (!clean) return false;
-      full[id] = clean;
-      return true;
-    }).then(() => {
+    // Written by the service worker, behind other tabs' writes and imports (store.updateSavedFull there).
+    chrome.runtime.sendMessage({ type: "xh-full-write", batch }).then((r) => {
+      if (!r || !r.ok) return;
       for (const [id, , e] of batch) {
         if (e.x) fullKept.add(id);
         if (e.b) bodyKept.add(id);
@@ -2371,6 +2363,8 @@
         if (recentBodies.has(id) && !bodyKept.has(id)) e.b = recentBodies.get(id);
         if (e.x || e.b) whole.push(e);
       }
+      // At the 3,000-save cap a new save drops the oldest one from the library: sweep its whole text too.
+      if (S.saved && Object.keys(S.saved).length >= store.MAX_SAVED && batch.some(([, b]) => b.on && !b.fill)) fullSweep = true;
       if (whole.length) queueFull(whole);
       else scheduleFull();
     }).catch(() => {});
