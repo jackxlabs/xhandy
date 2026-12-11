@@ -32,7 +32,10 @@ were checked on a second article (old page again): `content_state` is `{blocks[]
 `key`, `text`, `type`, `data`, `inlineStyleRanges[]`, `entityRanges[]` (Draft.js style); `entityMap` is an array of
 `{key, value:{type, mutability, data:{entityKey, mediaItems}}}` (19 entries there, the first one media). That
 article: 69 blocks, the 37 with at least 20 characters held 2,480 characters. So a bookmarked article can always keep title, summary and cover; the body only when the
-user opened it on a page that sends it.
+user opened it on a page that sends it. To find where the new page gets the body, Jack runs
+`probe-article.js` (in this folder; steps in its first comment line) in the X console once his account is on
+the new page. It prints field paths, block counts and lengths only, never text, and also parses multipart
+responses.
 
 The first task is a manual check in DevTools on a real account that these names and shapes hold, on both the
 old and the modern X layout. Fixtures are then written by hand with invented ids and text in that shape.
