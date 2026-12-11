@@ -2878,3 +2878,13 @@ test("Clear saved posts during an import of whole texts leaves nothing behind (s
   assert.deepStrictEqual(chrome.data["xh:saved"], {});
   assert.deepStrictEqual(chrome.data["xh:savedFull"], {}, "a cleared library keeps no whole text");
 });
+
+test("updateSavedFull answers with the ids now stored, not the ones it skipped", async () => {
+  const now = Date.now();
+  const chrome = fakeChrome({ "xh:v": 6, "xh:settings": { savedPosts: true, savedClearedAt: now - 1000 }, "xh:saved": { 1: savedAt(1), 2: savedAt(2), 3: savedAt(3) }, "xh:savedFull": { 3: { x: longText("s"), k: 1 } } });
+  const store = loadStore(chrome);
+  const kept = await store.updateSavedFull([["1", now, { x: longText() }], ["2", now - 2000, { x: longText() }], ["3", now, { x: longText("s") }], ["4", now, { x: longText() }]], store.applyFullItem);
+  assert.deepStrictEqual(kept.sort(), ["1", "3"], "2 was queued before the clear, 4 is not saved; 3 was already stored");
+  chrome.data["xh:settings"].savedPosts = false;
+  assert.deepStrictEqual(await store.updateSavedFull([["1", now, { x: longText("n") }]], store.applyFullItem), []);
+});

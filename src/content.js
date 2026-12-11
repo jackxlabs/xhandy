@@ -2270,6 +2270,7 @@
   let fullTimer = null;
   let fullLastWrite = 0;
   let fullSweep = false; // a bookmark was removed: drop its whole text at the next write
+  let fullGen = 0; // bumped when the queue is dropped, so a late answer to an earlier write marks nothing
   const FULL_WRITE_GAP = 5000;
 
   function queueFull(entries) {
@@ -2287,6 +2288,7 @@
   }
 
   function dropFullQueue() {
+    fullGen++;
     fullQueue.clear();
     fullKept.clear();
     bodyKept.clear();
@@ -2303,9 +2305,12 @@
     fullSweep = false;
     fullLastWrite = Date.now();
     // Written by the service worker, behind other tabs' writes and imports (store.updateSavedFull there).
+    const gen = fullGen;
     chrome.runtime.sendMessage({ type: "xh-full-write", batch }).then((r) => {
-      if (!r || !r.ok) return;
+      if (!r || !r.ok || !Array.isArray(r.kept) || gen !== fullGen) return;
+      const kept = new Set(r.kept);
       for (const [id, , e] of batch) {
+        if (!kept.has(id)) continue;
         if (e.x) fullKept.add(id);
         if (e.b) bodyKept.add(id);
       }

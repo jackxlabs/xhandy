@@ -1065,26 +1065,35 @@
       const full = isObj(r[FULL_KEY]) ? r[FULL_KEY] : {};
       if (trimFull(full, s.saved)) await chrome.storage.local.set({ [FULL_KEY]: full });
     };
+    // Resolves to the ids whose item is now stored (written, or already there unchanged), so a page marks only
+    // those as kept; skipped items are not.
     const next = chain.then(async () => {
       const [s, r] = await Promise.all([read(["settings", "saved"]), chrome.storage.local.get(FULL_KEY)]);
-      if (!s.settings.savedPosts) return;
+      if (!s.settings.savedPosts) return [];
       const seenClear = s.settings.savedClearedAt;
       const full = isObj(r[FULL_KEY]) ? r[FULL_KEY] : {};
       const keep = new Set();
+      const stored = new Set();
       let changed = false;
       for (const [id, at, data] of batch) {
         if ((valid(seenClear) && at <= seenClear) || !isId(id) || !s.saved[id]) continue;
         if (apply(full, id, data)) {
           changed = true;
           keep.add(id);
-        }
+          stored.add(id);
+        } else if (full[id]) stored.add(id);
       }
       if (trimFull(full, s.saved, keep)) changed = true;
-      if (!changed) return;
-      if ((await read(["settings"])).settings.savedClearedAt !== seenClear) return;
+      for (const id of stored) if (!full[id]) stored.delete(id); // dropped again by the budget
+      if (!changed) return [...stored];
+      if ((await read(["settings"])).settings.savedClearedAt !== seenClear) return [];
       await chrome.storage.local.set({ [FULL_KEY]: full });
       const cleared = (await read(["settings"])).settings.savedClearedAt;
-      if (cleared !== seenClear && valid(cleared)) await sweep();
+      if (cleared !== seenClear && valid(cleared)) {
+        await sweep();
+        return [];
+      }
+      return [...stored];
     });
     chain = next.catch(() => {});
     return next;

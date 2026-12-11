@@ -103,7 +103,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message.type === 'xh-full-write') {
     if (caller !== 'content' || !Array.isArray(message.batch)) { reply({ error: 'sender' }); return; }
     const batch = message.batch.slice(0, 500).filter((i) => Array.isArray(i) && store.isId(i[0]) && Number.isFinite(i[1]));
-    store.updateSavedFull(batch, store.applyFullItem).then(() => reply({ ok: true }), () => reply({ error: 'store' }));
+    store.updateSavedFull(batch, store.applyFullItem).then((kept) => reply({ ok: true, kept }), () => reply({ error: 'store' }));
     return true;
   }
   if (caller !== 'options') { reply({ error: 'sender' }); return; }
