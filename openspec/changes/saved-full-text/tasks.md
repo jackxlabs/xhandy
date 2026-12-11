@@ -44,7 +44,7 @@
 
 ## 5. Docs and release checks
 
-- [ ] 5.1 README (Privacy, 中文说明), PRIVACY.md, `openspec/config.yaml` parts list; check whether
+- [x] 5.1 README (Privacy, 中文说明), PRIVACY.md, `openspec/config.yaml` parts list; check whether
   xhandy.app's privacy page describes what the extension keeps locally and update it if so (xhandy-web
   repository). Verify: reread against proposal.md "How the rules are kept"; `npm test` and e2e counts, one
   layout at a time.
@@ -70,3 +70,5 @@
   test of how the content script handles the worker's answer (`kept`, `fullGen`) needs a content-script
   harness this repository does not have (the same gap as other content-only paths); the seven lines are
   covered by reading and by the e2e steps that store whole texts.
+
+- 5.1 (ceo-28, 2026-12-10): xhandy.app privacy page v14 written and fact-checked (xhandy-web branch `copy/privacy-library` @ `6ab3ec6`, not deployed: deploy with the release that ships this library). The fact check also corrected PRIVACY.md (`2564ee5`).
