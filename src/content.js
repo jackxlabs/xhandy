@@ -1088,6 +1088,12 @@
     return !!el.closest('input, textarea, [contenteditable="true"], [role="textbox"]');
   }
 
+  // The panel's own search box takes focus when the panel opens; a panel shortcut pressed there still
+  // works, so the key that opened a view also closes it.
+  function typingOutsidePanel(el) {
+    return isTyping(el) && !(panelEl && panelEl.contains(el));
+  }
+
   // Page scripts can fire fake clicks and keys; only the user's own ones count or change anything.
   document.addEventListener(
     "click",
@@ -1578,7 +1584,7 @@
         if (S && S.settings && S.settings.keyAccounts) {
           togglePanel(null, "keys");
         }
-      } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyR" && !isTyping(e.target)) {
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyR" && !typingOutsidePanel(e.target)) {
         e.preventDefault();
         if (S && S.settings && S.settings.review) {
           togglePanel(null, "review");
@@ -1593,10 +1599,10 @@
         if (S && S.settings && S.settings.topPosts) {
           handleAltB();
         }
-      } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyM" && !isTyping(e.target)) {
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyM" && !typingOutsidePanel(e.target)) {
         e.preventDefault();
         if (savedOn()) togglePanel(null, "saved");
-      } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyT" && !isTyping(e.target)) {
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyT" && !typingOutsidePanel(e.target)) {
         e.preventDefault();
         if (hotOn()) togglePanel(null, "hot");
       } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyN" && !isTyping(e.target)) {

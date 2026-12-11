@@ -896,6 +896,12 @@ try {
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
     await page.keyboard.press("Alt+KeyM");
     await page.waitForSelector(".xh-panel:not([hidden]) .xh-post-row");
+    // Focus is now in the panel's search box; Alt+M there closes the view, and opens it again.
+    assert.ok(await page.evaluate(() => document.activeElement.classList.contains("xh-panel-search")));
+    await page.keyboard.press("Alt+KeyM");
+    await page.waitForSelector(".xh-panel", { state: "hidden" });
+    await page.keyboard.press("Alt+KeyM");
+    await page.waitForSelector(".xh-panel:not([hidden]) .xh-post-row");
     assert.strictEqual(await page.locator(".xh-panel .xh-post-row").count(), 2);
     await page.fill(".xh-panel-search", "THREAD FORMAT");
     await page.waitForFunction(() => document.querySelectorAll(".xh-panel .xh-post-row").length === 1);
@@ -1126,6 +1132,15 @@ try {
   await step("hot posts: Alt+T opens the view sorted by views per hour; following tab, search, and the tab restored on reload", async () => {
     await page.keyboard.press("Escape");
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await page.keyboard.press("Alt+KeyT");
+    await page.waitForSelector('.xh-panel:not([hidden]) .xh-post-row[href="/hot_fast/status/88001"]');
+    // Alt+T in the panel's search box closes the view; Alt+M there switches to saved posts.
+    await page.keyboard.press("Alt+KeyT");
+    await page.waitForSelector(".xh-panel", { state: "hidden" });
+    await page.keyboard.press("Alt+KeyT");
+    await page.waitForSelector('.xh-panel:not([hidden]) .xh-post-row[href="/hot_fast/status/88001"]');
+    await page.keyboard.press("Alt+KeyM");
+    await page.waitForSelector(".xh-panel:not([hidden]) .xh-hot-tab", { state: "detached" });
     await page.keyboard.press("Alt+KeyT");
     await page.waitForSelector('.xh-panel:not([hidden]) .xh-post-row[href="/hot_fast/status/88001"]');
     const hrefs = () => page.$$eval(".xh-panel .xh-post-row", (rows) => rows.map((r) => r.getAttribute("href")));
