@@ -55,8 +55,11 @@ so every writer goes through the service worker one after another: X tabs send t
 (`xh-full-write`, run by `store.updateSavedFull`), and an import sends the file's whole texts (`xh-full-import`,
 `store.importSavedFull`) after `replaceAll` wrote the rest and emptied the key. Without that, a write a tab
 prepared before an import, or a second tab's write, would put back the whole key it had read (found in review,
-2026-12-10). Clear saved posts and Delete all data write directly: a write landing after them is swept, since
-its posts are no longer saved. Options reads the key for the budget line and for export.
+2026-12-10). Clear saved posts and Delete all data run there too (`xh-full-clear`, `xh-reset`), so an import
+being written can't bring whole texts back after them; if the worker does not answer, Options clears by itself
+(deleting must not fail). A tab keeps each item's first queued time, so items queued before an import or a clear
+are skipped even when the tab sends them later. A failed import of whole texts is reported, not retried around
+the queue. Options reads the key for the budget line and for export.
 
 ## Page hook
 

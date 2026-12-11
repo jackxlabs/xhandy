@@ -2273,7 +2273,11 @@
   const FULL_WRITE_GAP = 5000;
 
   function queueFull(entries) {
-    for (const e of entries) fullQueue.set(e.id, { ...(fullQueue.get(e.id) || {}), ...e, q: Date.now() });
+    // q: when the item was first queued here (a save keeps its own); an item queued before a clear is skipped.
+    for (const e of entries) {
+      const prev = fullQueue.get(e.id);
+      fullQueue.set(e.id, { ...(prev || {}), ...e, q: Math.min(prev ? prev.q : Infinity, e.q || Date.now()) });
+    }
     scheduleFull();
   }
 
@@ -2358,7 +2362,7 @@
           bodyKept.delete(id);
           continue;
         }
-        const e = { id };
+        const e = { id, q: b.q };
         if (longTexts.has(id) && !fullKept.has(id)) e.x = longTexts.get(id);
         if (recentBodies.has(id) && !bodyKept.has(id)) e.b = recentBodies.get(id);
         if (e.x || e.b) whole.push(e);

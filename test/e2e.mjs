@@ -1010,15 +1010,20 @@ try {
   });
 
   await step("saved articles: settings shows the budget line, and Clear saved posts empties the whole texts too", async () => {
+    // Two saved articles with 100-character bodies, set up here so the step does not depend on the ones before.
+    const now = Date.now();
+    const card = (id) => ({ h: "writer_" + id, s: now, a: { i: "9" + id, t: "Article " + id } });
+    await setStoredPart("saved", { 7601: card("7601"), 7602: card("7602") });
+    await setStoredPart("savedFull", { 7601: { b: [["p", "a".repeat(100)]], k: now }, 7602: { b: [["p", "b".repeat(100)]], k: now } });
     const p = await ctx.newPage();
     try {
       await p.goto(`chrome-extension://${extId}/src/options/options.html#data`);
       await p.waitForFunction(() => /\d/.test(document.getElementById("savedFullUsage").textContent));
       const line = await p.textContent("#savedFullUsage");
-      assert.ok(/2,000,000/.test(line) && /\b2\b/.test(line), "usage line: " + line);
+      assert.ok(/: 200 of 2,000,000 characters, 2 articles with their text/.test(line), "usage line: " + line);
       p.once("dialog", (d) => d.accept());
       await p.click("#clearSaved");
-      await p.waitForFunction(() => /\b0\b/.test(document.getElementById("savedFullUsage").textContent.split(/[:：]/).pop()));
+      await p.waitForFunction(() => /: 0 of 2,000,000 characters, 0 articles/.test(document.getElementById("savedFullUsage").textContent));
     } finally {
       await p.close();
     }

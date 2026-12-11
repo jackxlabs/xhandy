@@ -1054,10 +1054,10 @@
   // full[id] and returns true when it did. Like updateClearable: nothing while saved posts are off, items queued
   // before the last clear are skipped, only posts still in the library get an entry. Entries of posts no longer
   // saved are dropped and the budget applied on every call, so an empty batch is a sweep. The whole key is
-  // written back, so in the extension every writer goes through the service worker, one after another (X tabs'
-  // writes and importSavedFull); Clear saved posts and Delete all data write directly. A clear landing while a
-  // write is prepared: the clear time is read again before the write, which is dropped when it changed, and the
-  // sweep after the write removes posts the clear took out of the library if it landed in the last gap.
+  // written back, so in the extension every writer of it runs in the service worker, on this one queue: X tabs'
+  // writes, importSavedFull, clearSaved and reset. Items queued before the last clear are skipped (a tab keeps
+  // each item's first queued time). The clear time is read again before the write and the sweep after it stay
+  // as a second line for writers outside the extension's pages (tests, a future caller).
   function updateSavedFull(batch, apply) {
     const valid = (c) => c > 0 && c <= Date.now();
     const sweep = async () => {
@@ -1171,7 +1171,14 @@
   // Deletes everything. The first write empties the saved and hot posts and sets settings.savedClearedAt and
   // hotClearedAt in one storage change, so open X tabs drop posts still waiting before they could write them
   // back; settings stay as defaults with only those times.
-  async function reset() {
+  // In the extension this runs in the service worker, on the same queue as the whole texts' writes.
+  function reset() {
+    const next = chain.then(resetNow);
+    chain = next.catch(() => {});
+    return next;
+  }
+
+  async function resetNow() {
     const now = Date.now();
     await chrome.storage.local.set({
       [keyOf("settings")]: { ...DEFAULTS.settings, savedClearedAt: now, hotClearedAt: now },

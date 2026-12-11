@@ -97,7 +97,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // Whole texts and article bodies of saved posts (xh:savedFull) are written here only, one write after another, so
 // two X tabs, or a tab and an import, never write the whole key over each other.
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (!message || !['xh-full-write', 'xh-full-import'].includes(message.type)) return;
+  if (!message || !['xh-full-write', 'xh-full-import', 'xh-full-clear', 'xh-reset'].includes(message.type)) return;
   const store = globalThis.XH.store;
   const caller = allowed(sender);
   if (message.type === 'xh-full-write') {
@@ -107,7 +107,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     return true;
   }
   if (caller !== 'options') { reply({ error: 'sender' }); return; }
-  store.importSavedFull(message.savedFull).then(() => reply({ ok: true }), () => reply({ error: 'store' }));
+  const task = message.type === 'xh-full-import' ? store.importSavedFull(message.savedFull)
+    : message.type === 'xh-full-clear' ? store.clearSaved() : store.reset();
+  task.then(() => reply({ ok: true }), () => reply({ error: 'store' }));
   return true;
 });
 chrome.runtime.onMessage.addListener((message, sender, reply) => {

@@ -549,6 +549,9 @@
     }
   });
 
+  // Writes of the saved posts' whole texts run in the service worker, one after another (store.updateSavedFull).
+  const worker = (message) => chrome.runtime.sendMessage(message).catch(() => null);
+
   // How much of the budget for whole texts and article bodies of saved posts is used.
   async function renderSavedFullUsage() {
     const out = $("savedFullUsage");
@@ -588,9 +591,9 @@
       const data = JSON.parse(await file.text());
       await store.replaceAll(data);
       // Whole texts go through the service worker, after any write an X tab sent there before this import.
-      const r = await chrome.runtime.sendMessage({ type: "xh-full-import", savedFull: data && data.savedFull }).catch(() => null);
-      if (!r || !r.ok) await store.importSavedFull(data && data.savedFull);
+      const r = await worker({ type: "xh-full-import", savedFull: data && data.savedFull });
       await load();
+      if (!r || !r.ok) return alert(XH.t("opt_import_full_failed"));
       $("status").textContent = XH.t("opt_imported");
     } catch (err) {
       alert(XH.t("opt_invalid_file", { msg: err.message }));
@@ -601,7 +604,10 @@
   if (clearBtn) {
     clearBtn.addEventListener("click", async () => {
       if (!confirm(XH.t("opt_reset_confirm"))) return;
-      await store.reset(); // also tells open X tabs to drop saves still waiting
+      // In the service worker, after whole-text writes X tabs sent there; also tells open X tabs to drop saves
+      // still waiting. shortcut: if the worker does not answer, the page deletes by itself: deleting must not fail.
+      const r = await worker({ type: "xh-reset" });
+      if (!r || !r.ok) await store.reset();
       await load();
     });
   }
@@ -611,7 +617,9 @@
   if (clearSavedBtn) {
     clearSavedBtn.addEventListener("click", async () => {
       if (!confirm(XH.t("opt_clear_saved_confirm"))) return;
-      await store.clearSaved(); // whole texts too; open X tabs drop saves still waiting
+      // Whole texts too, in the service worker like Delete all data (same shortcut when it does not answer).
+      const r = await worker({ type: "xh-full-clear" });
+      if (!r || !r.ok) await store.clearSaved();
       renderSavedFullUsage();
     });
   }

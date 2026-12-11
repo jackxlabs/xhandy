@@ -2858,3 +2858,23 @@ test("applyFullItem keeps a new whole text or body and reports when nothing chan
   assert.strictEqual(store.applyFullItem(full, "2", { x: "short" }), false, "nothing worth keeping");
   assert.strictEqual(store.applyFullItem(full, "3", null), false);
 });
+
+test("Clear saved posts during an import of whole texts leaves nothing behind (same queue)", async () => {
+  const chrome = fakeChrome({ "xh:v": 6, "xh:settings": { savedPosts: true }, "xh:saved": { 1: savedAt(1) } });
+  const store = loadStore(chrome);
+  const set = chrome.storage.local.set;
+  let armed = true;
+  let cleared;
+  chrome.storage.local.set = async (obj) => {
+    if (armed && obj["xh:savedFull"] && Object.keys(obj["xh:savedFull"]).length) {
+      armed = false;
+      cleared = store.clearSaved(); // the user clears while the import is being written
+      for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); // a clear not queued would finish here
+    }
+    return set(obj);
+  };
+  await store.importSavedFull({ 1: { x: longText(), k: 1 } });
+  await cleared;
+  assert.deepStrictEqual(chrome.data["xh:saved"], {});
+  assert.deepStrictEqual(chrome.data["xh:savedFull"], {}, "a cleared library keeps no whole text");
+});
