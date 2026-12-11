@@ -4,7 +4,7 @@
     "description": "Extension and store name, 75 characters at most; the brand comes first"
   },
   "description": {
-    "message": "X（推特）回复助手：AI 起草回复（每月 30 次免费云端草稿，或用你自己的密钥），加上帖子热度、互关状态和笔记。发不发由你决定，默认不联网。",
+    "message": "你的 X（推特）增长助手：AI 起草回复（每月 30 次免费，或用你自己的密钥），帖子热度、热帖、收藏全文、互关状态和笔记都存在本机。发不发由你决定，默认不联网。",
     "description": "Store and extensions-page description, 132 characters at most"
   }
 }

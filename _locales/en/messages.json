@@ -4,7 +4,7 @@
     "description": "Extension and store name, 75 characters at most; the brand comes first"
   },
   "description": {
-    "message": "AI reply drafts for X (Twitter): 30 free a month, or use your own key. Plus post heat, follow status and notes. Offline by default.",
+    "message": "X (Twitter) growth assistant: AI reply drafts (30 free a month, or your own key), hot posts, saved posts, notes. Offline by default.",
     "description": "Store and extensions-page description, 132 characters at most"
   }
 }

@@ -645,14 +645,14 @@ messaging:
       lang: en
       # next (draft, set with gh repo edit when the store text changes): "Your X growth assistant that grows with you: post heat, relationships, notes and AI reply drafts in your browser. You press send."
     chrome_web_store:
-      status: confirmed      # 2026-12-03 rewritten for v0.9.1 cloud drafts; both languages ship in _locales. Rewrite for the growth positioning after 0.9.2 clears review
+      status: confirmed      # 2026-12-11 rewritten for the growth positioning with v0.10.0 (saved and hot posts); both languages ship in _locales
       short_description:
-        zh: "X（推特）回复助手：AI 起草回复（每月 30 次免费云端草稿，或用你自己的密钥），加上帖子热度、互关状态和笔记。发不发由你决定，默认不联网。"
-        en: "AI reply drafts for X (Twitter): 30 free a month, or use your own key. Plus post heat, follow status and notes. Offline by default."
+        zh: "你的 X（推特）增长助手：AI 起草回复（每月 30 次免费，或用你自己的密钥），帖子热度、热帖、收藏全文、互关状态和笔记都存在本机。发不发由你决定，默认不联网。"
+        en: "X (Twitter) growth assistant: AI reply drafts (30 free a month, or your own key), hot posts, saved posts, notes. Offline by default."
       live:                  # what ships today: manifest.json "description" is __MSG_description__, one file per language
-        text: "AI reply drafts for X (Twitter): 30 free a month, or use your own key. Plus post heat, follow status and notes. Offline by default."
+        text: "X (Twitter) growth assistant: AI reply drafts (30 free a month, or your own key), hot posts, saved posts, notes. Offline by default."
         where: "x-helper/_locales/en/messages.json, x-helper/_locales/zh_CN/messages.json"
-        checked: "2026-12-09"
+        checked: "2026-12-11"
     github_org: { status: todo }    # jackxlabs org describes more than Xhandy; Jack to decide
     linkedin: { status: todo }      # no account
     youtube: { status: todo }       # no account

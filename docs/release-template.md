@@ -45,6 +45,8 @@
 | `Alt+K` | 打开「重点账号」面板，最久没互动的排在前面，标出沉寂账号 |
 | `Alt+R` | 打开「效果复盘」面板，查看回复表现与粉丝增长趋势 |
 | `Alt+U` | 打开「我关注了、没回关我」列表 |
+| `Alt+M` | 打开或关闭「收藏」：你在 X 上加书签的帖子，可搜索，长帖存全文 |
+| `Alt+T` | 打开或关闭「热帖」：你刷到的涨得快的帖子，分「我刷到的」「我关注的人的」两栏 |
 | `Alt+H` | 隐藏或显示统计条 |
 
 Mac 上 `Alt` 是 `Option` 键。完整说明见 [README 的中文说明](https://github.com/jackxlabs/xhandy#中文说明)。
@@ -72,7 +74,7 @@ Xhandy 不会替你点击、发送或关注。AI 默认关闭，开启前 X 页�
 **Install unpacked:** unzip it somewhere it can stay, open `chrome://extensions` (Chrome, Edge, Brave), turn on **Developer mode**, click **Load unpacked** and choose the `xhandy` folder.
 **Update:** unzip the new version over the same folder and click reload on Xhandy. Don't move the folder: your data is tied to its path.
 
-**Use:** posts get badges for views per hour (🔥 when hot, old posts marked stale), your follow relationship with the author (hidden when neither follows the other), how often you've interacted (both ways, `you 3 · them 5`, or `1× · 2d ago`), the reply count and size ratio (`💬 23 · 12×`), and `✓ replied` on posts you already answered. Click `☆` to make the author a key account (`★`, click again to remove); `Alt+K` shows which key accounts have gone quiet. `Alt+B` opens an author's top posts search, `Alt+N` opens the note editor, `Alt+R` opens the review panel, `Shift+F` focuses the author's Follow button (you press Enter), `Alt+U` lists accounts that don't follow you back, `Alt+H` hides the stats bar. Full guide in the [README](https://github.com/jackxlabs/xhandy#readme).
+**Use:** posts get badges for views per hour (🔥 when hot, old posts marked stale), your follow relationship with the author (hidden when neither follows the other), how often you've interacted (both ways, `you 3 · them 5`, or `1× · 2d ago`), the reply count and size ratio (`💬 23 · 12×`), and `✓ replied` on posts you already answered. Click `☆` to make the author a key account (`★`, click again to remove); `Alt+K` shows which key accounts have gone quiet. `Alt+B` opens an author's top posts search, `Alt+N` opens the note editor, `Alt+R` opens the review panel, `Shift+F` focuses the author's Follow button (you press Enter), `Alt+U` lists accounts that don't follow you back, `Alt+M` opens your saved posts (searchable, long posts kept whole), `Alt+T` opens hot posts you scrolled past, `Alt+H` hides the stats bar. Full guide in the [README](https://github.com/jackxlabs/xhandy#readme).
 
 Xhandy never clicks, sends or follows for you. AI is off by default, and nothing of it shows on X until you turn it on: set up AI in Options → AI with your own key or Xhandy Cloud, then use Alt+G in a reply composer. Only selecting a candidate inserts text; you send manually. With your own key, the post, draft, About me, Avoid, Extra instructions and optional examples go directly to your provider; keys stay local and are excluded from export.
 
