@@ -28,7 +28,10 @@ gave, even though the new page then showed the whole article: where the new page
 yet. On the old page, opening the article's status page (`TweetDetail`, entries under `content.itemContent`)
 also carries the body: `article_results.result.content_state.blocks[].text` (one article: 116 blocks, 13,394
 characters, the longest block 605). The block's other fields (type, styles, `entityMap` for links and images)
-are not checked yet. So a bookmarked article can always keep title, summary and cover; the body only when the
+were checked on a second article (old page again): `content_state` is `{blocks[], entityMap[]}`; each block has
+`key`, `text`, `type`, `data`, `inlineStyleRanges[]`, `entityRanges[]` (Draft.js style); `entityMap` is an array of
+`{key, value:{type, mutability, data:{entityKey, mediaItems}}}` (19 entries there, the first one media). That
+article: 69 blocks, the 37 with at least 20 characters held 2,480 characters. So a bookmarked article can always keep title, summary and cover; the body only when the
 user opened it on a page that sends it.
 
 The first task is a manual check in DevTools on a real account that these names and shapes hold, on both the
