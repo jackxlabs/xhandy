@@ -19,6 +19,18 @@ script bundle, requests through fetch): `BookmarkAdd` and `BookmarkDelete` with 
 `likeButtonControlUnfavoriteMutation`), fixed in 0.9.3. page-hook reads both pages; the direction comes from
 X's answer, not the operation name. Not seen yet: the old layout's bookmarks-page response.
 
+X articles (long-form posts with a title and cover), seen on real X 2026-12-10 (Jack, DevTools, structure only,
+no text). On both pages a post that is an article carries `tweet_results.result.article.article_results.result`
+with `title`, `preview_text`, `rest_id` (the article's own id), `cover_media_results.result.media_info`
+(`original_img_url`, width, height) and `media_entities_results[]` (ids only). A quoted article has the same
+under `quoted_tweet_results.result.article`. That card is all the timeline and the new page's `TweetDetail`
+gave, even though the new page then showed the whole article: where the new page gets the body is not known
+yet. On the old page, opening the article's status page (`TweetDetail`, entries under `content.itemContent`)
+also carries the body: `article_results.result.content_state.blocks[].text` (one article: 116 blocks, 13,394
+characters, the longest block 605). The block's other fields (type, styles, `entityMap` for links and images)
+are not checked yet. So a bookmarked article can always keep title, summary and cover; the body only when the
+user opened it on a page that sends it.
+
 The first task is a manual check in DevTools on a real account that these names and shapes hold, on both the
 old and the modern X layout. Fixtures are then written by hand with invented ids and text in that shape.
 If X uses another field for "Done", `collectBookmark` accepts only the confirmed one.
