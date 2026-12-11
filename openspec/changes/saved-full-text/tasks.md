@@ -61,3 +61,12 @@
   but not saved or hot posts yet (neither is released): add saved posts, their whole texts and hot posts there
   in the release that ships this library.
 
+- Codex cross-review, four rounds (reports in ceo-27's scratchpad, `review-full-r*/report.json`): round 1 one
+  must-fix (an X tab's prepared write overwrote an import) and one should-fix (whole text left behind at the
+  3,000-save cap); round 2 three must-fix (a skipped save batch still queued with a fresh time; an Options
+  fallback around the worker queue; an import putting whole texts back after a clear) and one should-fix (the
+  settings e2e step checked an empty library); round 3 ready, two should-fix (mark only what the worker kept;
+  tests for the worker's entry points); round 4 ready. All fixed except round 4's one should-fix, not done: a
+  test of how the content script handles the worker's answer (`kept`, `fullGen`) needs a content-script
+  harness this repository does not have (the same gap as other content-only paths); the seven lines are
+  covered by reading and by the e2e steps that store whole texts.
